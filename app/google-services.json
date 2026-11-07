@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "664576002832",
+    "project_id": "infusion-pos",
+    "storage_bucket": "infusion-pos.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:664576002832:android:03f085c6d4d63dc426f395",
+        "android_client_info": {
+          "package_name": "com.example.infusion_pos"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAJoIWx797BDFV_isY3vKcvwScQR44fRRs"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

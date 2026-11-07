@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <style name="Theme.INFUSION_POS" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:datePickerDialogTheme">@style/Theme.INFUSION_POS.PickerDialog</item>
+        <item name="android:timePickerDialogTheme">@style/Theme.INFUSION_POS.PickerDialog</item>
+    </style>
+
+    <style name="Theme.INFUSION_POS.PickerDialog" parent="android:Theme.Material.Light.Dialog">
+        <item name="android:colorAccent">#2E3B40</item>
+        <item name="android:colorPrimary">#2E3B40</item>
+        <item name="android:colorBackground">#FFFFFF</item>
+        <item name="android:textColorPrimary">#1E272C</item>
+    </style>
+
+</resources>

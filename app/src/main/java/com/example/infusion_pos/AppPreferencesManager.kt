@@ -1,0 +1,268 @@
+package com.example.infusion_pos
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.core.content.edit
+import com.example.infusion_pos.ui.theme.PosAccentOption
+import com.example.infusion_pos.ui.theme.PosModeOption
+import org.json.JSONArray
+import org.json.JSONObject
+
+class AppPreferencesManager(context: Context) {
+    private val prefs: SharedPreferences =
+        context.getSharedPreferences("infusion_pos_prefs", Context.MODE_PRIVATE)
+
+    companion object {
+        private const val KEY_IS_LOGGED_IN = "is_logged_in"
+        private const val KEY_USER_ID = "user_id"
+        private const val KEY_USER_NAME = "user_name"
+        private const val KEY_USER_ROLE = "user_role"
+        private const val KEY_USER_FULL_NAME = "user_full_name"
+        private const val KEY_USER_THEME_ACCENT = "user_theme_accent"
+        private const val KEY_USER_THEME_MODE = "user_theme_mode"
+
+        private const val KEY_THEME_ACCENT = "theme_accent"
+        private const val KEY_THEME_MODE = "theme_mode"
+        private const val KEY_UI_SCALE = "ui_scale"
+
+        private const val KEY_ACTIVE_CART_JSON = "active_cart_json"
+        private const val KEY_ACTIVE_CUSTOMER_NAME = "active_customer_name"
+
+        // Scheduled Auto Backup Keys
+        private const val KEY_AUTO_BACKUP_ENABLED = "auto_backup_enabled"
+        private const val KEY_AUTO_BACKUP_FOLDER_URI = "auto_backup_folder_uri"
+        private const val KEY_AUTO_BACKUP_FOLDER_NAME = "auto_backup_folder_name"
+        private const val KEY_BACKUP_FREQUENCY = "backup_frequency"
+        private const val KEY_BACKUP_DAY_OF_WEEK = "backup_day_of_week"
+        private const val KEY_BACKUP_DAY_OF_MONTH = "backup_day_of_month"
+        private const val KEY_BACKUP_TIME_HOUR = "backup_time_hour"
+        private const val KEY_BACKUP_TIME_MINUTE = "backup_time_minute"
+        private const val KEY_LAST_BACKUP_TIMESTAMP = "last_backup_timestamp"
+        private const val KEY_LAST_BACKUP_STATUS = "last_backup_status"
+    }
+
+    // --- User Session Persistence ---
+    fun saveUserSession(user: User) {
+        prefs.edit {
+            putBoolean(KEY_IS_LOGGED_IN, true)
+            putInt(KEY_USER_ID, user.id)
+            putString(KEY_USER_NAME, user.username)
+            putString(KEY_USER_ROLE, user.role)
+            putString(KEY_USER_FULL_NAME, user.fullName)
+            putString(KEY_USER_THEME_ACCENT, user.themeAccent.name)
+            putString(KEY_USER_THEME_MODE, user.themeMode.name)
+        }
+    }
+
+    fun getUserSession(): User? {
+        val isLoggedIn = prefs.getBoolean(KEY_IS_LOGGED_IN, false)
+        if (!isLoggedIn) return null
+
+        val id = prefs.getInt(KEY_USER_ID, -1)
+        val username = prefs.getString(KEY_USER_NAME, null) ?: return null
+        val role = prefs.getString(KEY_USER_ROLE, "Cashier") ?: "Cashier"
+        val fullName = prefs.getString(KEY_USER_FULL_NAME, "") ?: ""
+        val accentStr = prefs.getString(KEY_USER_THEME_ACCENT, PosAccentOption.CLASSIC_DARK.name) ?: PosAccentOption.CLASSIC_DARK.name
+        val modeStr = prefs.getString(KEY_USER_THEME_MODE, PosModeOption.LIGHT.name) ?: PosModeOption.LIGHT.name
+
+        val accent = try { PosAccentOption.valueOf(accentStr) } catch (_: Exception) { PosAccentOption.CLASSIC_DARK }
+        val mode = try { PosModeOption.valueOf(modeStr) } catch (_: Exception) { PosModeOption.LIGHT }
+
+        return User(
+            id = id,
+            username = username,
+            role = role,
+            fullName = fullName,
+            themeAccent = accent,
+            themeMode = mode,
+        )
+    }
+
+    fun clearUserSession() {
+        prefs.edit {
+            putBoolean(KEY_IS_LOGGED_IN, false)
+            remove(KEY_USER_ID)
+            remove(KEY_USER_NAME)
+            remove(KEY_USER_ROLE)
+            remove(KEY_USER_FULL_NAME)
+            remove(KEY_USER_THEME_ACCENT)
+            remove(KEY_USER_THEME_MODE)
+        }
+    }
+
+    // --- Theme Preference Persistence ---
+    fun saveThemePreferences(accent: PosAccentOption, mode: PosModeOption, uiScale: Float) {
+        prefs.edit {
+            putString(KEY_THEME_ACCENT, accent.name)
+            putString(KEY_THEME_MODE, mode.name)
+            putFloat(KEY_UI_SCALE, uiScale)
+        }
+    }
+
+    fun getThemeAccent(): PosAccentOption {
+        val name = prefs.getString(KEY_THEME_ACCENT, PosAccentOption.CLASSIC_DARK.name)
+        return try {
+            PosAccentOption.valueOf(name ?: PosAccentOption.CLASSIC_DARK.name)
+        } catch (_: Exception) {
+            PosAccentOption.CLASSIC_DARK
+        }
+    }
+
+    fun getThemeMode(): PosModeOption {
+        val name = prefs.getString(KEY_THEME_MODE, PosModeOption.LIGHT.name)
+        return try {
+            PosModeOption.valueOf(name ?: PosModeOption.LIGHT.name)
+        } catch (_: Exception) {
+            PosModeOption.LIGHT
+        }
+    }
+
+    fun getUiScale(): Float {
+        return prefs.getFloat(KEY_UI_SCALE, 1.0f)
+    }
+
+    // --- Active Cart / Ongoing Order Persistence ---
+    fun saveActiveCart(cartItems: List<CartItem>, customerName: String) {
+        val jsonArray = JSONArray()
+        for ((id, name, variant, qty, price) in cartItems) {
+            val jsonObject = JSONObject().apply {
+                put("id", id)
+                put("name", name)
+                put("variant", variant)
+                put("qty", qty)
+                put("price", price)
+            }
+            jsonArray.put(jsonObject)
+        }
+        prefs.edit {
+            putString(KEY_ACTIVE_CART_JSON, jsonArray.toString())
+            putString(KEY_ACTIVE_CUSTOMER_NAME, customerName)
+        }
+    }
+
+    fun getActiveCart(): List<CartItem> {
+        val jsonString = prefs.getString(KEY_ACTIVE_CART_JSON, null) ?: return emptyList()
+        if (jsonString.isBlank()) return emptyList()
+
+        val list = mutableListOf<CartItem>()
+        try {
+            val jsonArray = JSONArray(jsonString)
+            for (i in 0 until jsonArray.length()) {
+                val obj = jsonArray.getJSONObject(i)
+                list.add(
+                    CartItem(
+                        id = obj.getInt("id"),
+                        name = obj.getString("name"),
+                        variant = obj.getString("variant"),
+                        qty = obj.getInt("qty"),
+                        price = obj.getDouble("price"),
+                    ),
+                )
+            }
+        } catch (_: Exception) {
+            // Return empty list on parse error
+        }
+        return list
+    }
+
+    fun getActiveCustomerName(): String {
+        return prefs.getString(KEY_ACTIVE_CUSTOMER_NAME, "") ?: ""
+    }
+
+    fun clearActiveCart() {
+        prefs.edit {
+            remove(KEY_ACTIVE_CART_JSON)
+            remove(KEY_ACTIVE_CUSTOMER_NAME)
+        }
+    }
+
+    // --- Scheduled Automatic Backup Persistence ---
+    fun isAutoBackupEnabled(): Boolean = prefs.getBoolean(KEY_AUTO_BACKUP_ENABLED, true)
+    fun setAutoBackupEnabled(enabled: Boolean) = prefs.edit { putBoolean(KEY_AUTO_BACKUP_ENABLED, enabled) }
+
+    fun getAutoBackupFolderUri(): String? = prefs.getString(KEY_AUTO_BACKUP_FOLDER_URI, null)
+    fun setAutoBackupFolderUri(uri: String?) = prefs.edit { putString(KEY_AUTO_BACKUP_FOLDER_URI, uri) }
+
+    fun getAutoBackupFolderName(): String = prefs.getString(KEY_AUTO_BACKUP_FOLDER_NAME, "Tap to select target backup folder") ?: "Tap to select target backup folder"
+    fun setAutoBackupFolderName(name: String) = prefs.edit { putString(KEY_AUTO_BACKUP_FOLDER_NAME, name) }
+
+    fun getBackupFrequency(): String = prefs.getString(KEY_BACKUP_FREQUENCY, "Daily") ?: "Daily"
+    fun setBackupFrequency(freq: String) = prefs.edit { putString(KEY_BACKUP_FREQUENCY, freq) }
+
+    fun getBackupDayOfWeek(): String = prefs.getString(KEY_BACKUP_DAY_OF_WEEK, "Monday") ?: "Monday"
+    fun setBackupDayOfWeek(day: String) = prefs.edit { putString(KEY_BACKUP_DAY_OF_WEEK, day) }
+
+    fun getBackupDayOfMonth(): String = prefs.getString(KEY_BACKUP_DAY_OF_MONTH, "1st") ?: "1st"
+    fun setBackupDayOfMonth(day: String) = prefs.edit { putString(KEY_BACKUP_DAY_OF_MONTH, day) }
+
+    fun getBackupTimeHour(): String = prefs.getString(KEY_BACKUP_TIME_HOUR, "22") ?: "22"
+    fun setBackupTimeHour(hour: String) = prefs.edit { putString(KEY_BACKUP_TIME_HOUR, hour) }
+
+    fun getBackupTimeMinute(): String = prefs.getString(KEY_BACKUP_TIME_MINUTE, "00") ?: "00"
+    fun setBackupTimeMinute(minute: String) = prefs.edit { putString(KEY_BACKUP_TIME_MINUTE, minute) }
+
+    fun getLastBackupTimestamp(): Long = prefs.getLong(KEY_LAST_BACKUP_TIMESTAMP, 0L)
+    fun setLastBackupTimestamp(ts: Long) = prefs.edit { putLong(KEY_LAST_BACKUP_TIMESTAMP, ts) }
+
+    fun getLastBackupStatus(): String = prefs.getString(KEY_LAST_BACKUP_STATUS, "Never Executed") ?: "Never Executed"
+    fun setLastBackupStatus(status: String) = prefs.edit { putString(KEY_LAST_BACKUP_STATUS, status) }
+
+    fun saveAutoBackupSettings(
+        enabled: Boolean,
+        folderUri: String?,
+        folderName: String,
+        frequency: String,
+        dayOfWeek: String,
+        dayOfMonth: String,
+        timeHour: String,
+        timeMinute: String
+    ) {
+        prefs.edit {
+            putBoolean(KEY_AUTO_BACKUP_ENABLED, enabled)
+            putString(KEY_AUTO_BACKUP_FOLDER_URI, folderUri)
+            putString(KEY_AUTO_BACKUP_FOLDER_NAME, folderName)
+            putString(KEY_BACKUP_FREQUENCY, frequency)
+            putString(KEY_BACKUP_DAY_OF_WEEK, dayOfWeek)
+            putString(KEY_BACKUP_DAY_OF_MONTH, dayOfMonth)
+            putString(KEY_BACKUP_TIME_HOUR, timeHour)
+            putString(KEY_BACKUP_TIME_MINUTE, timeMinute)
+        }
+    }
+
+    // --- Cloud Sync Server Configuration Persistence ---
+    fun isCloudSyncEnabled(): Boolean = prefs.getBoolean("cloud_sync_enabled", true)
+    fun setCloudSyncEnabled(enabled: Boolean) = prefs.edit { putBoolean("cloud_sync_enabled", enabled) }
+
+    fun getServerBaseUrl(): String = prefs.getString("server_base_url", "https://api.infusioncafe.com/") ?: "https://api.infusioncafe.com/"
+    fun setServerBaseUrl(url: String) = prefs.edit { putString("server_base_url", url) }
+
+    fun getTerminalId(): String = prefs.getString("terminal_id", "TERMINAL_01") ?: "TERMINAL_01"
+    fun setTerminalId(id: String) = prefs.edit { putString("terminal_id", id) }
+
+    fun getStoreId(): String = prefs.getString("store_id", "STORE_MAIN_01") ?: "STORE_MAIN_01"
+    fun setStoreId(id: String) = prefs.edit { putString("store_id", id) }
+
+    fun getAuthSecretToken(): String = prefs.getString("auth_secret_token", "Bearer ADMIN_SECRET_TOKEN") ?: "Bearer ADMIN_SECRET_TOKEN"
+    fun setAuthSecretToken(token: String) = prefs.edit { putString("auth_secret_token", token) }
+
+    fun getSyncFrequency(): String = prefs.getString("sync_frequency", "15 Minutes") ?: "15 Minutes"
+    fun setSyncFrequency(freq: String) = prefs.edit { putString("sync_frequency", freq) }
+
+    fun saveCloudSyncConfig(
+        enabled: Boolean,
+        baseUrl: String,
+        terminalId: String,
+        storeId: String,
+        authToken: String,
+        syncFrequency: String
+    ) {
+        prefs.edit {
+            putBoolean("cloud_sync_enabled", enabled)
+            putString("server_base_url", baseUrl)
+            putString("terminal_id", terminalId)
+            putString("store_id", storeId)
+            putString("auth_secret_token", authToken)
+            putString("sync_frequency", syncFrequency)
+        }
+    }
+}
