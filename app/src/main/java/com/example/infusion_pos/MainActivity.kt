@@ -200,7 +200,8 @@ data class PendingOrder(
     val cartData: String,
     val rawCart: String,
     val total: Double,
-    val timestamp: String
+    val timestamp: String,
+    val cashierName: String = "Admin"
 )
 
 object PaymentFeeCalculator {
@@ -685,6 +686,17 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
                 try { db.execSQL("ALTER TABLE categories ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0") } catch (_: Exception) {}
             }
 
+            val pendingCols = mutableSetOf<String>()
+            db.rawQuery("PRAGMA table_info(pending_orders)", null).use { cursor ->
+                val idx = cursor.getColumnIndex("name")
+                while (cursor.moveToNext()) {
+                    if (idx >= 0) pendingCols.add(cursor.getString(idx))
+                }
+            }
+            if (!pendingCols.contains("cashier_name")) {
+                try { db.execSQL("ALTER TABLE pending_orders ADD COLUMN cashier_name TEXT NOT NULL DEFAULT 'Admin'") } catch (_: Exception) {}
+            }
+
             val userCols = mutableSetOf<String>()
             db.rawQuery("PRAGMA table_info(users)", null).use { cursor ->
                 val idx = cursor.getColumnIndex("name")
@@ -719,7 +731,7 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
         db.execSQL("CREATE TABLE IF NOT EXISTS products (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, hot_price REAL NOT NULL DEFAULT 0.0, iced_price REAL NOT NULL DEFAULT 0.0, category TEXT NOT NULL)")
         db.execSQL("CREATE TABLE IF NOT EXISTS inventory_materials (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE NOT NULL, stock REAL NOT NULL DEFAULT 0.0, unit TEXT NOT NULL, min_stock_alert REAL NOT NULL DEFAULT 10.0, sku TEXT NOT NULL DEFAULT '', category TEXT NOT NULL DEFAULT 'Raw Ingredients', unit_cost REAL NOT NULL DEFAULT 0.0)")
         db.execSQL("CREATE TABLE IF NOT EXISTS recipe_bom (id INTEGER PRIMARY KEY AUTOINCREMENT, product_id INTEGER NOT NULL, inventory_id INTEGER NOT NULL, required_qty REAL NOT NULL, variant_type TEXT NOT NULL DEFAULT 'All')")
-        db.execSQL("CREATE TABLE IF NOT EXISTS pending_orders (id INTEGER PRIMARY KEY AUTOINCREMENT, customer_name TEXT NOT NULL, cart_data TEXT NOT NULL, raw_cart TEXT NOT NULL, total REAL NOT NULL, timestamp DATETIME DEFAULT CURRENT_TIMESTAMP)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS pending_orders (id INTEGER PRIMARY KEY AUTOINCREMENT, customer_name TEXT NOT NULL, cart_data TEXT NOT NULL, raw_cart TEXT NOT NULL, total REAL NOT NULL, timestamp DATETIME DEFAULT CURRENT_TIMESTAMP, cashier_name TEXT NOT NULL DEFAULT 'Admin')")
         db.execSQL("CREATE TABLE IF NOT EXISTS order_history (id INTEGER PRIMARY KEY AUTOINCREMENT, customer_name TEXT NOT NULL, items_summary TEXT NOT NULL, total REAL NOT NULL, payment_method TEXT NOT NULL DEFAULT 'Cash', timestamp DATETIME DEFAULT CURRENT_TIMESTAMP, is_voided INTEGER NOT NULL DEFAULT 0, cashier_name TEXT NOT NULL DEFAULT 'Admin', is_synced INTEGER NOT NULL DEFAULT 0, cloud_id TEXT NOT NULL DEFAULT '', gross_amount REAL NOT NULL DEFAULT 0.0, fee_percentage REAL NOT NULL DEFAULT 0.0, fee_amount REAL NOT NULL DEFAULT 0.0, net_amount REAL NOT NULL DEFAULT 0.0)")
         db.execSQL("CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL, role TEXT NOT NULL, full_name TEXT NOT NULL, theme_accent TEXT NOT NULL DEFAULT 'CLASSIC_DARK', theme_mode TEXT NOT NULL DEFAULT 'LIGHT')")
 
@@ -955,6 +967,27 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
                 "UPDATE users SET theme_accent = ?, theme_mode = ? WHERE id = ?",
                 arrayOf<Any>(accent.name, mode.name, userId)
             )
+            if (prefsManager.isCloudSyncEnabled()) {
+                val storeId = prefsManager.getStoreId().ifBlank { "STORE_MAIN_01" }
+                val user = getAllUsers().find { it.id == userId }
+                if (user != null) {
+                    val cursor = readableDatabase.rawQuery("SELECT password_hash FROM users WHERE id = ?", arrayOf(userId.toString()))
+                    var hash = ""
+                    cursor.use { if (it.moveToFirst()) hash = it.getString(0) ?: "" }
+                    val dto = com.example.infusion_pos.sync.FirestoreUser(
+                        id = user.id,
+                        docId = "USER_${user.username.trim().lowercase(Locale.US)}",
+                        username = user.username,
+                        passwordHash = hash,
+                        role = user.role,
+                        fullName = user.fullName,
+                        themeAccent = accent.name,
+                        themeMode = mode.name,
+                        storeId = storeId
+                    )
+                    com.example.infusion_pos.sync.FirestoreSyncManager.saveUserToCloud(dto, storeId)
+                }
+            }
             true
         } catch (e: Exception) {
             e.printStackTrace()
@@ -980,6 +1013,9 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
             if (prefsManager.isCloudSyncEnabled()) {
                 val storeId = prefsManager.getStoreId().ifBlank { "STORE_MAIN_01" }
                 val docId = "USER_${username.trim().lowercase(Locale.US)}"
+                val user = getAllUsers().find { it.id == insertedId }
+                val accName = user?.themeAccent?.name ?: PosAccentOption.CLASSIC_DARK.name
+                val modeName = user?.themeMode?.name ?: PosModeOption.LIGHT.name
                 val dto = com.example.infusion_pos.sync.FirestoreUser(
                     id = insertedId,
                     docId = docId,
@@ -987,6 +1023,8 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
                     passwordHash = hash,
                     role = role,
                     fullName = fullName.trim(),
+                    themeAccent = accName,
+                    themeMode = modeName,
                     storeId = storeId
                 )
                 com.example.infusion_pos.sync.FirestoreSyncManager.saveUserToCloud(dto, storeId)
@@ -1021,6 +1059,9 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
             if (prefsManager.isCloudSyncEnabled()) {
                 val storeId = prefsManager.getStoreId().ifBlank { "STORE_MAIN_01" }
                 val docId = "USER_${username.trim().lowercase(Locale.US)}"
+                val user = getAllUsers().find { it.id == id }
+                val accName = user?.themeAccent?.name ?: PosAccentOption.CLASSIC_DARK.name
+                val modeName = user?.themeMode?.name ?: PosModeOption.LIGHT.name
                 val dto = com.example.infusion_pos.sync.FirestoreUser(
                     id = id,
                     docId = docId,
@@ -1028,6 +1069,8 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
                     passwordHash = finalHash,
                     role = role,
                     fullName = fullName.trim(),
+                    themeAccent = accName,
+                    themeMode = modeName,
                     storeId = storeId
                 )
                 com.example.infusion_pos.sync.FirestoreSyncManager.saveUserToCloud(dto, storeId)
@@ -1779,20 +1822,28 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
 
     fun getPendingOrders(): List<PendingOrder> {
         val list = mutableListOf<PendingOrder>()
-        val db = readableDatabase
-        val cursor = db.rawQuery("SELECT id, customer_name, cart_data, raw_cart, total, timestamp FROM pending_orders ORDER BY id DESC", null)
-        cursor.use {
-            while (it.moveToNext()) {
-                list.add(PendingOrder(it.getInt(0), it.getString(1), it.getString(2), it.getString(3), it.getDouble(4), it.getString(5)))
+        try {
+            val db = readableDatabase
+            ensureColumnsExist(db)
+            val cursor = db.rawQuery("SELECT id, customer_name, cart_data, raw_cart, total, COALESCE(timestamp, CURRENT_TIMESTAMP), COALESCE(cashier_name, 'Admin') FROM pending_orders ORDER BY id DESC", null)
+            cursor.use {
+                while (it.moveToNext()) {
+                    list.add(PendingOrder(it.getInt(0), it.getString(1), it.getString(2), it.getString(3), it.getDouble(4), it.getString(5), it.getString(6)))
+                }
             }
+        } catch (e: Exception) {
+            e.printStackTrace()
         }
         return list
     }
 
-    fun savePendingOrder(customerName: String, cartData: String, rawCart: String, total: Double) {
+    fun savePendingOrder(customerName: String, cartData: String, rawCart: String, total: Double, cashierName: String = "Admin") {
         val currentFormattedTimestamp = SimpleDateFormat("yyyy-MM-dd hh:mm a", Locale.US).format(Date())
         val db = writableDatabase
-        db.execSQL("INSERT INTO pending_orders (customer_name, cart_data, raw_cart, total, timestamp) VALUES (?, ?, ?, ?, ?)", arrayOf<Any>(customerName, cartData, rawCart, total, currentFormattedTimestamp))
+        db.execSQL(
+            "INSERT INTO pending_orders (customer_name, cart_data, raw_cart, total, timestamp, cashier_name) VALUES (?, ?, ?, ?, ?, ?)",
+            arrayOf<Any>(customerName, cartData, rawCart, total, currentFormattedTimestamp, cashierName)
+        )
 
         var insertedId = 0
         val cursor = db.rawQuery("SELECT last_insert_rowid()", null)
@@ -1811,7 +1862,8 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
                 rawCart = rawCart,
                 total = total,
                 timestamp = currentFormattedTimestamp,
-                storeId = storeId
+                storeId = storeId,
+                cashierName = cashierName
             )
             com.example.infusion_pos.sync.FirestoreSyncManager.savePendingOrderToCloud(dto, storeId)
         }
@@ -3991,6 +4043,16 @@ fun InfusionPosApp(
                     onLogout()
                 }
             }
+            val myCloudUser = cloudUsers.find { it.username.equals(currentUser.username, ignoreCase = true) }
+            if (myCloudUser != null) {
+                val updatedAccent = try { PosAccentOption.valueOf(myCloudUser.themeAccent) } catch (_: Exception) { currentUser.themeAccent }
+                val updatedMode = try { PosModeOption.valueOf(myCloudUser.themeMode) } catch (_: Exception) { currentUser.themeMode }
+                if (updatedAccent != selectedAccent || updatedMode != selectedMode) {
+                    onAccentChange(updatedAccent)
+                    onModeChange(updatedMode)
+                    prefsManager.saveThemePreferences(updatedAccent, updatedMode, uiScale)
+                }
+            }
             refreshTrigger++
         }
 
@@ -4552,7 +4614,7 @@ fun InfusionPosApp(
                         val summary = getCartSummary(cartItems)
                         val rawCart = getRawCartString(cartItems)
                         val savedCustomerName = customerNameInput.ifBlank { "Guest" }
-                        dbHelper.savePendingOrder(savedCustomerName, summary, rawCart, total)
+                        dbHelper.savePendingOrder(savedCustomerName, summary, rawCart, total, currentUser.fullName)
                         cartItems.clear()
                         customerNameInput = ""
                         showSaveTabDialog = false
@@ -7717,6 +7779,25 @@ fun PendingTabsView(
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
+                                    }
+
+                                    // Staff / Saved By Indicator
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy((4 * uiScale).dp)
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(id = R.drawable.person),
+                                            contentDescription = "Saved by staff",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size((12 * uiScale).dp)
+                                        )
+                                        Text(
+                                            text = "Saved by: ${order.cashierName}",
+                                            fontSize = (11.5 * uiScale).sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
                                     }
                                 }
 

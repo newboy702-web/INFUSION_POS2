@@ -75,7 +75,8 @@ data class FirestorePendingOrder(
     var rawCart: String = "",
     var total: Double = 0.0,
     var timestamp: String = "",
-    var storeId: String = "STORE_MAIN_01"
+    var storeId: String = "STORE_MAIN_01",
+    var cashierName: String = "Admin"
 )
 
 @IgnoreExtraProperties
