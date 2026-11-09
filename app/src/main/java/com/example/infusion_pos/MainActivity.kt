@@ -2382,19 +2382,23 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
                     validUsernames.add(cleanUname.lowercase(Locale.US))
 
                     try {
-                        val cursor = rawQuery("SELECT id, password_hash FROM users WHERE LOWER(username) = LOWER(?)", arrayOf(cleanUname))
+                        val cursor = rawQuery("SELECT id, password_hash, COALESCE(theme_accent, 'CLASSIC_DARK'), COALESCE(theme_mode, 'LIGHT') FROM users WHERE LOWER(username) = LOWER(?)", arrayOf(cleanUname))
                         var existingId = -1
                         var currentLocalHash = ""
+                        var currentLocalAccent = "CLASSIC_DARK"
+                        var currentLocalMode = "LIGHT"
                         cursor.use {
                             if (it.moveToFirst()) {
                                 existingId = it.getInt(0)
                                 currentLocalHash = it.getString(1) ?: ""
+                                currentLocalAccent = it.getString(2) ?: "CLASSIC_DARK"
+                                currentLocalMode = it.getString(3) ?: "LIGHT"
                             }
                         }
 
                         val hashToUse = if (cu.passwordHash.isNotBlank()) cu.passwordHash else currentLocalHash
-                        val accentToUse = if (cu.themeAccent.isNotBlank()) cu.themeAccent else "CLASSIC_DARK"
-                        val modeToUse = if (cu.themeMode.isNotBlank()) cu.themeMode else "LIGHT"
+                        val accentToUse = if (cu.themeAccent.isNotBlank()) cu.themeAccent else currentLocalAccent
+                        val modeToUse = if (cu.themeMode.isNotBlank()) cu.themeMode else currentLocalMode
 
                         if (existingId > 0) {
                             if (hashToUse.isNotBlank()) {
@@ -2499,7 +2503,7 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
                 }
             }
 
-            val userCursor = readableDatabase.rawQuery("SELECT id, username, password_hash, role, full_name FROM users", null)
+            val userCursor = readableDatabase.rawQuery("SELECT id, username, password_hash, role, full_name, COALESCE(theme_accent, 'CLASSIC_DARK'), COALESCE(theme_mode, 'LIGHT') FROM users", null)
             userCursor.use {
                 while (it.moveToNext()) {
                     val uId = it.getInt(0)
@@ -2507,6 +2511,8 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
                     val uHash = it.getString(2) ?: ""
                     val uRole = it.getString(3) ?: "Cashier"
                     val uFull = it.getString(4) ?: ""
+                    val uAccent = it.getString(5) ?: "CLASSIC_DARK"
+                    val uMode = it.getString(6) ?: "LIGHT"
                     val dto = com.example.infusion_pos.sync.FirestoreUser(
                         id = uId,
                         docId = "USER_${uName.lowercase(Locale.US)}",
@@ -2514,6 +2520,8 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
                         passwordHash = uHash,
                         role = uRole,
                         fullName = uFull,
+                        themeAccent = uAccent,
+                        themeMode = uMode,
                         storeId = storeId
                     )
                     com.example.infusion_pos.sync.FirestoreSyncManager.saveUserToCloud(dto, storeId)
@@ -4049,6 +4057,12 @@ fun InfusionPosApp(
         prefsManager.saveActiveCart(cartItems, customerNameInput)
     }
 
+    val currentAccentState by rememberUpdatedState(selectedAccent)
+    val currentModeState by rememberUpdatedState(selectedMode)
+    val currentOnAccentChange by rememberUpdatedState(onAccentChange)
+    val currentOnModeChange by rememberUpdatedState(onModeChange)
+    val currentActiveUser by rememberUpdatedState(currentUser)
+
     val isCloudSyncEnabled = prefsManager.isCloudSyncEnabled()
     val storeId = prefsManager.getStoreId().ifBlank { "STORE_MAIN_01" }
 
@@ -4081,35 +4095,23 @@ fun InfusionPosApp(
         }
         val uReg = com.example.infusion_pos.sync.FirestoreSyncManager.listenToUsersRealtime(storeId) { cloudUsers ->
             dbHelper.syncUsersFromCloud(cloudUsers)
-            if (currentUser.username != "admin") {
-                if (!dbHelper.userExists(currentUser.username)) {
+            if (currentActiveUser.username != "admin") {
+                if (!dbHelper.userExists(currentActiveUser.username)) {
                     onLogout()
                 }
             }
-            val myCloudUser = cloudUsers.find { it.username.equals(currentUser.username, ignoreCase = true) }
-            if (myCloudUser != null) {
+            val myCloudUser = cloudUsers.find { it.username.equals(currentActiveUser.username, ignoreCase = true) }
+            if (myCloudUser != null && myCloudUser.themeAccent.isNotBlank()) {
                 val cloudAccent = parsePosAccentOption(myCloudUser.themeAccent)
                 val cloudMode = parsePosModeOption(myCloudUser.themeMode)
-                if (cloudAccent != selectedAccent) {
-                    onAccentChange(cloudAccent)
+                if (cloudAccent != currentAccentState) {
+                    currentOnAccentChange(cloudAccent)
                 }
-                if (cloudMode != selectedMode) {
-                    onModeChange(cloudMode)
+                if (cloudMode != currentModeState) {
+                    currentOnModeChange(cloudMode)
                 }
             }
             refreshTrigger++
-        }
-
-        val activeUserThemeReg = com.example.infusion_pos.sync.FirestoreSyncManager.listenToActiveUserThemeRealtime(
-            username = currentUser.username,
-            storeId = storeId
-        ) { cloudAccent, cloudMode ->
-            if (cloudAccent != selectedAccent) {
-                onAccentChange(cloudAccent)
-            }
-            if (cloudMode != selectedMode) {
-                onModeChange(cloudMode)
-            }
         }
 
         onDispose {
@@ -4120,7 +4122,6 @@ fun InfusionPosApp(
             poReg.remove()
             bReg.remove()
             uReg.remove()
-            activeUserThemeReg.remove()
         }
     }
 
