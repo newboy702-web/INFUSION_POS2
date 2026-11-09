@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">INFUSION_POS</string>
+    <string name="todays_sales_overview">Today’s Sales Overview</string>
+    <string name="net_earnings">Net Earnings</string>
 </resources>

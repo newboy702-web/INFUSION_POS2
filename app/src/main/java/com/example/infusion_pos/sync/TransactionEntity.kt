@@ -18,11 +18,16 @@ data class TransactionEntity(
     @PrimaryKey
     val id: String, // Unique UUID for the sale
     val timestamp: Long, // Epoch millisecond timestamp when sale occurred
-    val totalAmount: Double, // Total price of sale
+    val totalAmount: Double, // Total price of sale (Gross Amount)
     val itemsPayloadJson: String, // Serialized JSON payload containing item names, quantities, and prices
     val cashierName: String = "Admin",
     val paymentMethod: String = "Cash",
-    val isSynced: Boolean = false // Flag indicating if record has been uploaded to cloud backend
+    val isSynced: Boolean = false, // Flag indicating if record has been uploaded to cloud backend
+    val grossAmount: Double = totalAmount,
+    val feeRate: Double = 0.0, // Fee rate e.g. 0.0 (Cash), 0.01 (QR - 1%), 0.03 (Card - 3%)
+    val feePercentage: Double = feeRate * 100.0, // Fee percentage e.g. 0.0, 1.0, 3.0
+    val feeAmount: Double = 0.0,
+    val netAmount: Double = totalAmount
 )
 
 /**

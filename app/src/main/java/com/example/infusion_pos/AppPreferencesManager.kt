@@ -62,11 +62,11 @@ class AppPreferencesManager(context: Context) {
         val username = prefs.getString(KEY_USER_NAME, null) ?: return null
         val role = prefs.getString(KEY_USER_ROLE, "Cashier") ?: "Cashier"
         val fullName = prefs.getString(KEY_USER_FULL_NAME, "") ?: ""
-        val accentStr = prefs.getString(KEY_USER_THEME_ACCENT, PosAccentOption.CLASSIC_DARK.name) ?: PosAccentOption.CLASSIC_DARK.name
-        val modeStr = prefs.getString(KEY_USER_THEME_MODE, PosModeOption.LIGHT.name) ?: PosModeOption.LIGHT.name
+        val accentStr = prefs.getString(KEY_USER_THEME_ACCENT, PosAccentOption.CLASSIC_DARK.name)
+        val modeStr = prefs.getString(KEY_USER_THEME_MODE, PosModeOption.LIGHT.name)
 
-        val accent = try { PosAccentOption.valueOf(accentStr) } catch (_: Exception) { PosAccentOption.CLASSIC_DARK }
-        val mode = try { PosModeOption.valueOf(modeStr) } catch (_: Exception) { PosModeOption.LIGHT }
+        val accent = com.example.infusion_pos.ui.theme.parsePosAccentOption(accentStr)
+        val mode = com.example.infusion_pos.ui.theme.parsePosModeOption(modeStr)
 
         return User(
             id = id,
@@ -101,20 +101,12 @@ class AppPreferencesManager(context: Context) {
 
     fun getThemeAccent(): PosAccentOption {
         val name = prefs.getString(KEY_THEME_ACCENT, PosAccentOption.CLASSIC_DARK.name)
-        return try {
-            PosAccentOption.valueOf(name ?: PosAccentOption.CLASSIC_DARK.name)
-        } catch (_: Exception) {
-            PosAccentOption.CLASSIC_DARK
-        }
+        return com.example.infusion_pos.ui.theme.parsePosAccentOption(name)
     }
 
     fun getThemeMode(): PosModeOption {
         val name = prefs.getString(KEY_THEME_MODE, PosModeOption.LIGHT.name)
-        return try {
-            PosModeOption.valueOf(name ?: PosModeOption.LIGHT.name)
-        } catch (_: Exception) {
-            PosModeOption.LIGHT
-        }
+        return com.example.infusion_pos.ui.theme.parsePosModeOption(name)
     }
 
     fun getUiScale(): Float {
@@ -265,4 +257,8 @@ class AppPreferencesManager(context: Context) {
             putString("sync_frequency", syncFrequency)
         }
     }
+
+    // --- Category Pastel Tile Accents Preference ---
+    fun isPastelTileAccentsEnabled(): Boolean = prefs.getBoolean("enable_pastel_tile_accents", true)
+    fun setPastelTileAccentsEnabled(enabled: Boolean) = prefs.edit { putBoolean("enable_pastel_tile_accents", enabled) }
 }

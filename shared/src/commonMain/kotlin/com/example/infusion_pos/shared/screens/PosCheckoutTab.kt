@@ -1,0 +1,484 @@
+package com.example.infusion_pos.shared.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.infusion_pos.shared.components.FocusBlockCard
+import com.example.infusion_pos.shared.components.OneUiPillButton
+import com.example.infusion_pos.shared.components.PosSearchBar
+import com.example.infusion_pos.shared.models.CartItem
+import com.example.infusion_pos.shared.models.Product
+import com.example.infusion_pos.shared.theme.OneUiTokens
+import com.example.infusion_pos.shared.theme.PaletteAmber
+import com.example.infusion_pos.shared.theme.PaletteRed
+import com.example.infusion_pos.shared.theme.PosAccentOption
+import com.example.infusion_pos.shared.theme.PosModeOption
+
+@Composable
+fun PosCheckoutTab(
+    productList: List<Product>,
+    cartItems: MutableList<CartItem>,
+    uiScale: Float,
+    selectedAccent: PosAccentOption = PosAccentOption.CLASSIC_DARK,
+    selectedMode: PosModeOption = PosModeOption.LIGHT,
+    enablePastelTileAccents: Boolean = true,
+    onAddToCart: (Product) -> Unit,
+    onClearCart: () -> Unit,
+    onSaveTabClick: () -> Unit,
+    onPayClick: () -> Unit
+) {
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var selectedCategoryShortcut by rememberSaveable { mutableStateOf("All") }
+
+    val categoriesList = remember(productList) {
+        val cats = productList.map { it.category }.distinct()
+        listOf("All") + cats
+    }
+
+    val filteredProducts = remember(productList, searchQuery, selectedCategoryShortcut) {
+        productList.filter { product ->
+            val matchesSearch = searchQuery.isBlank() ||
+                    product.name.contains(searchQuery, ignoreCase = true) ||
+                    product.category.contains(searchQuery, ignoreCase = true)
+
+            val matchesCategory = selectedCategoryShortcut == "All" ||
+                    product.category.equals(selectedCategoryShortcut, ignoreCase = true)
+
+            matchesSearch && matchesCategory
+        }
+    }
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding((OneUiTokens.ScreenHorizontalPadding.value * uiScale).dp)
+    ) {
+        val screenWidthDp = maxWidth.value
+        val isPortrait = screenWidthDp < 800f
+
+        val categoryColumns = when {
+            screenWidthDp < 600f -> 2
+            screenWidthDp < 900f -> 3
+            else -> 4
+        }
+
+        Row(
+            modifier = Modifier.fillMaxSize(),
+            horizontalArrangement = Arrangement.spacedBy((OneUiTokens.CardVerticalSpacing.value * uiScale).dp)
+        ) {
+            // Menu / Products Section Focus Block
+            FocusBlockCard(
+                modifier = Modifier
+                    .weight(if (isPortrait) 0.5f else 0.62f)
+                    .fillMaxHeight(),
+                contentPadding = (12 * uiScale).dp
+            ) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    PosSearchBar(
+                        query = searchQuery,
+                        onQueryChange = { searchQuery = it },
+                        placeholderText = "Search menu items...",
+                        uiScale = uiScale,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = (8 * uiScale).dp)
+                    )
+
+                    // Touch-Friendly Capsule Category Filters Row
+                    LazyRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = (10 * uiScale).dp),
+                        horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        items(categoriesList) { catName ->
+                            val isSelected = selectedCategoryShortcut == catName
+                            FilterChip(
+                                selected = isSelected,
+                                onClick = { selectedCategoryShortcut = catName },
+                                label = {
+                                    Text(
+                                        text = if (catName == "All") "All Items" else catName,
+                                        fontSize = (14 * uiScale).sp,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                    )
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                    selectedLabelColor = Color.White,
+                                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                    labelColor = MaterialTheme.colorScheme.onSurface
+                                ),
+                                shape = OneUiTokens.PillShape,
+                                modifier = Modifier.height((38 * uiScale).dp)
+                            )
+                        }
+                    }
+
+                    val groupedMenu = filteredProducts.groupBy { it.category }.toList()
+
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        verticalArrangement = Arrangement.spacedBy((10 * uiScale).dp)
+                    ) {
+                        items(groupedMenu) { (categoryName, items) ->
+                            val isDark = when (selectedMode) {
+                                PosModeOption.DARK -> true
+                                PosModeOption.LIGHT -> false
+                                PosModeOption.SYSTEM -> isSystemInDarkTheme()
+                            }
+
+                            FocusBlockCard(
+                                title = categoryName,
+                                contentPadding = (10 * uiScale).dp,
+                                colors = androidx.compose.material3.CardDefaults.cardColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                                )
+                            ) {
+                                val rows = items.chunked(categoryColumns)
+                                for (row in rows) {
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(bottom = (6 * uiScale).dp)
+                                    ) {
+                                        for (product in row) {
+                                            val tileShape = RoundedCornerShape(16.dp)
+
+                                            val tileBgColor = if (enablePastelTileAccents) {
+                                                val index = kotlin.math.abs(categoryName.hashCode())
+                                                val primaryColor = MaterialTheme.colorScheme.primary
+                                                val r = primaryColor.red
+                                                val g = primaryColor.green
+                                                val b = primaryColor.blue
+
+                                                if (isDark) {
+                                                    val darkVariations = listOf(
+                                                        Color(r * 0.35f + 0.12f, g * 0.35f + 0.12f, b * 0.35f + 0.12f),
+                                                        Color(r * 0.28f + 0.12f, g * 0.38f + 0.12f, b * 0.38f + 0.12f),
+                                                        Color(r * 0.38f + 0.12f, g * 0.28f + 0.12f, b * 0.35f + 0.12f),
+                                                        Color(r * 0.30f + 0.12f, g * 0.35f + 0.12f, b * 0.28f + 0.12f)
+                                                    )
+                                                    darkVariations[index % darkVariations.size]
+                                                } else {
+                                                    val lightVariations = listOf(
+                                                        Color(r + (1f - r) * 0.88f, g + (1f - g) * 0.88f, b + (1f - b) * 0.88f),
+                                                        Color(r + (1f - r) * 0.82f, g + (1f - g) * 0.86f, b + (1f - b) * 0.90f),
+                                                        Color(r + (1f - r) * 0.90f, g + (1f - g) * 0.82f, b + (1f - b) * 0.86f),
+                                                        Color(r + (1f - r) * 0.85f, g + (1f - g) * 0.88f, b + (1f - b) * 0.82f)
+                                                    )
+                                                    lightVariations[index % lightVariations.size]
+                                                }
+                                            } else {
+                                                if (isDark) Color(0xFF2A343A) else Color.White
+                                            }
+
+                                            Box(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .height((96 * uiScale).dp)
+                                                    .clip(tileShape)
+                                                    .background(
+                                                        tileBgColor,
+                                                        tileShape
+                                                    )
+                                                    .border(
+                                                        1.dp,
+                                                        MaterialTheme.colorScheme.outlineVariant,
+                                                        tileShape
+                                                    )
+                                                    .clickable { onAddToCart(product) }
+                                                    .padding((8 * uiScale).dp),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Column(
+                                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                                    verticalArrangement = Arrangement.Center,
+                                                    modifier = Modifier.fillMaxSize()
+                                                ) {
+                                                    Text(
+                                                        text = product.name,
+                                                        fontWeight = FontWeight.Bold,
+                                                        fontSize = (14 * uiScale).sp,
+                                                        maxLines = 2,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        textAlign = TextAlign.Center,
+                                                        lineHeight = (16 * uiScale).sp,
+                                                        color = MaterialTheme.colorScheme.onSurface
+                                                    )
+                                                    Spacer(modifier = Modifier.height((4 * uiScale).dp))
+                                                    val priceText = if (product.hotPrice > 0 && product.icedPrice > 0) {
+                                                        "H:₱${product.hotPrice.toInt()} | I:₱${product.icedPrice.toInt()}"
+                                                    } else {
+                                                        "₱${(if (product.hotPrice > 0) product.hotPrice else product.icedPrice).toInt()}"
+                                                    }
+                                                    Surface(
+                                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                                        shape = OneUiTokens.PillShape,
+                                                        shadowElevation = 0.dp,
+                                                        tonalElevation = 0.dp
+                                                    ) {
+                                                        Text(
+                                                            text = priceText,
+                                                            fontSize = (11.5 * uiScale).sp,
+                                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                            fontWeight = FontWeight.Bold,
+                                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        repeat(categoryColumns - row.size) { Spacer(modifier = Modifier.weight(1f)) }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Cart & Touch-Friendly Checkout Summary Section Focus Block
+            FocusBlockCard(
+                modifier = Modifier
+                    .weight(if (isPortrait) 0.5f else 0.38f)
+                    .fillMaxHeight(),
+                contentPadding = (12 * uiScale).dp
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Current Order",
+                            fontSize = (18 * uiScale).sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(modifier = Modifier.height((8 * uiScale).dp))
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(OneUiTokens.FocusBlockShape)
+                                .background(MaterialTheme.colorScheme.surfaceVariant, OneUiTokens.FocusBlockShape)
+                                .padding(horizontal = (12 * uiScale).dp, vertical = (8 * uiScale).dp)
+                        ) {
+                            Text(
+                                "Item",
+                                modifier = Modifier.weight(2.0f),
+                                fontWeight = FontWeight.Bold,
+                                fontSize = (13 * uiScale).sp,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                "Qty",
+                                modifier = Modifier.weight(1.5f),
+                                fontWeight = FontWeight.Bold,
+                                fontSize = (13 * uiScale).sp,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                textAlign = TextAlign.Center
+                            )
+                            Text(
+                                "Subtotal",
+                                modifier = Modifier.weight(1.1f),
+                                fontWeight = FontWeight.Bold,
+                                fontSize = (13 * uiScale).sp,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                textAlign = TextAlign.End
+                            )
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                                .padding(vertical = (6 * uiScale).dp)
+                        ) {
+                            LazyColumn(modifier = Modifier.fillMaxSize()) {
+                                items(cartItems) { item ->
+                                    val subtotal = item.qty * item.price
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = (8 * uiScale).dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(2.0f)) {
+                                            Text(
+                                                "${item.name} (${item.variant})",
+                                                fontSize = (14 * uiScale).sp,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                "₱${item.price.toInt()} each",
+                                                fontSize = (12 * uiScale).sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+
+                                        // Touch-Friendly Quantity Buttons
+                                        Row(
+                                            modifier = Modifier.weight(1.5f),
+                                            horizontalArrangement = Arrangement.Center,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Button(
+                                                onClick = {
+                                                    val idx = cartItems.indexOf(item)
+                                                    if (idx >= 0) {
+                                                        if (item.qty > 1) {
+                                                            cartItems[idx] = item.copy(qty = item.qty - 1)
+                                                        } else {
+                                                            cartItems.removeAt(idx)
+                                                        }
+                                                    }
+                                                },
+                                                colors = ButtonDefaults.buttonColors(containerColor = PaletteRed),
+                                                contentPadding = PaddingValues(0.dp),
+                                                modifier = Modifier.size((34 * uiScale).dp),
+                                                shape = CircleShape
+                                            ) {
+                                                Text("-", fontSize = (16 * uiScale).sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                            }
+
+                                            Text(
+                                                "${item.qty}",
+                                                modifier = Modifier.padding(horizontal = (8 * uiScale).dp),
+                                                fontSize = (14 * uiScale).sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+
+                                            Button(
+                                                onClick = {
+                                                    val idx = cartItems.indexOf(item)
+                                                    if (idx >= 0) {
+                                                        cartItems[idx] = item.copy(qty = item.qty + 1)
+                                                    }
+                                                },
+                                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                                                contentPadding = PaddingValues(0.dp),
+                                                modifier = Modifier.size((34 * uiScale).dp),
+                                                shape = CircleShape
+                                            ) {
+                                                Text("+", fontSize = (16 * uiScale).sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                            }
+                                        }
+                                        Text(
+                                            "₱${subtotal.toInt()}",
+                                            modifier = Modifier.weight(1.1f),
+                                            fontSize = (14 * uiScale).sp,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            textAlign = TextAlign.End,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                    HorizontalDivider(
+                                        thickness = 0.5.dp,
+                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Bottom Summary & 48.dp Pill Buttons
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = (8 * uiScale).dp)
+                    ) {
+                        val grandTotal = cartItems.sumOf { item -> item.qty * item.price }
+                        Text(
+                            text = "Total: ₱${grandTotal.toInt()}",
+                            fontSize = (22 * uiScale).sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.align(Alignment.End)
+                        )
+
+                        Spacer(modifier = Modifier.height((10 * uiScale).dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp)
+                        ) {
+                            OneUiPillButton(
+                                onClick = onClearCart,
+                                text = "Clear 🗑️",
+                                colors = ButtonDefaults.buttonColors(containerColor = PaletteRed, contentColor = Color.White),
+                                height = (48 * uiScale).dp,
+                                modifier = Modifier.weight(1f)
+                            )
+                            OneUiPillButton(
+                                onClick = onSaveTabClick,
+                                text = "Save 📋",
+                                colors = ButtonDefaults.buttonColors(containerColor = PaletteAmber, contentColor = Color.White),
+                                height = (48 * uiScale).dp,
+                                modifier = Modifier.weight(1f)
+                            )
+                            OneUiPillButton(
+                                onClick = onPayClick,
+                                text = "Charge 💳",
+                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = Color.White),
+                                height = (48 * uiScale).dp,
+                                modifier = Modifier.weight(1.2f)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

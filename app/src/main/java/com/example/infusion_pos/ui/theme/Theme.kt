@@ -11,6 +11,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 
 enum class PosAccentOption {
     CLASSIC_DARK,
@@ -39,6 +40,44 @@ enum class PosThemeOption {
     SYSTEM,
     LIGHT,
     DARK
+}
+
+fun parsePosAccentOption(raw: String?): PosAccentOption {
+    if (raw.isNullOrBlank()) return PosAccentOption.CLASSIC_DARK
+
+    val clean = raw.trim().uppercase(java.util.Locale.US).replace(" ", "_").replace("-", "_")
+
+    try {
+        return PosAccentOption.valueOf(clean)
+    } catch (_: Exception) {}
+
+    return when {
+        clean.contains("EMERALD") || clean.contains("GREEN") -> PosAccentOption.EMERALD_GREEN
+        clean.contains("OCEAN") || clean.contains("BLUE") -> PosAccentOption.OCEAN_BLUE
+        clean.contains("CLASSIC") || clean.contains("SLATE") -> PosAccentOption.CLASSIC_DARK
+        clean.contains("KHAKI") || clean.contains("TAUPE") -> PosAccentOption.KHAKI
+        clean.contains("CRIMSON") || clean.contains("RED") -> PosAccentOption.CRIMSON_RED
+        clean.contains("WARM") || clean.contains("AMBER") || clean.contains("ORANGE") -> PosAccentOption.WARM_AMBER
+        clean.contains("ROYAL") || clean.contains("PURPLE") -> PosAccentOption.ROYAL_PURPLE
+        else -> PosAccentOption.CLASSIC_DARK
+    }
+}
+
+fun parsePosModeOption(raw: String?): PosModeOption {
+    if (raw.isNullOrBlank()) return PosModeOption.LIGHT
+
+    val clean = raw.trim().uppercase(java.util.Locale.US).replace(" ", "_").replace("-", "_")
+
+    try {
+        return PosModeOption.valueOf(clean)
+    } catch (_: Exception) {}
+
+    return when {
+        clean.contains("DARK") || clean.contains("NIGHT") -> PosModeOption.DARK
+        clean.contains("SYSTEM") || clean.contains("DEFAULT") || clean.contains("DEVICE") -> PosModeOption.SYSTEM
+        clean.contains("LIGHT") || clean.contains("DAY") -> PosModeOption.LIGHT
+        else -> PosModeOption.LIGHT
+    }
 }
 
 data class AccentPreset(
@@ -160,9 +199,18 @@ fun InfusionCafe_POSTheme(
         else -> getPresetColorScheme(preset, isDark = isDark)
     }
 
+    val oneUiShapes = androidx.compose.material3.Shapes(
+        extraSmall = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+        small = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+        medium = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+        large = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+        extraLarge = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape
+    )
+
     MaterialTheme(
         colorScheme = colorScheme,
-        typography = Typography,
+        typography = com.example.infusion_pos.shared.theme.OneUiTypography,
+        shapes = oneUiShapes,
         content = content,
     )
 }

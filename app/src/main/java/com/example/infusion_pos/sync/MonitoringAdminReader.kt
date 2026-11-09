@@ -134,8 +134,8 @@ class MonitoringViewModel(
  */
 @Composable
 fun MonitoringDashboardScreen(
-    viewModel: MonitoringViewModel = remember { MonitoringViewModel() },
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    viewModel: MonitoringViewModel = remember { MonitoringViewModel() }
 ) {
     LaunchedEffect(Unit) {
         viewModel.startLiveMonitoring()

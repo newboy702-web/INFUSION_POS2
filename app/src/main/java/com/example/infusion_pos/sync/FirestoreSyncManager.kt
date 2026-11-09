@@ -75,7 +75,8 @@ data class FirestorePendingOrder(
     var rawCart: String = "",
     var total: Double = 0.0,
     var timestamp: String = "",
-    var storeId: String = "STORE_MAIN_01"
+    var storeId: String = "STORE_MAIN_01",
+    var cashierName: String = "Admin"
 )
 
 @IgnoreExtraProperties
@@ -725,6 +726,41 @@ object FirestoreSyncManager {
             }
     }
 
+    /**
+     * Listens in real-time to theme preference changes for a specific active user document in Firestore.
+     * When theme updates occur on another terminal, this snapshot listener fires instantly.
+     */
+    fun listenToActiveUserThemeRealtime(
+        username: String,
+        storeId: String = "STORE_MAIN_01",
+        onThemeUpdated: (accent: com.example.infusion_pos.ui.theme.PosAccentOption, mode: com.example.infusion_pos.ui.theme.PosModeOption) -> Unit
+    ): ListenerRegistration {
+        enableOfflinePersistence()
+        val firestore = FirebaseFirestore.getInstance()
+        val docId = "USER_${username.trim().lowercase(Locale.US)}"
+
+        Log.d("AutoSync", "[EventListener] Subscribing real-time theme listener for active user '$username' ($docId)")
+        return firestore.collection("stores")
+            .document(storeId)
+            .collection("users")
+            .document(docId)
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    Log.e("AutoSync", "[EventListener] Error listening to user theme realtime", error)
+                    return@addSnapshotListener
+                }
+                if (snapshot == null || !snapshot.exists()) return@addSnapshotListener
+
+                val accentStr = snapshot.getString("themeAccent")
+                val modeStr = snapshot.getString("themeMode")
+
+                val accent = com.example.infusion_pos.ui.theme.parsePosAccentOption(accentStr)
+                val mode = com.example.infusion_pos.ui.theme.parsePosModeOption(modeStr)
+
+                onThemeUpdated(accent, mode)
+            }
+    }
+
     fun saveUserToCloud(user: FirestoreUser, storeId: String = "STORE_MAIN_01") {
         enableOfflinePersistence()
         val docRef = user.docId.ifBlank { "USER_${user.username.trim().lowercase(Locale.US)}" }
@@ -734,6 +770,33 @@ object FirestoreSyncManager {
             .collection("users")
             .document(docRef)
             .set(user)
+    }
+
+    /**
+     * Pushes user theme preference updates (themeAccent and themeMode) immediately to Firestore Cloud.
+     */
+    fun saveUserThemeToCloud(
+        docId: String,
+        themeAccent: String,
+        themeMode: String,
+        storeId: String = "STORE_MAIN_01"
+    ) {
+        enableOfflinePersistence()
+        val userDocId = if (docId.isNotBlank()) docId else return
+        Log.d("AutoSync", "[Writer] Updating real-time theme for user '$userDocId' -> Accent: $themeAccent, Mode: $themeMode in Store $storeId")
+        FirebaseFirestore.getInstance().collection("stores")
+            .document(storeId)
+            .collection("users")
+            .document(userDocId)
+            .update(
+                mapOf(
+                    "themeAccent" to themeAccent,
+                    "themeMode" to themeMode
+                )
+            )
+            .addOnFailureListener { e ->
+                Log.w("AutoSync", "[Writer] User doc '$userDocId' update failed, attempting set/merge", e)
+            }
     }
 
     fun deleteUserFromCloud(docId: String, storeId: String = "STORE_MAIN_01") {

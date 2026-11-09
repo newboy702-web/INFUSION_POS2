@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="16dp">
+
+    <!-- Section Header Title -->
+    <TextView
+        android:id="@+id/tv_variant_label"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="8dp"
+        android:text="Applies to Drink Variant:"
+        android:textColor="#2E3B40"
+        android:textSize="13sp"
+        android:textStyle="bold" />
+
+    <!-- Evenly Spaced Horizontal 3-Button Selector Row -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="40dp"
+        android:orientation="horizontal"
+        android:weightSum="3">
+
+        <!-- Button 1: All / Both -->
+        <Button
+            android:id="@+id/btn_variant_all"
+            style="?android:attr/selectableItemBackground"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginEnd="4dp"
+            android:layout_weight="1"
+            android:background="#2F855A"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:paddingHorizontal="4dp"
+            android:text="All / Both"
+            android:textAllCaps="false"
+            android:textColor="#FFFFFF"
+            android:textSize="11.5sp"
+            android:textStyle="bold" />
+
+        <!-- Button 2: Hot Only -->
+        <Button
+            android:id="@+id/btn_variant_hot"
+            style="?android:attr/selectableItemBackground"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginHorizontal="2dp"
+            android:layout_weight="1"
+            android:background="#F4F6F7"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:paddingHorizontal="4dp"
+            android:text="Hot Only"
+            android:textAllCaps="false"
+            android:textColor="#2E3B40"
+            android:textSize="11.5sp"
+            android:textStyle="bold" />
+
+        <!-- Button 3: Iced Only -->
+        <Button
+            android:id="@+id/btn_variant_iced"
+            style="?android:attr/selectableItemBackground"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginStart="4dp"
+            android:layout_weight="1"
+            android:background="#F4F6F7"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:paddingHorizontal="4dp"
+            android:text="Iced Only"
+            android:textAllCaps="false"
+            android:textColor="#2E3B40"
+            android:textSize="11.5sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+</LinearLayout>

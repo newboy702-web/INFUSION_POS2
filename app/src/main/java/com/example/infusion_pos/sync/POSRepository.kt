@@ -54,9 +54,10 @@ class POSRepository(
                     val cashierName = it.getString(6) ?: "Admin"
                     val rawCloudId = it.getString(7) ?: ""
                     val gross = if (it.getDouble(8) > 0) it.getDouble(8) else total
-                    val feePct = it.getDouble(9)
-                    val feeAmt = it.getDouble(10)
-                    val net = if (it.getDouble(11) > 0) it.getDouble(11) else Math.max(0.0, gross - feeAmt)
+                    val feeCalc = com.example.infusion_pos.PaymentFeeCalculator.calculateFee(gross, paymentMethod)
+                    val feePct = if (it.getDouble(9) > 0) it.getDouble(9) else feeCalc.feePercentage
+                    val feeAmt = if (it.getDouble(10) > 0) it.getDouble(10) else feeCalc.feeAmount
+                    val net = (gross - feeAmt).coerceAtLeast(0.0)
 
                     val cloudId = if (rawCloudId.isNotBlank()) rawCloudId else "SALE-$localId"
 
@@ -137,4 +138,23 @@ class POSRepository(
             isSyncing.set(false)
         }
     }
+
+    /**
+     * Pushes user theme preference updates (themeAccent & themeMode) to Firestore Cloud.
+     */
+    fun syncUserThemeToCloud(username: String, accent: com.example.infusion_pos.ui.theme.PosAccentOption, mode: com.example.infusion_pos.ui.theme.PosModeOption) {
+        val docId = "USER_${username.trim().lowercase(java.util.Locale.US)}"
+        FirestoreSyncManager.saveUserThemeToCloud(docId, accent.name, mode.name, storeId)
+    }
+
+    /**
+     * Subscribes a real-time snapshot listener on the user's document for instant theme sync across terminals.
+     */
+    fun observeUserThemeRealtime(
+        username: String,
+        onThemeUpdated: (accent: com.example.infusion_pos.ui.theme.PosAccentOption, mode: com.example.infusion_pos.ui.theme.PosModeOption) -> Unit
+    ): com.google.firebase.firestore.ListenerRegistration {
+        return FirestoreSyncManager.listenToActiveUserThemeRealtime(username, storeId, onThemeUpdated)
+    }
 }
+

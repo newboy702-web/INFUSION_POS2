@@ -1,19 +1,19 @@
 package com.example.infusion_pos
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -26,6 +26,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.infusion_pos.shared.theme.OneUiTokens
 import com.example.infusion_pos.ui.theme.PaletteRed
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -92,14 +93,15 @@ fun LoginScreen(
         contentAlignment = Alignment.Center,
     ) {
         Card(
-            shape = RoundedCornerShape(16.dp),
+            shape = OneUiTokens.FocusBlockShape,
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
             modifier = Modifier
                 .widthIn(max = (400 * uiScale).dp)
                 .fillMaxWidth(0.9f)
                 .padding(16.dp)
-                .border(0.5.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(16.dp)),
+                .clip(OneUiTokens.FocusBlockShape)
         ) {
             Column(
                 modifier = Modifier
@@ -127,20 +129,22 @@ fun LoginScreen(
                 errorMessage?.let { errorText ->
                     Card(
                         colors = CardDefaults.cardColors(containerColor = Color(0xFFFFEBEE)),
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(8.dp)
+                        shape = OneUiTokens.PillShape,
+                        border = BorderStroke(1.dp, PaletteRed.copy(alpha = 0.3f)),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                        modifier = Modifier.fillMaxWidth().clip(OneUiTokens.PillShape)
                     ) {
                         Text(
                             text = errorText,
                             color = PaletteRed,
                             fontSize = (12 * uiScale).sp,
                             fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(10.dp)
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
                         )
                     }
                 }
 
-                // Username Field (Clean without sensitive hints)
+                // Username Field
                 OutlinedTextField(
                     value = usernameInput,
                     onValueChange = {
@@ -166,14 +170,14 @@ fun LoginScreen(
                         onNext = { focusManager.moveFocus(FocusDirection.Down) }
                     ),
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = OneUiTokens.PillShape,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = MaterialTheme.colorScheme.primary,
                         unfocusedBorderColor = MaterialTheme.colorScheme.outline
                     )
                 )
 
-                // Password Field (Masked with toggle)
+                // Password Field
                 OutlinedTextField(
                     value = passwordInput,
                     onValueChange = {
@@ -215,7 +219,7 @@ fun LoginScreen(
                         }
                     ),
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = OneUiTokens.PillShape,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = MaterialTheme.colorScheme.primary,
                         unfocusedBorderColor = MaterialTheme.colorScheme.outline
@@ -232,7 +236,7 @@ fun LoginScreen(
                     },
                     enabled = !isLoading,
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = OneUiTokens.PillShape,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height((48 * uiScale).dp)

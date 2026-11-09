@@ -23,5 +23,6 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "INFUSION_POS"
+include(":shared")
 include(":app")
- 
+include(":desktopApp")

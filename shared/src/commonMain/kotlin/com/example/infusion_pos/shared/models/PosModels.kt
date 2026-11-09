@@ -1,0 +1,62 @@
+package com.example.infusion_pos.shared.models
+
+data class Product(
+    val id: Int,
+    val name: String,
+    val category: String,
+    val hotPrice: Double,
+    val icedPrice: Double,
+    val isAvailable: Boolean = true
+)
+
+data class CartItem(
+    val id: Int,
+    val name: String,
+    val variant: String,
+    val qty: Int,
+    val price: Double
+)
+
+data class PendingOrder(
+    val id: Int,
+    val customerName: String,
+    val timestamp: String,
+    val rawCart: String,
+    val totalAmount: Double
+)
+
+data class User(
+    val id: Int,
+    val username: String,
+    val role: String,
+    val fullName: String,
+    val themeAccent: String = "CLASSIC_DARK",
+    val themeMode: String = "LIGHT"
+)
+
+data class CategoryItem(
+    val id: Int,
+    val name: String
+)
+
+data class RawMaterialItem(
+    val id: Int,
+    val name: String,
+    val stockQty: Double,
+    val unit: String,
+    val minStockAlert: Double = 10.0,
+    val category: String = "Raw Ingredients",
+    val costPrice: Double = 0.0,
+    val sku: String = ""
+)
+
+data class RecipeBOMItem(
+    val id: Int,
+    val productId: Int,
+    val productName: String,
+    val inventoryId: Int,
+    val inventoryName: String,
+    val requiredQty: Double,
+    val unit: String,
+    val variantType: String = "All"
+)
