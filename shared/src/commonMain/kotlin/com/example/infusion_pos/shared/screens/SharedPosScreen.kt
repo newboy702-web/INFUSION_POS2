@@ -248,10 +248,10 @@ fun SharedPosScreen(
                                         modifier = Modifier
                                             .background(
                                                 if (isSelected) Color.White.copy(alpha = 0.25f) else Color.Transparent,
-                                                RoundedCornerShape(6.dp)
+                                                OneUiTokens.PillShape
                                             )
                                             .clickable { selectedTab = index }
-                                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                                            .padding(horizontal = 12.dp, vertical = 6.dp)
                                     ) {
                                         Text(
                                             text = title,
@@ -275,7 +275,7 @@ fun SharedPosScreen(
                             Button(
                                 onClick = onLogout,
                                 colors = ButtonDefaults.buttonColors(containerColor = PaletteRed),
-                                shape = RoundedCornerShape(4.dp),
+                                shape = OneUiTokens.PillShape,
                                 modifier = Modifier.height(32.dp)
                             ) {
                                 Text("Logout", fontSize = 11.sp, color = Color.White)
@@ -912,7 +912,7 @@ fun SharedPendingTabsView(
                                 Button(
                                     onClick = { onLoadPendingOrder(order) },
                                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                                    shape = RoundedCornerShape(6.dp),
+                                    shape = OneUiTokens.PillShape,
                                     modifier = Modifier.weight(1f).height(38.dp)
                                 ) {
                                     Text("Load to Checkout", fontSize = 12.sp, fontWeight = FontWeight.Bold)
@@ -920,7 +920,7 @@ fun SharedPendingTabsView(
                                 Button(
                                     onClick = { onDeletePendingOrder(order) },
                                     colors = ButtonDefaults.buttonColors(containerColor = PaletteRed),
-                                    shape = RoundedCornerShape(6.dp),
+                                    shape = OneUiTokens.PillShape,
                                     modifier = Modifier.weight(0.5f).height(38.dp)
                                 ) {
                                     Text("Delete", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
@@ -988,7 +988,7 @@ fun SharedInventoryView(
             Button(
                 onClick = { showAddDialog = true },
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                shape = RoundedCornerShape(6.dp)
+                shape = OneUiTokens.PillShape
             ) {
                 Text("+ Add Material", fontWeight = FontWeight.Bold)
             }
@@ -1008,7 +1008,7 @@ fun SharedInventoryView(
                         selectedContainerColor = MaterialTheme.colorScheme.primary,
                         selectedLabelColor = Color.White
                     ),
-                    shape = RoundedCornerShape(6.dp)
+                    shape = OneUiTokens.PillShape
                 )
             }
         }
@@ -1021,14 +1021,15 @@ fun SharedInventoryView(
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .border(
-                            0.8.dp,
-                            if (isLowStock) PaletteRed.copy(alpha = 0.8f) else Color.LightGray,
-                            RoundedCornerShape(8.dp)
-                        ),
+                        .clip(OneUiTokens.FocusBlockShape),
+                    border = BorderStroke(
+                        0.8.dp,
+                        if (isLowStock) PaletteRed.copy(alpha = 0.8f) else MaterialTheme.colorScheme.outlineVariant
+                    ),
                     colors = CardDefaults.cardColors(
                         containerColor = if (isLowStock) PaletteRed.copy(alpha = 0.05f) else MaterialTheme.colorScheme.surfaceVariant
-                    )
+                    ),
+                    shape = OneUiTokens.FocusBlockShape
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(12.dp),
@@ -1041,14 +1042,14 @@ fun SharedInventoryView(
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Surface(
                                     color = if (isLowStock) PaletteRed else PaletteGreen,
-                                    shape = RoundedCornerShape(10.dp)
+                                    shape = OneUiTokens.PillShape
                                 ) {
                                     Text(
                                         text = if (isLowStock) "LOW STOCK" else "IN STOCK",
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = Color.White,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                     )
                                 }
                             }
@@ -1060,16 +1061,16 @@ fun SharedInventoryView(
                             Button(
                                 onClick = { restockingMaterial = mat },
                                 colors = ButtonDefaults.buttonColors(containerColor = PaletteGreen),
-                                shape = RoundedCornerShape(4.dp),
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                shape = OneUiTokens.PillShape,
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                                 modifier = Modifier.height(32.dp)
                             ) {
                                 Text("Restock ➕", fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.Bold)
                             }
                             OutlinedButton(
                                 onClick = { editingMaterial = mat },
-                                shape = RoundedCornerShape(4.dp),
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                shape = OneUiTokens.PillShape,
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                                 modifier = Modifier.height(32.dp)
                             ) {
                                 Text("Edit ✏️", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
@@ -1077,8 +1078,8 @@ fun SharedInventoryView(
                             Button(
                                 onClick = { pendingDeleteMaterial = mat },
                                 colors = ButtonDefaults.buttonColors(containerColor = PaletteRed),
-                                shape = RoundedCornerShape(4.dp),
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                shape = OneUiTokens.PillShape,
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                                 modifier = Modifier.height(32.dp)
                             ) {
                                 Text("Delete 🗑️", fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.Bold)

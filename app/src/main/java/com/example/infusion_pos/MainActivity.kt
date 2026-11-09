@@ -5533,8 +5533,11 @@ fun InventoryItemsTab(
             .nestedScroll(nestedScrollConnection)
     ) {
         Card(
+            shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            modifier = Modifier.fillMaxSize().border(0.5.dp, Color.LightGray, RoundedCornerShape(8.dp))
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+            modifier = Modifier.fillMaxSize().clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
         ) {
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 val isWidescreen = maxWidth >= 940.dp
@@ -5566,9 +5569,11 @@ fun InventoryItemsTab(
                             // Low Stock Alert Banner
                             if (lowStockItemsCount > 0) {
                                 Card(
+                                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
                                     colors = CardDefaults.cardColors(containerColor = Color(0xFFFFEBEE)),
                                     border = BorderStroke(1.dp, PaletteRed),
-                                    modifier = Modifier.fillMaxWidth().padding(bottom = (8 * uiScale).dp)
+                                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                                    modifier = Modifier.fillMaxWidth().padding(bottom = (8 * uiScale).dp).clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
                                 ) {
                                     Row(
                                         modifier = Modifier.padding(
@@ -5629,7 +5634,7 @@ fun InventoryItemsTab(
                                     selected = isSelected,
                                     onClick = { selectedInventoryFilter = filterOpt },
                                     label = { Text(filterOpt, fontSize = (11.5 * uiScale).sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium) },
-                                    shape = RoundedCornerShape(8.dp),
+                                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
                                     colors = FilterChipDefaults.filterChipColors(
                                         selectedContainerColor = MaterialTheme.colorScheme.primary,
                                         selectedLabelColor = Color.White,
@@ -5653,8 +5658,8 @@ fun InventoryItemsTab(
                                 showAddMaterialDialog = true
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                            shape = RoundedCornerShape(6.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                         ) {
                             Text("+ Add Item", fontSize = (11.5 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1)
                         }
@@ -5691,15 +5696,15 @@ fun InventoryItemsTab(
                                     val m08 = if (isWidescreen) Modifier.weight(0.11f) else Modifier.width((90 * uiScale).dp)
                                     val m09 = if (isWidescreen) Modifier.weight(0.12f) else Modifier.width((135 * uiScale).dp)
 
-                                    Text("SKU / Item ID", fontSize = (11.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer, modifier = m01)
-                                    Text("Item Name", fontSize = (11.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer, modifier = m02)
-                                    Text("Category", fontSize = (11.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer, modifier = m03)
-                                    Text("Unit", fontSize = (11.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer, modifier = m04)
-                                    Text("Current Stock", fontSize = (11.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer, modifier = m05)
-                                    Text("Reorder Threshold", fontSize = (11.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer, modifier = m06)
-                                    Text("Unit Cost", fontSize = (11.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer, modifier = m07)
-                                    Text("Status", fontSize = (11.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer, modifier = m08)
-                                    Text("Actions", fontSize = (11.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer, modifier = m09)
+                                    Text("SKU / Item ID", fontSize = (12.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer, modifier = m01)
+                                    Text("Item Name", fontSize = (12.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer, modifier = m02)
+                                    Text("Category", fontSize = (12.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer, modifier = m03)
+                                    Text("Unit", fontSize = (12.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer, modifier = m04)
+                                    Text("Current Stock", fontSize = (12.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer, modifier = m05)
+                                    Text("Reorder Threshold", fontSize = (12.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer, modifier = m06)
+                                    Text("Unit Cost", fontSize = (12.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer, modifier = m07)
+                                    Text("Status", fontSize = (12.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer, modifier = m08)
+                                    Text("Actions", fontSize = (12.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer, modifier = m09)
                                 }
                             }
                             HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
@@ -5749,10 +5754,10 @@ fun InventoryItemsTab(
                                                 val m09 = if (isWidescreen) Modifier.weight(0.12f) else Modifier.width((135 * uiScale).dp)
 
                                                 // 1. SKU
-                                                Text(mat.sku, fontSize = (12 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, modifier = m01)
+                                                Text(mat.sku, fontSize = (12.5 * uiScale).sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, modifier = m01)
 
                                                 // 2. Item Name
-                                                Text(mat.name, fontSize = (12.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, modifier = m02, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                Text(mat.name, fontSize = (14 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, modifier = m02, maxLines = 1, overflow = TextOverflow.Ellipsis)
 
                                                 // 3. Category Dropdown Selector
                                                 var categoryMenuExpanded by remember { mutableStateOf(false) }
@@ -5760,10 +5765,10 @@ fun InventoryItemsTab(
                                                 Box(modifier = m03.padding(end = 4.dp)) {
                                                     Surface(
                                                         color = MaterialTheme.colorScheme.secondaryContainer,
-                                                        shape = RoundedCornerShape(6.dp),
+                                                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
                                                         border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
                                                         modifier = Modifier
-                                                            .clip(RoundedCornerShape(6.dp))
+                                                            .clip(com.example.infusion_pos.shared.theme.OneUiTokens.PillShape)
                                                             .clickable { categoryMenuExpanded = true }
                                                     ) {
                                                         Row(
@@ -5773,7 +5778,7 @@ fun InventoryItemsTab(
                                                         ) {
                                                             Text(
                                                                 text = mat.category,
-                                                                fontSize = (10.5 * uiScale).sp,
+                                                                fontSize = (11.5 * uiScale).sp,
                                                                 fontWeight = FontWeight.Bold,
                                                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                                                                 modifier = Modifier.weight(1f, fill = false),
@@ -5800,7 +5805,7 @@ fun InventoryItemsTab(
                                                                 text = {
                                                                     Text(
                                                                         text = cat,
-                                                                        fontSize = (11.5 * uiScale).sp,
+                                                                        fontSize = (12 * uiScale).sp,
                                                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                                                                         color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                                                                     )
@@ -5830,12 +5835,12 @@ fun InventoryItemsTab(
                                                 }
 
                                                 // 4. Unit
-                                                Text(mat.unit, fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = m04)
+                                                Text(mat.unit, fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = m04)
 
                                                 // 5. Current Stock
                                                 Text(
                                                     text = if (mat.stock % 1.0 == 0.0) mat.stock.toInt().toString() else String.format(Locale.US, "%.1f", mat.stock),
-                                                    fontSize = (13 * uiScale).sp,
+                                                    fontSize = (13.5 * uiScale).sp,
                                                     fontWeight = FontWeight.Bold,
                                                     color = if (isOutOfStock) PaletteRed else if (isLowStock) PaletteAmber else MaterialTheme.colorScheme.onSurface,
                                                     modifier = m05
@@ -5844,7 +5849,7 @@ fun InventoryItemsTab(
                                                 // 6. Reorder Threshold
                                                 Text(
                                                     text = "${if (mat.minStockAlert % 1.0 == 0.0) mat.minStockAlert.toInt().toString() else mat.minStockAlert} ${mat.unit}",
-                                                    fontSize = (11.5 * uiScale).sp,
+                                                    fontSize = (12.5 * uiScale).sp,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                     modifier = m06
                                                 )
@@ -5852,7 +5857,7 @@ fun InventoryItemsTab(
                                                 // 7. Unit Cost
                                                 Text(
                                                     text = if (mat.unitCost > 0) "₱${String.format(Locale.US, "%.2f", mat.unitCost)}" else "—",
-                                                    fontSize = (11.5 * uiScale).sp,
+                                                    fontSize = (12.5 * uiScale).sp,
                                                     fontWeight = FontWeight.Bold,
                                                     color = MaterialTheme.colorScheme.onSurface,
                                                     modifier = m07
@@ -5869,8 +5874,17 @@ fun InventoryItemsTab(
                                                         else -> Triple("In Stock", Color(0xFF48BB84), Color.White)
                                                     }
 
-                                                    Surface(color = statusBg, shape = RoundedCornerShape(4.dp)) {
-                                                        Text(statusText, fontSize = (9.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = statusFg, modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp))
+                                                    Surface(
+                                                        color = statusBg,
+                                                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
+                                                    ) {
+                                                        Text(
+                                                            text = statusText,
+                                                            fontSize = (11 * uiScale).sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = statusFg,
+                                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                                        )
                                                     }
                                                 }
 
@@ -5928,7 +5942,7 @@ fun InventoryItemsTab(
             onDismissRequest = { showRestockMaterial = null },
             containerColor = MaterialTheme.colorScheme.surface,
             shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
-            modifier = Modifier.widthIn(max = (380 * uiScale).dp).fillMaxWidth(0.92f).clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape),
+            modifier = Modifier.widthIn(min = (280 * uiScale).dp, max = (380 * uiScale).dp).wrapContentHeight().clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape),
             title = { Text("⚡ Quick Restock: ${mat.name}", fontSize = (15 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -5969,7 +5983,7 @@ fun InventoryItemsTab(
             onDismissRequest = { pendingDeleteMaterial = null },
             containerColor = MaterialTheme.colorScheme.surface,
             shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
-            modifier = Modifier.widthIn(max = (400 * uiScale).dp).fillMaxWidth(0.92f).clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape),
+            modifier = Modifier.widthIn(min = (280 * uiScale).dp, max = (400 * uiScale).dp).wrapContentHeight().clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape),
             title = {
                 Text("Delete Inventory Item?", fontSize = (16 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
             },
@@ -6014,7 +6028,7 @@ fun InventoryItemsTab(
             onDismissRequest = { showAddMaterialDialog = false },
             containerColor = MaterialTheme.colorScheme.surface,
             shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
-            modifier = Modifier.widthIn(max = (420 * uiScale).dp).fillMaxWidth(0.92f).clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape),
+            modifier = Modifier.widthIn(min = (280 * uiScale).dp, max = (440 * uiScale).dp).wrapContentHeight().clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape),
             title = { Text("Add Inventory Item", fontSize = (16 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold) },
             text = {
                 Column(
@@ -6027,6 +6041,7 @@ fun InventoryItemsTab(
                         label = { Text("Item Name") },
                         placeholder = { Text("e.g. Paper Cups (16oz)") },
                         singleLine = true,
+                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
                         modifier = Modifier.fillMaxWidth()
                     )
 
@@ -6040,6 +6055,7 @@ fun InventoryItemsTab(
                             onValueChange = {},
                             readOnly = true,
                             label = { Text("Inventory Category") },
+                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = categoryDropdownExpanded) },
                             modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable, enabled = true).fillMaxWidth()
                         )
@@ -6074,6 +6090,7 @@ fun InventoryItemsTab(
                         },
                         label = { Text("SKU / Item ID") },
                         placeholder = { Text("e.g. ${getCategoryPrefix(matCategoryInput)}001") },
+                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
                         trailingIcon = {
                             IconButton(
                                 onClick = {
@@ -6105,6 +6122,7 @@ fun InventoryItemsTab(
                         label = { Text("Initial Stock Quantity") },
                         placeholder = { Text("e.g. 100") },
                         singleLine = true,
+                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -6115,6 +6133,7 @@ fun InventoryItemsTab(
                         label = { Text("Unit Cost (₱)") },
                         placeholder = { Text("e.g. 25.00") },
                         singleLine = true,
+                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -6125,6 +6144,7 @@ fun InventoryItemsTab(
                         label = { Text("Reorder Point / Low Stock Threshold") },
                         placeholder = { Text("Default: 10.0") },
                         singleLine = true,
+                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -6139,6 +6159,7 @@ fun InventoryItemsTab(
                             onValueChange = {},
                             readOnly = true,
                             label = { Text("Unit of Measurement") },
+                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = unitDropdownExpanded) },
                             modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable, enabled = true).fillMaxWidth()
                         )
@@ -6215,7 +6236,7 @@ fun InventoryItemsTab(
             onDismissRequest = { showEditMaterialDialog = null },
             containerColor = MaterialTheme.colorScheme.surface,
             shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
-            modifier = Modifier.widthIn(max = (420 * uiScale).dp).fillMaxWidth(0.92f).clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape),
+            modifier = Modifier.widthIn(min = (280 * uiScale).dp, max = (440 * uiScale).dp).wrapContentHeight().clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape),
             title = { Text("Edit Inventory Item", fontSize = (16 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold) },
             text = {
                 Column(
@@ -6227,6 +6248,7 @@ fun InventoryItemsTab(
                         onValueChange = { editName = it },
                         label = { Text("Item Name") },
                         singleLine = true,
+                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
                         modifier = Modifier.fillMaxWidth()
                     )
 
@@ -6240,6 +6262,7 @@ fun InventoryItemsTab(
                             onValueChange = {},
                             readOnly = true,
                             label = { Text("Inventory Category") },
+                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = editCategoryDropdownExpanded) },
                             modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable, enabled = true).fillMaxWidth()
                         )
@@ -6276,6 +6299,7 @@ fun InventoryItemsTab(
                             }
                         },
                         label = { Text("SKU / Item ID") },
+                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
                         trailingIcon = {
                             IconButton(
                                 onClick = {
@@ -6306,6 +6330,7 @@ fun InventoryItemsTab(
                         onValueChange = { editStock = it },
                         label = { Text("Stock Quantity") },
                         singleLine = true,
+                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -6316,6 +6341,7 @@ fun InventoryItemsTab(
                         label = { Text("Unit Cost (₱)") },
                         placeholder = { Text("e.g. 25.00") },
                         singleLine = true,
+                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -6325,6 +6351,7 @@ fun InventoryItemsTab(
                         onValueChange = { editMinAlert = it },
                         label = { Text("Reorder Point / Threshold") },
                         singleLine = true,
+                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -6339,6 +6366,7 @@ fun InventoryItemsTab(
                             onValueChange = {},
                             readOnly = true,
                             label = { Text("Unit of Measurement") },
+                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = editUnitDropdownExpanded) },
                             modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable, enabled = true).fillMaxWidth()
                         )
@@ -6478,62 +6506,126 @@ fun RecipeBOMTab(
 
     Column(modifier = Modifier.fillMaxSize().padding((12 * uiScale).dp)) {
         // Top Action Bar: Search Bar + Sample Template + Import Excel Buttons
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = (8 * uiScale).dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            PosSearchBar(
-                query = recipeSearchQuery,
-                onQueryChange = { recipeSearchQuery = it },
-                placeholderText = "Search recipe products or ingredients...",
-                uiScale = uiScale,
-                modifier = Modifier.weight(1f)
-            )
-
-            Spacer(modifier = Modifier.width((8 * uiScale).dp))
-
-            Row(horizontalArrangement = Arrangement.spacedBy((6 * uiScale).dp)) {
-                OutlinedButton(
-                    onClick = {
-                        val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-                        exportTemplateLauncher.launch("Sample_Recipe_BOM_Template_$timestamp.xlsx")
-                    },
-                    shape = RoundedCornerShape(6.dp),
-                    contentPadding = PaddingValues(horizontal = (10 * uiScale).dp, vertical = (6 * uiScale).dp)
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(bottom = (8 * uiScale).dp)) {
+            val isCompactScreen = maxWidth < 600.dp
+            if (isCompactScreen) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy((8 * uiScale).dp)
                 ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.cloud_sync),
-                        contentDescription = "Sample Template",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size((14 * uiScale).dp)
+                    PosSearchBar(
+                        query = recipeSearchQuery,
+                        onQueryChange = { recipeSearchQuery = it },
+                        placeholderText = "Search recipe products or ingredients...",
+                        uiScale = uiScale,
+                        modifier = Modifier.fillMaxWidth()
                     )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Sample Template", fontSize = (11 * uiScale).sp, fontWeight = FontWeight.Bold)
-                }
 
-                Button(
-                    onClick = {
-                        try {
-                            importExcelLauncher.launch("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-                        } catch (_: Exception) {
-                            importExcelLauncher.launch("*/*")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+                                exportTemplateLauncher.launch("Sample_Recipe_BOM_Template_$timestamp.xlsx")
+                            },
+                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                            contentPadding = PaddingValues(horizontal = (12 * uiScale).dp, vertical = (8 * uiScale).dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.cloud_sync),
+                                contentDescription = "Sample Template",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size((14 * uiScale).dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Sample Template", fontSize = (11.5 * uiScale).sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                    shape = RoundedCornerShape(6.dp),
-                    contentPadding = PaddingValues(horizontal = (10 * uiScale).dp, vertical = (6 * uiScale).dp)
+
+                        Button(
+                            onClick = {
+                                try {
+                                    importExcelLauncher.launch("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+                                } catch (_: Exception) {
+                                    importExcelLauncher.launch("*/*")
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                            contentPadding = PaddingValues(horizontal = (12 * uiScale).dp, vertical = (8 * uiScale).dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.folder_open),
+                                contentDescription = "Import Excel",
+                                tint = Color.White,
+                                modifier = Modifier.size((14 * uiScale).dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Import Excel", fontSize = (11.5 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.folder_open),
-                        contentDescription = "Import Excel",
-                        tint = Color.White,
-                        modifier = Modifier.size((14 * uiScale).dp)
+                    PosSearchBar(
+                        query = recipeSearchQuery,
+                        onQueryChange = { recipeSearchQuery = it },
+                        placeholderText = "Search recipe products or ingredients...",
+                        uiScale = uiScale,
+                        modifier = Modifier.weight(1f)
                     )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Import Excel", fontSize = (11 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold)
+
+                    Spacer(modifier = Modifier.width((10 * uiScale).dp))
+
+                    Row(horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp)) {
+                        OutlinedButton(
+                            onClick = {
+                                val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+                                exportTemplateLauncher.launch("Sample_Recipe_BOM_Template_$timestamp.xlsx")
+                            },
+                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                            contentPadding = PaddingValues(horizontal = (12 * uiScale).dp, vertical = (8 * uiScale).dp)
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.cloud_sync),
+                                contentDescription = "Sample Template",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size((14 * uiScale).dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Sample Template", fontSize = (11.5 * uiScale).sp, fontWeight = FontWeight.Bold)
+                        }
+
+                        Button(
+                            onClick = {
+                                try {
+                                    importExcelLauncher.launch("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+                                } catch (_: Exception) {
+                                    importExcelLauncher.launch("*/*")
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                            contentPadding = PaddingValues(horizontal = (12 * uiScale).dp, vertical = (8 * uiScale).dp)
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.folder_open),
+                                contentDescription = "Import Excel",
+                                tint = Color.White,
+                                modifier = Modifier.size((14 * uiScale).dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Import Excel", fontSize = (11.5 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold)
+                        }
+                    }
                 }
             }
         }
@@ -6561,7 +6653,7 @@ fun RecipeBOMTab(
 
                         Card(
                             shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                             modifier = Modifier
@@ -6757,7 +6849,7 @@ fun RecipeBOMTab(
             onDismissRequest = { pendingDeleteProductRecipe = null },
             containerColor = MaterialTheme.colorScheme.surface,
             shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
-            modifier = Modifier.widthIn(max = (400 * uiScale).dp).fillMaxWidth(0.92f).clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape),
+            modifier = Modifier.widthIn(min = (280 * uiScale).dp, max = (400 * uiScale).dp).wrapContentHeight().clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape),
             title = {
                 Text("Delete Recipe?", fontSize = (16 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
             },
@@ -6797,7 +6889,7 @@ fun RecipeBOMTab(
             onDismissRequest = { pendingRemoveIngredient = null },
             containerColor = MaterialTheme.colorScheme.surface,
             shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
-            modifier = Modifier.widthIn(max = (400 * uiScale).dp).fillMaxWidth(0.92f).clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape),
+            modifier = Modifier.widthIn(min = (280 * uiScale).dp, max = (400 * uiScale).dp).wrapContentHeight().clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape),
             title = {
                 Text("Remove Ingredient?", fontSize = (16 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
             },
@@ -6850,7 +6942,7 @@ fun RecipeBOMTab(
             onDismissRequest = { selectedProductForBOM = null },
             containerColor = MaterialTheme.colorScheme.surface,
             shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
-            modifier = Modifier.widthIn(max = (440 * uiScale).dp).fillMaxWidth(0.92f).clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape),
+            modifier = Modifier.widthIn(min = (280 * uiScale).dp, max = (440 * uiScale).dp).wrapContentHeight().clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape),
             text = {
                 Column(
                     modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
@@ -6888,7 +6980,7 @@ fun RecipeBOMTab(
                                     containerColor = MaterialTheme.colorScheme.surfaceVariant,
                                     labelColor = MaterialTheme.colorScheme.onSurface
                                 ),
-                                shape = RoundedCornerShape(8.dp),
+                                shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -6908,7 +7000,8 @@ fun RecipeBOMTab(
                         modifier = Modifier
                             .heightIn(max = 220.dp)
                             .fillMaxWidth()
-                            .border(0.5.dp, Color.LightGray, RoundedCornerShape(6.dp))
+                            .clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
                     ) {
                         if (filteredMaterials.isEmpty()) {
                             Box(modifier = Modifier.fillMaxSize().padding(12.dp), contentAlignment = Alignment.Center) {
@@ -6938,6 +7031,7 @@ fun RecipeBOMTab(
                         label = { Text("Required Quantity per Serving", fontSize = (12 * uiScale).sp) },
                         placeholder = { Text("e.g. 18 or 1", fontSize = (12 * uiScale).sp) },
                         singleLine = true,
+                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -6971,7 +7065,7 @@ fun RecipeBOMTab(
             onDismissRequest = { selectedIngredientForEdit = null },
             containerColor = MaterialTheme.colorScheme.surface,
             shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
-            modifier = Modifier.widthIn(max = (420 * uiScale).dp).fillMaxWidth(0.92f).clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape),
+            modifier = Modifier.widthIn(min = (280 * uiScale).dp, max = (420 * uiScale).dp).wrapContentHeight().clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape),
             title = { Text("Edit ${bomItem.inventoryName} Ingredient", fontSize = (15 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold) },
             text = {
                 Column(
@@ -7012,7 +7106,7 @@ fun RecipeBOMTab(
                                     containerColor = MaterialTheme.colorScheme.surfaceVariant,
                                     labelColor = MaterialTheme.colorScheme.onSurface
                                 ),
-                                shape = RoundedCornerShape(8.dp),
+                                shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -7023,6 +7117,7 @@ fun RecipeBOMTab(
                         onValueChange = { reqQtyInput = it },
                         label = { Text("Required Quantity") },
                         singleLine = true,
+                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -7032,6 +7127,7 @@ fun RecipeBOMTab(
                         onValueChange = { editUnitInput = it },
                         label = { Text("Unit of Measurement (e.g. g, ml, shots, oz, pcs)") },
                         singleLine = true,
+                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -7053,7 +7149,7 @@ fun RecipeBOMTab(
                         }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = PaletteAmber),
-                    shape = RoundedCornerShape(4.dp)
+                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
                 ) {
                     Text("Save", color = Color.White, fontWeight = FontWeight.Bold)
                 }
@@ -7066,8 +7162,8 @@ fun RecipeBOMTab(
         AlertDialog(
             onDismissRequest = { importSummaryDialogResult = null },
             containerColor = MaterialTheme.colorScheme.surface,
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.widthIn(max = (450 * uiScale).dp).fillMaxWidth(0.92f),
+            shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+            modifier = Modifier.widthIn(min = (280 * uiScale).dp, max = (450 * uiScale).dp).wrapContentHeight().clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape),
             title = {
                 Text("Recipe Excel Import Results", fontSize = (16 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
             },
@@ -7093,7 +7189,7 @@ fun RecipeBOMTab(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(6.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant, com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
                                 .padding(8.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
@@ -7112,7 +7208,7 @@ fun RecipeBOMTab(
                 Button(
                     onClick = { importSummaryDialogResult = null },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                    shape = RoundedCornerShape(6.dp)
+                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
                 ) {
                     Text("OK", color = Color.White, fontWeight = FontWeight.Bold)
                 }
@@ -9064,7 +9160,9 @@ fun OrderHistoryView(dbHelper: DatabaseHelper, refreshTrigger: Int, uiScale: Flo
                 adminPasswordInput = ""
                 adminPasswordError = null
             },
-            shape = RoundedCornerShape(12.dp),
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+            modifier = Modifier.widthIn(min = (280 * uiScale).dp, max = (400 * uiScale).dp).wrapContentHeight().clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape),
             title = {
                 Text("Admin Password Required", fontSize = (15 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
             },
@@ -9077,7 +9175,7 @@ fun OrderHistoryView(dbHelper: DatabaseHelper, refreshTrigger: Int, uiScale: Flo
                     )
                     Text(
                         text = "Enter Administrator Password to validate:",
-                        fontSize = (12 * uiScale).sp,
+                        fontSize = (12.5 * uiScale).sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -9097,6 +9195,7 @@ fun OrderHistoryView(dbHelper: DatabaseHelper, refreshTrigger: Int, uiScale: Flo
                             )
                         },
                         singleLine = true,
+                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         modifier = Modifier.fillMaxWidth()
@@ -9126,7 +9225,7 @@ fun OrderHistoryView(dbHelper: DatabaseHelper, refreshTrigger: Int, uiScale: Flo
                         }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = PaletteRed),
-                    shape = RoundedCornerShape(6.dp)
+                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
                 ) {
                     Text("Validate & Void Order", color = Color.White, fontWeight = FontWeight.Bold)
                 }
@@ -9150,7 +9249,9 @@ fun OrderHistoryView(dbHelper: DatabaseHelper, refreshTrigger: Int, uiScale: Flo
                 adminPasswordInput = ""
                 adminPasswordError = null
             },
-            shape = RoundedCornerShape(12.dp),
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+            modifier = Modifier.widthIn(min = (280 * uiScale).dp, max = (400 * uiScale).dp).wrapContentHeight().clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape),
             title = {
                 Text("Admin Password Required", fontSize = (15 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
             },
@@ -9163,7 +9264,7 @@ fun OrderHistoryView(dbHelper: DatabaseHelper, refreshTrigger: Int, uiScale: Flo
                     )
                     Text(
                         text = "Enter Administrator Password to validate:",
-                        fontSize = (12 * uiScale).sp,
+                        fontSize = (12.5 * uiScale).sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -9183,6 +9284,7 @@ fun OrderHistoryView(dbHelper: DatabaseHelper, refreshTrigger: Int, uiScale: Flo
                             )
                         },
                         singleLine = true,
+                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         modifier = Modifier.fillMaxWidth()
@@ -9212,7 +9314,7 @@ fun OrderHistoryView(dbHelper: DatabaseHelper, refreshTrigger: Int, uiScale: Flo
                         }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = PaletteRed),
-                    shape = RoundedCornerShape(6.dp)
+                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
                 ) {
                     Text("Validate & Clear History", color = Color.White, fontWeight = FontWeight.Bold)
                 }
@@ -9625,6 +9727,11 @@ fun SettingsTab(
                             }
 
                             Card(
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(
+                                    width = if (isBeingDragged) 2.dp else 0.5.dp,
+                                    color = if (isBeingDragged) MaterialTheme.colorScheme.primary else Color.LightGray.copy(alpha = 0.5f)
+                                ),
                                 colors = CardDefaults.cardColors(
                                     containerColor = if (isBeingDragged) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
                                 ),
@@ -9643,11 +9750,6 @@ fun SettingsTab(
                                             }
                                         }
                                     }
-                                    .border(
-                                        width = if (isBeingDragged) 2.dp else 0.5.dp,
-                                        color = if (isBeingDragged) MaterialTheme.colorScheme.primary else Color.LightGray.copy(alpha = 0.5f),
-                                        shape = RoundedCornerShape(8.dp)
-                                    )
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth().padding((12 * uiScale).dp),
@@ -9656,7 +9758,7 @@ fun SettingsTab(
                                 ) {
                                     Text(
                                         text = "$displayPos. ${cat.name}",
-                                        fontSize = (14 * uiScale).sp,
+                                        fontSize = (14.5 * uiScale).sp,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onSurface,
                                         modifier = Modifier.weight(1f)
@@ -9775,7 +9877,7 @@ fun SettingsTab(
                 onDismissRequest = { showAddCategoryDialog = false },
                 containerColor = MaterialTheme.colorScheme.surface,
                 shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
-                modifier = Modifier.widthIn(max = (420 * uiScale).dp).fillMaxWidth(0.92f).clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape),
+                modifier = Modifier.widthIn(min = (280 * uiScale).dp, max = (420 * uiScale).dp).wrapContentHeight().clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape),
                 title = { Text("Add New Category", fontSize = (16 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold) },
                 text = {
                     Column(
@@ -9819,7 +9921,7 @@ fun SettingsTab(
                 onDismissRequest = { editingCategory = null },
                 containerColor = MaterialTheme.colorScheme.surface,
                 shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
-                modifier = Modifier.widthIn(max = (420 * uiScale).dp).fillMaxWidth(0.92f).clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape),
+                modifier = Modifier.widthIn(min = (280 * uiScale).dp, max = (420 * uiScale).dp).wrapContentHeight().clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape),
                 title = { Text("Edit Category Name", fontSize = (16 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold) },
                 text = {
                     Column(
@@ -9862,7 +9964,7 @@ fun SettingsTab(
                 onDismissRequest = { pendingDeleteCategory = null },
                 containerColor = MaterialTheme.colorScheme.surface,
                 shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
-                modifier = Modifier.widthIn(max = (400 * uiScale).dp).fillMaxWidth(0.92f).clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape),
+                modifier = Modifier.widthIn(min = (280 * uiScale).dp, max = (400 * uiScale).dp).wrapContentHeight().clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape),
                 title = {
                     Text(
                         "Delete Category?",
@@ -9968,8 +10070,10 @@ fun SettingsTab(
             ) {
                 items(filteredSettingsProducts) { prod ->
                     Card(
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(0.5.dp, Color.LightGray.copy(alpha = 0.5f)),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        modifier = Modifier.fillMaxWidth().border(0.5.dp, Color.LightGray, RoundedCornerShape(8.dp))
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding((12 * uiScale).dp),
@@ -9977,9 +10081,9 @@ fun SettingsTab(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(text = prod.name, fontSize = (14 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                Text(text = prod.name, fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                                 val priceStr = if (prod.hotPrice > 0 && prod.icedPrice > 0) "Hot: ₱${prod.hotPrice.toInt()} | Iced: ₱${prod.icedPrice.toInt()}" else "Price: ₱${(if (prod.hotPrice > 0) prod.hotPrice else prod.icedPrice).toInt()}"
-                                Text(text = "${prod.category} — $priceStr", fontSize = (12 * uiScale).sp, color = Color.Gray, fontWeight = FontWeight.Medium)
+                                Text(text = "${prod.category} — $priceStr", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Medium)
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy((6 * uiScale).dp), verticalAlignment = Alignment.CenterVertically) {
                                 IconButton(
@@ -10022,7 +10126,7 @@ fun SettingsTab(
                 onDismissRequest = { showAddProductDialog = false },
                 containerColor = MaterialTheme.colorScheme.surface,
                 shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
-                modifier = Modifier.widthIn(max = (420 * uiScale).dp).fillMaxWidth(0.92f).clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape),
+                modifier = Modifier.widthIn(min = (280 * uiScale).dp, max = (420 * uiScale).dp).wrapContentHeight().clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape),
                 title = { Text("Add New Product", fontSize = (16 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -10095,7 +10199,7 @@ fun SettingsTab(
                 onDismissRequest = { editingProduct = null },
                 containerColor = MaterialTheme.colorScheme.surface,
                 shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
-                modifier = Modifier.widthIn(max = (420 * uiScale).dp).fillMaxWidth(0.92f).clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape),
+                modifier = Modifier.widthIn(min = (280 * uiScale).dp, max = (420 * uiScale).dp).wrapContentHeight().clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape),
                 title = { Text("Edit ${prod.name}", fontSize = (16 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -10162,7 +10266,7 @@ fun SettingsTab(
                 onDismissRequest = { pendingDeleteProduct = null },
                 containerColor = MaterialTheme.colorScheme.surface,
                 shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
-                modifier = Modifier.widthIn(max = (400 * uiScale).dp).fillMaxWidth(0.92f).clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape),
+                modifier = Modifier.widthIn(min = (280 * uiScale).dp, max = (400 * uiScale).dp).wrapContentHeight().clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape),
                 title = {
                     Text(
                         "Delete Product?",
@@ -12061,7 +12165,7 @@ fun SettingsTab(
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding((16 * uiScale).dp),
-            verticalArrangement = Arrangement.spacedBy((16 * uiScale).dp)
+            verticalArrangement = Arrangement.spacedBy((12 * uiScale).dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -12084,295 +12188,315 @@ fun SettingsTab(
                 )
             }
 
-            // Unified Samsung One UI Focus Block Card for Main Settings Items
+            // 1. User Management (for Admins)
+            if (currentUser.role == "Admin") {
+                Card(
+                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
+                        .clickable { settingsSubScreen = "USERS" }
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding((14 * uiScale).dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.user_management),
+                                contentDescription = "User Management",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size((22 * uiScale).dp)
+                            )
+                            Spacer(modifier = Modifier.width((12 * uiScale).dp))
+                            Column {
+                                Text("User Management", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                Spacer(modifier = Modifier.height((2 * uiScale).dp))
+                                Text("Manage staff accounts & roles (${usersList.size} users)", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        Icon(
+                            painter = painterResource(id = R.drawable.expand),
+                            contentDescription = "Open",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size((18 * uiScale).dp)
+                        )
+                    }
+                }
+            }
+
+            // 2. Export Data
             Card(
                 shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
+                    .clickable { settingsSubScreen = "EXPORT" }
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding((14 * uiScale).dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.file_export),
+                            contentDescription = "Export Data",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size((22 * uiScale).dp)
+                        )
+                        Spacer(modifier = Modifier.width((12 * uiScale).dp))
+                        Column {
+                            Text("Export Data", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                            Spacer(modifier = Modifier.height((2 * uiScale).dp))
+                            Text("Backup database or export Excel / PDF reports", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    Icon(
+                        painter = painterResource(id = R.drawable.expand),
+                        contentDescription = "Open",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size((18 * uiScale).dp)
+                    )
+                }
+            }
+
+            // 3. Cloud Database & Sync Configuration
+            Card(
+                shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
+                    .clickable { settingsSubScreen = "CLOUD_SYNC" }
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding((14 * uiScale).dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.mobile_24dp),
+                            contentDescription = "Cloud Database & Network Sync",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size((22 * uiScale).dp)
+                        )
+                        Spacer(modifier = Modifier.width((12 * uiScale).dp))
+                        Column {
+                            Text("Cloud Database & Sync Config", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                            Spacer(modifier = Modifier.height((2 * uiScale).dp))
+                            val syncStatusText = if (cloudSyncEnabled) "Enabled (${terminalIdInput})" else "Disabled"
+                            Text("Configure API server URL, terminal ID & background sync ($syncStatusText)", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    Icon(
+                        painter = painterResource(id = R.drawable.expand),
+                        contentDescription = "Open",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size((18 * uiScale).dp)
+                    )
+                }
+            }
+
+            // 4. Product Management
+            Card(
+                shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    // 1. User Management (for Admins)
-                    if (currentUser.role == "Admin") {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { settingsSubScreen = "USERS" }
-                                .padding((14 * uiScale).dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                                Icon(
-                                    painter = painterResource(id = R.drawable.user_management),
-                                    contentDescription = "User Management",
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size((22 * uiScale).dp)
-                                )
-                                Spacer(modifier = Modifier.width((12 * uiScale).dp))
-                                Column {
-                                    Text("User Management", fontSize = (15 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                                    Spacer(modifier = Modifier.height((2 * uiScale).dp))
-                                    Text("Manage staff accounts & roles (${usersList.size} users)", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                            }
-                            Icon(
-                                painter = painterResource(id = R.drawable.expand),
-                                contentDescription = "Open",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size((18 * uiScale).dp)
-                            )
-                        }
-                        HorizontalDivider(
-                            thickness = 0.5.dp,
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                            modifier = Modifier.padding(start = (54 * uiScale).dp, end = (14 * uiScale).dp)
-                        )
-                    }
-
-                    // 2. Export Data
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { settingsSubScreen = "EXPORT" }
+                            .clickable { isProductManagementExpanded = !isProductManagementExpanded }
                             .padding((14 * uiScale).dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                             Icon(
-                                painter = painterResource(id = R.drawable.file_export),
-                                contentDescription = "Export Data",
+                                painter = painterResource(id = R.drawable.product_management),
+                                contentDescription = "Product Management",
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size((22 * uiScale).dp)
                             )
                             Spacer(modifier = Modifier.width((12 * uiScale).dp))
                             Column {
-                                Text("Export Data", fontSize = (15 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                Text("Product Management", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                                 Spacer(modifier = Modifier.height((2 * uiScale).dp))
-                                Text("Backup database or export Excel / PDF reports", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("Configure menu categories, products & prices (${products.size} items)", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                         Icon(
-                            painter = painterResource(id = R.drawable.expand),
-                            contentDescription = "Open",
+                            painter = painterResource(id = if (isProductManagementExpanded) R.drawable.hide else R.drawable.expand),
+                            contentDescription = if (isProductManagementExpanded) "Collapse" else "Expand",
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size((18 * uiScale).dp)
                         )
                     }
 
-                    HorizontalDivider(
-                        thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                        modifier = Modifier.padding(start = (54 * uiScale).dp, end = (14 * uiScale).dp)
-                    )
-
-                    // 2.5 Cloud Database & Sync Configuration
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { settingsSubScreen = "CLOUD_SYNC" }
-                            .padding((14 * uiScale).dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.mobile_24dp),
-                                contentDescription = "Cloud Database & Network Sync",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size((22 * uiScale).dp)
-                            )
-                            Spacer(modifier = Modifier.width((12 * uiScale).dp))
-                            Column {
-                                Text("Cloud Database & Sync Config", fontSize = (15 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                                Spacer(modifier = Modifier.height((2 * uiScale).dp))
-                                val syncStatusText = if (cloudSyncEnabled) "Enabled (${terminalIdInput})" else "Disabled"
-                                Text("Configure API server URL, terminal ID & background sync ($syncStatusText)", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                        Icon(
-                            painter = painterResource(id = R.drawable.expand),
-                            contentDescription = "Open",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size((18 * uiScale).dp)
-                        )
-                    }
-
-                    HorizontalDivider(
-                        thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                        modifier = Modifier.padding(start = (54 * uiScale).dp, end = (14 * uiScale).dp)
-                    )
-
-                    // 3. Product Management
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Row(
+                    AnimatedVisibility(visible = isProductManagementExpanded) {
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { isProductManagementExpanded = !isProductManagementExpanded }
-                                .padding((14 * uiScale).dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                                .padding(start = (54 * uiScale).dp, end = (14 * uiScale).dp, bottom = (10 * uiScale).dp),
+                            verticalArrangement = Arrangement.spacedBy((8 * uiScale).dp)
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                                Icon(
-                                    painter = painterResource(id = R.drawable.product_management),
-                                    contentDescription = "Product Management",
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size((22 * uiScale).dp)
-                                )
-                                Spacer(modifier = Modifier.width((12 * uiScale).dp))
-                                Column {
-                                    Text("Product Management", fontSize = (15 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                                    Spacer(modifier = Modifier.height((2 * uiScale).dp))
-                                    Text("Configure menu categories, products & prices (${products.size} items)", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                            }
-                            Icon(
-                                painter = painterResource(id = if (isProductManagementExpanded) R.drawable.hide else R.drawable.expand),
-                                contentDescription = if (isProductManagementExpanded) "Collapse" else "Expand",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size((18 * uiScale).dp)
-                            )
-                        }
-
-                        AnimatedVisibility(visible = isProductManagementExpanded) {
-                            Column(
+                            Surface(
+                                shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(start = (54 * uiScale).dp, end = (14 * uiScale).dp, bottom = (10 * uiScale).dp),
-                                verticalArrangement = Arrangement.spacedBy((8 * uiScale).dp)
+                                    .clickable { settingsSubScreen = "CATEGORIES" }
                             ) {
-                                Surface(
-                                    shape = RoundedCornerShape(16.dp),
-                                    color = MaterialTheme.colorScheme.surfaceVariant,
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { settingsSubScreen = "CATEGORIES" }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding((12 * uiScale).dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().padding((12 * uiScale).dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column {
-                                            Text("Manage Menu Categories", fontSize = (14 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                                            Text("${categories.size} categories configured", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        }
-                                        Icon(
-                                            painter = painterResource(id = R.drawable.expand),
-                                            contentDescription = "Open",
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size((18 * uiScale).dp)
-                                        )
+                                    Column {
+                                        Text("Manage Menu Categories", fontSize = (14 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                        Text("${categories.size} categories configured", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.expand),
+                                        contentDescription = "Open",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size((18 * uiScale).dp)
+                                    )
                                 }
+                            }
 
-                                Surface(
-                                    shape = RoundedCornerShape(16.dp),
-                                    color = MaterialTheme.colorScheme.surfaceVariant,
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { settingsSubScreen = "PRODUCTS" }
+                            Surface(
+                                shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { settingsSubScreen = "PRODUCTS" }
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding((12 * uiScale).dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().padding((12 * uiScale).dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column {
-                                            Text("Manage Products & Prices", fontSize = (14 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                                            Text("${products.size} menu products configured", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        }
-                                        Icon(
-                                            painter = painterResource(id = R.drawable.expand),
-                                            contentDescription = "Open",
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size((18 * uiScale).dp)
-                                        )
+                                    Column {
+                                        Text("Manage Products & Prices", fontSize = (14 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                        Text("${products.size} menu products configured", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.expand),
+                                        contentDescription = "Open",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size((18 * uiScale).dp)
+                                    )
                                 }
                             }
                         }
                     }
+                }
+            }
 
-                    HorizontalDivider(
-                        thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                        modifier = Modifier.padding(start = (54 * uiScale).dp, end = (14 * uiScale).dp)
-                    )
-
-                    // 4. Appearance
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { settingsSubScreen = "APPEARANCE" }
-                            .padding((14 * uiScale).dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.appearance),
-                                contentDescription = "Appearance",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size((22 * uiScale).dp)
-                            )
-                            Spacer(modifier = Modifier.width((12 * uiScale).dp))
-                            Column {
-                                Text("Appearance", fontSize = (15 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                                Spacer(modifier = Modifier.height((2 * uiScale).dp))
-                                Text("Configure text size & app theme", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
+            // 5. Appearance
+            Card(
+                shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
+                    .clickable { settingsSubScreen = "APPEARANCE" }
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding((14 * uiScale).dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                         Icon(
-                            painter = painterResource(id = R.drawable.expand),
-                            contentDescription = "Open",
+                            painter = painterResource(id = R.drawable.appearance),
+                            contentDescription = "Appearance",
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size((18 * uiScale).dp)
+                            modifier = Modifier.size((22 * uiScale).dp)
                         )
-                    }
-
-                    HorizontalDivider(
-                        thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                        modifier = Modifier.padding(start = (54 * uiScale).dp, end = (14 * uiScale).dp)
-                    )
-
-                    // 5. About
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { settingsSubScreen = "ABOUT" }
-                            .padding((14 * uiScale).dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.about),
-                                contentDescription = "About",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size((22 * uiScale).dp)
-                            )
-                            Spacer(modifier = Modifier.width((12 * uiScale).dp))
-                            Column {
-                                Text("About", fontSize = (15 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                                Spacer(modifier = Modifier.height((2 * uiScale).dp))
-                                Text("Version $versionName", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
+                        Spacer(modifier = Modifier.width((12 * uiScale).dp))
+                        Column {
+                            Text("Appearance", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                            Spacer(modifier = Modifier.height((2 * uiScale).dp))
+                            Text("Configure text size & app theme", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Icon(
-                            painter = painterResource(id = R.drawable.expand),
-                            contentDescription = "Open",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size((18 * uiScale).dp)
-                        )
                     }
+                    Icon(
+                        painter = painterResource(id = R.drawable.expand),
+                        contentDescription = "Open",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size((18 * uiScale).dp)
+                    )
+                }
+            }
+
+            // 6. About
+            Card(
+                shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
+                    .clickable { settingsSubScreen = "ABOUT" }
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding((14 * uiScale).dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.about),
+                            contentDescription = "About",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size((22 * uiScale).dp)
+                        )
+                        Spacer(modifier = Modifier.width((12 * uiScale).dp))
+                        Column {
+                            Text("About", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                            Spacer(modifier = Modifier.height((2 * uiScale).dp))
+                            Text("Version $versionName", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    Icon(
+                        painter = painterResource(id = R.drawable.expand),
+                        contentDescription = "Open",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size((18 * uiScale).dp)
+                    )
                 }
             }
         }
