@@ -243,7 +243,7 @@ object PaymentFeeCalculator {
                 val qrMatch = Regex("""(?:GCash|Maya|QR|E-Wallet):\s*₱?([\d.]+)""").find(cleanMethod)
                 val cardMatch = Regex("""Card:\s*₱?([\d.]+)""").find(cleanMethod)
 
-                val cashVal = cashMatch?.groupValues?.get(1)?.toDoubleOrNull() ?: 0.0
+                val _cashVal = cashMatch?.groupValues?.get(1)?.toDoubleOrNull() ?: 0.0
                 val qrVal = qrMatch?.groupValues?.get(1)?.toDoubleOrNull() ?: 0.0
                 val cardVal = cardMatch?.groupValues?.get(1)?.toDoubleOrNull() ?: 0.0
 
@@ -256,8 +256,8 @@ object PaymentFeeCalculator {
             else -> 0.0
         }
 
-        val feeAmt = Math.round(grossAmount * feeRate * 100.0) / 100.0
-        val netAmt = Math.max(0.0, Math.round((grossAmount - feeAmt) * 100.0) / 100.0)
+        val feeAmt = kotlin.math.round(grossAmount * feeRate * 100.0) / 100.0
+        val netAmt = kotlin.math.max(0.0, kotlin.math.round((grossAmount - feeAmt) * 100.0) / 100.0)
         val feePct = Math.round(feeRate * 100.0 * 100.0) / 100.0
 
         return FeeCalculationResult(
@@ -1643,7 +1643,7 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
             while (it.moveToNext()) {
                 val localId = it.getInt(0)
                 val cId = it.getString(1)
-                docIdsToDelete.add(if (cId.isNotBlank()) cId else "BOM_$localId")
+                docIdsToDelete.add(cId.ifBlank { "BOM_$localId" })
             }
         }
 
@@ -3807,7 +3807,7 @@ class MainActivity : ComponentActivity() {
         setupNetworkConnectivityObserver()
 
         setContent {
-            var currentUser by rememberSaveable(stateSaver = UserSaver) { mutableStateOf<User?>(prefsManager.getUserSession()) }
+            var currentUser by rememberSaveable(stateSaver = UserSaver) { mutableStateOf(prefsManager.getUserSession()) }
             var uiScale by rememberSaveable { mutableFloatStateOf(prefsManager.getUiScale()) }
             var selectedAccent by rememberSaveable(stateSaver = PosAccentOptionSaver) { mutableStateOf(prefsManager.getThemeAccent()) }
             var selectedMode by rememberSaveable(stateSaver = PosModeOptionSaver) { mutableStateOf(prefsManager.getThemeMode()) }
@@ -8041,7 +8041,7 @@ fun PendingTabsView(
 ) {
     var pendingOrders by remember { mutableStateOf(dbHelper.getPendingOrders()) }
     val productList = remember(refreshTrigger) { dbHelper.getAllProducts() }
-    var currentTimeMillis by remember { mutableStateOf(System.currentTimeMillis()) }
+    var currentTimeMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
     LaunchedEffect(refreshTrigger) {
         pendingOrders = dbHelper.getPendingOrders()
