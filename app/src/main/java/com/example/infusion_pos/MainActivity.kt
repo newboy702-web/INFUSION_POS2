@@ -11,7 +11,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.core.app.NotificationCompat
@@ -87,6 +86,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.window.Dialog
 import androidx.core.database.sqlite.transaction
+import androidx.core.net.toUri
 import androidx.documentfile.provider.DocumentFile
 import com.example.infusion_pos.ui.theme.*
 import kotlinx.coroutines.delay
@@ -99,7 +99,10 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.round
 import kotlin.math.roundToInt
+import kotlin.time.Duration.Companion.milliseconds
 import android.graphics.Paint
 import android.graphics.pdf.PdfDocument
 import android.widget.Toast
@@ -165,13 +168,13 @@ data class CartItem(
 val CartItemListSaver = Saver<SnapshotStateList<CartItem>, ArrayList<Bundle>>(
     save = { cartList ->
         val savedList = ArrayList<Bundle>()
-        for (item in cartList) {
+        for ((id, name, variant, qty, price) in cartList) {
             val bundle = Bundle().apply {
-                putInt("id", item.id)
-                putString("name", item.name)
-                putString("variant", item.variant)
-                putInt("qty", item.qty)
-                putDouble("price", item.price)
+                putInt("id", id)
+                putString("name", name)
+                putString("variant", variant)
+                putInt("qty", qty)
+                putDouble("price", price)
             }
             savedList.add(bundle)
         }
@@ -200,8 +203,7 @@ data class PendingOrder(
     val cartData: String,
     val rawCart: String,
     val total: Double,
-    val timestamp: String,
-    val cashierName: String = "Admin"
+    val timestamp: String
 )
 
 object PaymentFeeCalculator {
@@ -234,11 +236,9 @@ object PaymentFeeCalculator {
                 Pair(pct, amt)
             }
             cleanMethod.startsWith("Split", ignoreCase = true) -> {
-                val cashMatch = Regex("""Cash:\s*₱?([\d.]+)""").find(cleanMethod)
                 val qrMatch = Regex("""(?:GCash|QR):\s*₱?([\d.]+)""").find(cleanMethod)
                 val cardMatch = Regex("""Card:\s*₱?([\d.]+)""").find(cleanMethod)
 
-                val cashVal = cashMatch?.groupValues?.get(1)?.toDoubleOrNull() ?: 0.0
                 val qrVal = qrMatch?.groupValues?.get(1)?.toDoubleOrNull() ?: 0.0
                 val cardVal = cardMatch?.groupValues?.get(1)?.toDoubleOrNull() ?: 0.0
 
@@ -254,8 +254,8 @@ object PaymentFeeCalculator {
             }
         }
 
-        val roundedFee = Math.round(feeAmt * 100.0) / 100.0
-        val netAmt = Math.max(0.0, Math.round((grossAmount - roundedFee) * 100.0) / 100.0)
+        val roundedFee = round(feeAmt * 100.0) / 100.0
+        val netAmt = max(0.0, round((grossAmount - roundedFee) * 100.0) / 100.0)
 
         return FeeCalculationResult(
             grossAmount = grossAmount,
@@ -280,7 +280,7 @@ data class OrderHistoryItem(
     val grossAmount: Double = total,
     val feePercentage: Double = 0.0,
     val feeAmount: Double = 0.0,
-    val netAmount: Double = if (grossAmount > 0) Math.max(0.0, grossAmount - feeAmount) else total
+    val netAmount: Double = if (grossAmount > 0) max(0.0, grossAmount - feeAmount) else total
 )
 
 data class RawMaterialItem(
@@ -366,8 +366,8 @@ fun getNextDailyCustomerNumber(dbHelper: DatabaseHelper): String {
     val regex = Regex("""Customer\s*(\d+)""", RegexOption.IGNORE_CASE)
     var maxNum = 0
 
-    for (item in historyItems) {
-        val match = regex.find(item.customerName)
+    for ((_, customerName) in historyItems) {
+        val match = regex.find(customerName)
         if (match != null) {
             match.groupValues[1].toIntOrNull()?.let { num ->
                 if (num > maxNum) maxNum = num
@@ -375,8 +375,8 @@ fun getNextDailyCustomerNumber(dbHelper: DatabaseHelper): String {
         }
     }
 
-    for (order in pendingOrders) {
-        val match = regex.find(order.customerName)
+    for ((_, customerName) in pendingOrders) {
+        val match = regex.find(customerName)
         if (match != null) {
             match.groupValues[1].toIntOrNull()?.let { num ->
                 if (num > maxNum) maxNum = num
@@ -422,8 +422,8 @@ fun getNextSequentialSku(materials: List<RawMaterialItem>, category: String = "R
     val regex = Regex("""${Regex.escape(prefix)}(\d+)""", RegexOption.IGNORE_CASE)
     var maxNum = 0
 
-    for (mat in materials) {
-        val match = regex.find(mat.sku)
+    for ((_, _, _, _, _, sku) in materials) {
+        val match = regex.find(sku)
         if (match != null) {
             val num = match.groupValues[1].toIntOrNull() ?: 0
             if (num > maxNum) maxNum = num
@@ -569,28 +569,27 @@ fun showTimePicker(context: Context, currentHourStr: String, currentMinStr: Stri
 
 @Suppress("unused")
 fun performAutoBackup(context: Context, dbHelper: DatabaseHelper, folderUriString: String?): Boolean {
-    if (folderUriString.isNullOrBlank()) return false
+    val uri = folderUriString?.takeIf { it.isNotBlank() }?.toUri() ?: return false
     return try {
-        val uri = Uri.parse(folderUriString)
-        val pickedDir = DocumentFile.fromTreeUri(context, uri)
-        if (pickedDir != null && pickedDir.canWrite()) {
-            val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        val pickedDir = DocumentFile.fromTreeUri(context, uri) ?: return false
+        if (!pickedDir.canWrite()) return false
 
-            val excelFile = pickedDir.createFile("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "InfusionCafe_AutoBackup_$timestamp.xlsx")
-            excelFile?.uri?.let { u ->
-                context.contentResolver.openOutputStream(u)?.use { out ->
-                    dbHelper.exportDatabaseToExcel(out)
-                }
-            }
+        val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
 
-            val pdfFile = pickedDir.createFile("application/pdf", "InfusionCafe_AutoBackup_$timestamp.pdf")
-            pdfFile?.uri?.let { u ->
-                context.contentResolver.openOutputStream(u)?.use { out ->
-                    dbHelper.exportDatabaseToPdf(out)
-                }
+        val excelFile = pickedDir.createFile("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "InfusionCafe_AutoBackup_$timestamp.xlsx")
+        excelFile?.uri?.let { u ->
+            context.contentResolver.openOutputStream(u)?.use { out ->
+                dbHelper.exportDatabaseToExcel(out)
             }
-            true
-        } else false
+        }
+
+        val pdfFile = pickedDir.createFile("application/pdf", "InfusionCafe_AutoBackup_$timestamp.pdf")
+        pdfFile?.uri?.let { u ->
+            context.contentResolver.openOutputStream(u)?.use { out ->
+                dbHelper.exportDatabaseToPdf(out)
+            }
+        }
+        true
     } catch (e: Exception) {
         e.printStackTrace()
         false
@@ -686,17 +685,6 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
                 try { db.execSQL("ALTER TABLE categories ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0") } catch (_: Exception) {}
             }
 
-            val pendingCols = mutableSetOf<String>()
-            db.rawQuery("PRAGMA table_info(pending_orders)", null).use { cursor ->
-                val idx = cursor.getColumnIndex("name")
-                while (cursor.moveToNext()) {
-                    if (idx >= 0) pendingCols.add(cursor.getString(idx))
-                }
-            }
-            if (!pendingCols.contains("cashier_name")) {
-                try { db.execSQL("ALTER TABLE pending_orders ADD COLUMN cashier_name TEXT NOT NULL DEFAULT 'Admin'") } catch (_: Exception) {}
-            }
-
             val userCols = mutableSetOf<String>()
             db.rawQuery("PRAGMA table_info(users)", null).use { cursor ->
                 val idx = cursor.getColumnIndex("name")
@@ -731,7 +719,7 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
         db.execSQL("CREATE TABLE IF NOT EXISTS products (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, hot_price REAL NOT NULL DEFAULT 0.0, iced_price REAL NOT NULL DEFAULT 0.0, category TEXT NOT NULL)")
         db.execSQL("CREATE TABLE IF NOT EXISTS inventory_materials (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE NOT NULL, stock REAL NOT NULL DEFAULT 0.0, unit TEXT NOT NULL, min_stock_alert REAL NOT NULL DEFAULT 10.0, sku TEXT NOT NULL DEFAULT '', category TEXT NOT NULL DEFAULT 'Raw Ingredients', unit_cost REAL NOT NULL DEFAULT 0.0)")
         db.execSQL("CREATE TABLE IF NOT EXISTS recipe_bom (id INTEGER PRIMARY KEY AUTOINCREMENT, product_id INTEGER NOT NULL, inventory_id INTEGER NOT NULL, required_qty REAL NOT NULL, variant_type TEXT NOT NULL DEFAULT 'All')")
-        db.execSQL("CREATE TABLE IF NOT EXISTS pending_orders (id INTEGER PRIMARY KEY AUTOINCREMENT, customer_name TEXT NOT NULL, cart_data TEXT NOT NULL, raw_cart TEXT NOT NULL, total REAL NOT NULL, timestamp DATETIME DEFAULT CURRENT_TIMESTAMP, cashier_name TEXT NOT NULL DEFAULT 'Admin')")
+        db.execSQL("CREATE TABLE IF NOT EXISTS pending_orders (id INTEGER PRIMARY KEY AUTOINCREMENT, customer_name TEXT NOT NULL, cart_data TEXT NOT NULL, raw_cart TEXT NOT NULL, total REAL NOT NULL, timestamp DATETIME DEFAULT CURRENT_TIMESTAMP)")
         db.execSQL("CREATE TABLE IF NOT EXISTS order_history (id INTEGER PRIMARY KEY AUTOINCREMENT, customer_name TEXT NOT NULL, items_summary TEXT NOT NULL, total REAL NOT NULL, payment_method TEXT NOT NULL DEFAULT 'Cash', timestamp DATETIME DEFAULT CURRENT_TIMESTAMP, is_voided INTEGER NOT NULL DEFAULT 0, cashier_name TEXT NOT NULL DEFAULT 'Admin', is_synced INTEGER NOT NULL DEFAULT 0, cloud_id TEXT NOT NULL DEFAULT '', gross_amount REAL NOT NULL DEFAULT 0.0, fee_percentage REAL NOT NULL DEFAULT 0.0, fee_amount REAL NOT NULL DEFAULT 0.0, net_amount REAL NOT NULL DEFAULT 0.0)")
         db.execSQL("CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL, role TEXT NOT NULL, full_name TEXT NOT NULL, theme_accent TEXT NOT NULL DEFAULT 'CLASSIC_DARK', theme_mode TEXT NOT NULL DEFAULT 'LIGHT')")
 
@@ -967,27 +955,6 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
                 "UPDATE users SET theme_accent = ?, theme_mode = ? WHERE id = ?",
                 arrayOf<Any>(accent.name, mode.name, userId)
             )
-            if (prefsManager.isCloudSyncEnabled()) {
-                val storeId = prefsManager.getStoreId().ifBlank { "STORE_MAIN_01" }
-                val user = getAllUsers().find { it.id == userId }
-                if (user != null) {
-                    val cursor = readableDatabase.rawQuery("SELECT password_hash FROM users WHERE id = ?", arrayOf(userId.toString()))
-                    var hash = ""
-                    cursor.use { if (it.moveToFirst()) hash = it.getString(0) ?: "" }
-                    val dto = com.example.infusion_pos.sync.FirestoreUser(
-                        id = user.id,
-                        docId = "USER_${user.username.trim().lowercase(Locale.US)}",
-                        username = user.username,
-                        passwordHash = hash,
-                        role = user.role,
-                        fullName = user.fullName,
-                        themeAccent = accent.name,
-                        themeMode = mode.name,
-                        storeId = storeId
-                    )
-                    com.example.infusion_pos.sync.FirestoreSyncManager.saveUserToCloud(dto, storeId)
-                }
-            }
             true
         } catch (e: Exception) {
             e.printStackTrace()
@@ -1013,9 +980,6 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
             if (prefsManager.isCloudSyncEnabled()) {
                 val storeId = prefsManager.getStoreId().ifBlank { "STORE_MAIN_01" }
                 val docId = "USER_${username.trim().lowercase(Locale.US)}"
-                val user = getAllUsers().find { it.id == insertedId }
-                val accName = user?.themeAccent?.name ?: PosAccentOption.CLASSIC_DARK.name
-                val modeName = user?.themeMode?.name ?: PosModeOption.LIGHT.name
                 val dto = com.example.infusion_pos.sync.FirestoreUser(
                     id = insertedId,
                     docId = docId,
@@ -1023,8 +987,6 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
                     passwordHash = hash,
                     role = role,
                     fullName = fullName.trim(),
-                    themeAccent = accName,
-                    themeMode = modeName,
                     storeId = storeId
                 )
                 com.example.infusion_pos.sync.FirestoreSyncManager.saveUserToCloud(dto, storeId)
@@ -1059,9 +1021,6 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
             if (prefsManager.isCloudSyncEnabled()) {
                 val storeId = prefsManager.getStoreId().ifBlank { "STORE_MAIN_01" }
                 val docId = "USER_${username.trim().lowercase(Locale.US)}"
-                val user = getAllUsers().find { it.id == id }
-                val accName = user?.themeAccent?.name ?: PosAccentOption.CLASSIC_DARK.name
-                val modeName = user?.themeMode?.name ?: PosModeOption.LIGHT.name
                 val dto = com.example.infusion_pos.sync.FirestoreUser(
                     id = id,
                     docId = docId,
@@ -1069,8 +1028,6 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
                     passwordHash = finalHash,
                     role = role,
                     fullName = fullName.trim(),
-                    themeAccent = accName,
-                    themeMode = modeName,
                     storeId = storeId
                 )
                 com.example.infusion_pos.sync.FirestoreSyncManager.saveUserToCloud(dto, storeId)
@@ -1269,41 +1226,38 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
     }
 
     fun migrateSkusToCategoryPrefixes(db: SQLiteDatabase = writableDatabase) {
-        db.beginTransaction()
         try {
-            val cursor = db.rawQuery(
-                "SELECT id, category FROM inventory_materials ORDER BY category ASC, id ASC",
-                null
-            )
-            val itemsToUpdate = mutableListOf<Pair<Int, String>>()
-            cursor.use {
-                while (it.moveToNext()) {
-                    val id = it.getInt(0)
-                    val category = if (!it.isNull(1)) it.getString(1) else "Raw Ingredients"
-                    itemsToUpdate.add(Pair(id, category))
+            db.transaction {
+                val cursor = rawQuery(
+                    "SELECT id, category FROM inventory_materials ORDER BY category ASC, id ASC",
+                    null
+                )
+                val itemsToUpdate = mutableListOf<Pair<Int, String>>()
+                cursor.use {
+                    while (it.moveToNext()) {
+                        val id = it.getInt(0)
+                        val category = if (!it.isNull(1)) it.getString(1) else "Raw Ingredients"
+                        itemsToUpdate.add(Pair(id, category))
+                    }
+                }
+
+                val categoryCounters = mutableMapOf<String, Int>()
+
+                for ((id, category) in itemsToUpdate) {
+                    val prefix = getCategoryPrefix(category)
+                    val nextNum = categoryCounters.getOrDefault(category, 1)
+                    val formattedNum = String.format(Locale.US, "%03d", nextNum)
+                    val newSku = "$prefix$formattedNum"
+                    categoryCounters[category] = nextNum + 1
+
+                    execSQL(
+                        "UPDATE inventory_materials SET sku = ? WHERE id = ?",
+                        arrayOf<Any>(newSku, id)
+                    )
                 }
             }
-
-            val categoryCounters = mutableMapOf<String, Int>()
-
-            for ((id, category) in itemsToUpdate) {
-                val prefix = getCategoryPrefix(category)
-                val nextNum = categoryCounters.getOrDefault(category, 1)
-                val formattedNum = String.format(Locale.US, "%03d", nextNum)
-                val newSku = "$prefix$formattedNum"
-                categoryCounters[category] = nextNum + 1
-
-                db.execSQL(
-                    "UPDATE inventory_materials SET sku = ? WHERE id = ?",
-                    arrayOf<Any>(newSku, id)
-                )
-            }
-
-            db.setTransactionSuccessful()
         } catch (e: Exception) {
             e.printStackTrace()
-        } finally {
-            db.endTransaction()
         }
     }
 
@@ -1619,7 +1573,7 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
             while (it.moveToNext()) {
                 val localId = it.getInt(0)
                 val cId = it.getString(1)
-                docIdsToDelete.add(if (cId.isNotBlank()) cId else "BOM_$localId")
+                docIdsToDelete.add(cId.ifBlank { "BOM_$localId" })
             }
         }
 
@@ -1813,8 +1767,8 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
         if (prefsManager.isCloudSyncEnabled()) {
             val storeId = prefsManager.getStoreId().ifBlank { "STORE_MAIN_01" }
             val materials = getRawMaterials()
-            for (mat in materials) {
-                val dto = com.example.infusion_pos.sync.FirestoreInventoryItem(id = mat.id, docId = "INV_${mat.id}", name = mat.name, stock = mat.stock, unit = mat.unit, minStockAlert = mat.minStockAlert, sku = mat.sku, category = mat.category, unitCost = mat.unitCost, storeId = storeId)
+            for ((matId, matName, matStock, matUnit, matMinAlert, matSku, matCat, matCost) in materials) {
+                val dto = com.example.infusion_pos.sync.FirestoreInventoryItem(id = matId, docId = "INV_${matId}", name = matName, stock = matStock, unit = matUnit, minStockAlert = matMinAlert, sku = matSku, category = matCat, unitCost = matCost, storeId = storeId)
                 com.example.infusion_pos.sync.FirestoreSyncManager.saveInventoryItemToCloud(dto, storeId)
             }
         }
@@ -1822,28 +1776,20 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
 
     fun getPendingOrders(): List<PendingOrder> {
         val list = mutableListOf<PendingOrder>()
-        try {
-            val db = readableDatabase
-            ensureColumnsExist(db)
-            val cursor = db.rawQuery("SELECT id, customer_name, cart_data, raw_cart, total, COALESCE(timestamp, CURRENT_TIMESTAMP), COALESCE(cashier_name, 'Admin') FROM pending_orders ORDER BY id DESC", null)
-            cursor.use {
-                while (it.moveToNext()) {
-                    list.add(PendingOrder(it.getInt(0), it.getString(1), it.getString(2), it.getString(3), it.getDouble(4), it.getString(5), it.getString(6)))
-                }
+        val db = readableDatabase
+        val cursor = db.rawQuery("SELECT id, customer_name, cart_data, raw_cart, total, timestamp FROM pending_orders ORDER BY id DESC", null)
+        cursor.use {
+            while (it.moveToNext()) {
+                list.add(PendingOrder(it.getInt(0), it.getString(1), it.getString(2), it.getString(3), it.getDouble(4), it.getString(5)))
             }
-        } catch (e: Exception) {
-            e.printStackTrace()
         }
         return list
     }
 
-    fun savePendingOrder(customerName: String, cartData: String, rawCart: String, total: Double, cashierName: String = "Admin") {
+    fun savePendingOrder(customerName: String, cartData: String, rawCart: String, total: Double) {
         val currentFormattedTimestamp = SimpleDateFormat("yyyy-MM-dd hh:mm a", Locale.US).format(Date())
         val db = writableDatabase
-        db.execSQL(
-            "INSERT INTO pending_orders (customer_name, cart_data, raw_cart, total, timestamp, cashier_name) VALUES (?, ?, ?, ?, ?, ?)",
-            arrayOf<Any>(customerName, cartData, rawCart, total, currentFormattedTimestamp, cashierName)
-        )
+        db.execSQL("INSERT INTO pending_orders (customer_name, cart_data, raw_cart, total, timestamp) VALUES (?, ?, ?, ?, ?)", arrayOf<Any>(customerName, cartData, rawCart, total, currentFormattedTimestamp))
 
         var insertedId = 0
         val cursor = db.rawQuery("SELECT last_insert_rowid()", null)
@@ -1862,8 +1808,7 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
                 rawCart = rawCart,
                 total = total,
                 timestamp = currentFormattedTimestamp,
-                storeId = storeId,
-                cashierName = cashierName
+                storeId = storeId
             )
             com.example.infusion_pos.sync.FirestoreSyncManager.savePendingOrderToCloud(dto, storeId)
         }
@@ -1953,7 +1898,7 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
             val dateFormat = SimpleDateFormat("yyyy-MM-dd hh:mm a", Locale.US)
 
             for (order in orders) {
-                val saleId = if (order.cloudId.isNotBlank()) order.cloudId else "SALE_${order.id}"
+                val saleId = order.cloudId.ifBlank { "SALE_${order.id}" }
                 val parsedTs = try {
                     if (order.timestamp.isNotBlank()) dateFormat.parse(order.timestamp)?.time ?: System.currentTimeMillis()
                     else System.currentTimeMillis()
@@ -2037,7 +1982,7 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
             val dateFormat = SimpleDateFormat("yyyy-MM-dd hh:mm a", Locale.US)
 
             for (order in unsyncedOrders) {
-                val saleId = if (order.cloudId.isNotBlank()) order.cloudId else "SALE_${order.id}"
+                val saleId = order.cloudId.ifBlank { "SALE_${order.id}" }
                 val parsedTs = try {
                     if (order.timestamp.isNotBlank()) dateFormat.parse(order.timestamp)?.time ?: System.currentTimeMillis()
                     else System.currentTimeMillis()
@@ -2240,7 +2185,7 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
             writableDatabase.transaction {
                 for (co in cloudOrders) {
                     try {
-                        val tsFormatted = if (co.dateFormatted.isNotBlank()) co.dateFormatted else SimpleDateFormat("yyyy-MM-dd hh:mm a", Locale.US).format(Date(co.timestamp))
+                        val tsFormatted = co.dateFormatted.ifBlank { SimpleDateFormat("yyyy-MM-dd hh:mm a", Locale.US).format(Date(co.timestamp)) }
                         val cursor = rawQuery(
                             "SELECT id FROM order_history WHERE (cloud_id != '' AND cloud_id = ?) OR (customer_name = ? AND items_summary = ? AND total = ? AND timestamp = ?)",
                             arrayOf(co.id, co.customerName, co.itemsSummary, co.totalAmount.toString(), tsFormatted)
@@ -2360,7 +2305,7 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
                             }
                         }
 
-                        val hashToUse = if (cu.passwordHash.isNotBlank()) cu.passwordHash else currentLocalHash
+                        val hashToUse = cu.passwordHash.ifBlank { currentLocalHash }
 
                         if (existingId > 0) {
                             if (hashToUse.isNotBlank()) {
@@ -2375,7 +2320,7 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
                                 )
                             }
                         } else {
-                            val defaultHash = if (hashToUse.isNotBlank()) hashToUse else org.mindrot.jbcrypt.BCrypt.hashpw("1234", org.mindrot.jbcrypt.BCrypt.gensalt())
+                            val defaultHash = hashToUse.ifBlank { org.mindrot.jbcrypt.BCrypt.hashpw("1234", org.mindrot.jbcrypt.BCrypt.gensalt()) }
                             execSQL(
                                 "INSERT OR IGNORE INTO users (username, password_hash, role, full_name) VALUES (?, ?, ?, ?)",
                                 arrayOf<Any>(cleanUname, defaultHash, cu.role, cu.fullName)
@@ -2528,7 +2473,7 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
                     val gross = if (it.getDouble(10) > 0) it.getDouble(10) else totalVal
                     val feePct = it.getDouble(11)
                     val feeAmt = it.getDouble(12)
-                    val net = if (it.getDouble(13) > 0) it.getDouble(13) else Math.max(0.0, gross - feeAmt)
+                    val net = if (it.getDouble(13) > 0) it.getDouble(13) else max(0.0, gross - feeAmt)
 
                     list.add(
                         OrderHistoryItem(
@@ -2595,7 +2540,7 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
             val order = getOrderHistory().find { it.id == orderId }
             if (order != null) {
                 val terminalId = prefsManager.getTerminalId().ifBlank { "TERMINAL_01" }
-                val targetCloudId = if (order.cloudId.isNotBlank()) order.cloudId else "SALE_${order.id}"
+                val targetCloudId = order.cloudId.ifBlank { "SALE_${order.id}" }
                 val dto = com.example.infusion_pos.sync.FirestoreOrder(
                     id = targetCloudId,
                     customerName = order.customerName,
@@ -2774,6 +2719,7 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
                 color = IndexedColors.WHITE.index
                 fontHeightInPoints = 11.toShort()
             }
+            @Suppress("UsePropertyAccessSyntax")
             val headerStyle = workbook.createCellStyle().apply {
                 setFont(headerFont)
                 fillForegroundColor = IndexedColors.SEA_GREEN.index
@@ -2836,6 +2782,7 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
                 color = IndexedColors.DARK_BLUE.index
                 fontHeightInPoints = 11.toShort()
             }
+            @Suppress("UsePropertyAccessSyntax")
             val dateGroupStyle = workbook.createCellStyle().apply {
                 setFont(groupFont)
                 fillForegroundColor = IndexedColors.LIGHT_CORNFLOWER_BLUE.index
@@ -2847,6 +2794,7 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
                 color = IndexedColors.DARK_TEAL.index
                 fontHeightInPoints = 10.toShort()
             }
+            @Suppress("UsePropertyAccessSyntax")
             val subtotalStyle = workbook.createCellStyle().apply {
                 setFont(subFont)
                 fillForegroundColor = IndexedColors.GREY_25_PERCENT.index
@@ -3214,6 +3162,7 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
                 color = IndexedColors.WHITE.index
                 fontHeightInPoints = 11.toShort()
             }
+            @Suppress("UsePropertyAccessSyntax")
             val headerStyle = workbook.createCellStyle().apply {
                 setFont(headerFont)
                 fillForegroundColor = IndexedColors.SEA_GREEN.index
@@ -3260,6 +3209,7 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
                 color = IndexedColors.WHITE.index
                 fontHeightInPoints = 11.toShort()
             }
+            @Suppress("UsePropertyAccessSyntax")
             val headerStyle = workbook.createCellStyle().apply {
                 setFont(headerFont)
                 fillForegroundColor = IndexedColors.SEA_GREEN.index
@@ -3310,6 +3260,7 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
                 color = IndexedColors.WHITE.index
                 fontHeightInPoints = 11.toShort()
             }
+            @Suppress("UsePropertyAccessSyntax")
             val headerStyle = workbook.createCellStyle().apply {
                 setFont(headerFont)
                 fillForegroundColor = IndexedColors.SEA_GREEN.index
@@ -3330,6 +3281,7 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
                 color = IndexedColors.DARK_BLUE.index
                 fontHeightInPoints = 11.toShort()
             }
+            @Suppress("UsePropertyAccessSyntax")
             val dateGroupStyle = workbook.createCellStyle().apply {
                 setFont(groupFont)
                 fillForegroundColor = IndexedColors.LIGHT_CORNFLOWER_BLUE.index
@@ -3341,6 +3293,7 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
                 color = IndexedColors.DARK_TEAL.index
                 fontHeightInPoints = 10.toShort()
             }
+            @Suppress("UsePropertyAccessSyntax")
             val subtotalStyle = workbook.createCellStyle().apply {
                 setFont(subFont)
                 fillForegroundColor = IndexedColors.GREY_25_PERCENT.index
@@ -3768,7 +3721,7 @@ class MainActivity : ComponentActivity() {
         setupNetworkConnectivityObserver()
 
         setContent {
-            var currentUser by rememberSaveable(stateSaver = UserSaver) { mutableStateOf<User?>(prefsManager.getUserSession()) }
+            var currentUser by rememberSaveable(stateSaver = UserSaver) { mutableStateOf(prefsManager.getUserSession()) }
             var uiScale by rememberSaveable { mutableFloatStateOf(prefsManager.getUiScale()) }
             var selectedAccent by rememberSaveable(stateSaver = PosAccentOptionSaver) { mutableStateOf(prefsManager.getThemeAccent()) }
             var selectedMode by rememberSaveable(stateSaver = PosModeOptionSaver) { mutableStateOf(prefsManager.getThemeMode()) }
@@ -3836,7 +3789,7 @@ class MainActivity : ComponentActivity() {
 
     private fun setupNetworkConnectivityObserver() {
         try {
-            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager ?: return
+            val cm = getSystemService(android.net.ConnectivityManager::class.java) ?: return
             val builder = android.net.NetworkRequest.Builder()
                 .addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
 
@@ -3865,7 +3818,7 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
         try {
             networkCallback?.let {
-                val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+                val cm = getSystemService(android.net.ConnectivityManager::class.java)
                 cm?.unregisterNetworkCallback(it)
             }
         } catch (_: Exception) {}
@@ -3873,7 +3826,6 @@ class MainActivity : ComponentActivity() {
 }
 
 // Reusable Search Bar Component: Matched to Pill Filter Height + 5% taller (32dp * 1.05 = 33.6dp)
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PosSearchBar(
     query: String,
@@ -3939,7 +3891,7 @@ fun PosSearchBar(
             },
             contentPadding = PaddingValues(horizontal = (8 * uiScale).dp, vertical = 0.dp),
             container = {
-                OutlinedTextFieldDefaults.ContainerBox(
+                OutlinedTextFieldDefaults.Container(
                     enabled = true,
                     isError = false,
                     interactionSource = interactionSource,
@@ -3981,7 +3933,7 @@ fun InfusionPosApp(
 
     LaunchedEffect(systemNotificationMessage) {
         if (systemNotificationMessage != null) {
-            delay(2500)
+            delay(2500.milliseconds)
             systemNotificationMessage = null
         }
     }
@@ -4041,16 +3993,6 @@ fun InfusionPosApp(
             if (currentUser.username != "admin") {
                 if (!dbHelper.userExists(currentUser.username)) {
                     onLogout()
-                }
-            }
-            val myCloudUser = cloudUsers.find { it.username.equals(currentUser.username, ignoreCase = true) }
-            if (myCloudUser != null) {
-                val updatedAccent = try { PosAccentOption.valueOf(myCloudUser.themeAccent) } catch (_: Exception) { currentUser.themeAccent }
-                val updatedMode = try { PosModeOption.valueOf(myCloudUser.themeMode) } catch (_: Exception) { currentUser.themeMode }
-                if (updatedAccent != selectedAccent || updatedMode != selectedMode) {
-                    onAccentChange(updatedAccent)
-                    onModeChange(updatedMode)
-                    prefsManager.saveThemePreferences(updatedAccent, updatedMode, uiScale)
                 }
             }
             refreshTrigger++
@@ -4376,7 +4318,7 @@ fun InfusionPosApp(
                                         productList = dbHelper.getAllProducts()
                                         dbHelper.checkAndTriggerLowStockNotifications(context)
                                         com.example.infusion_pos.sync.SyncScheduler.scheduleImmediateSync(context)
-                                        delay(500)
+                                        delay(500.milliseconds)
                                         isRefreshing = false
                                         showNotification("Refreshed & synced with cloud!")
                                     }
@@ -4614,7 +4556,7 @@ fun InfusionPosApp(
                         val summary = getCartSummary(cartItems)
                         val rawCart = getRawCartString(cartItems)
                         val savedCustomerName = customerNameInput.ifBlank { "Guest" }
-                        dbHelper.savePendingOrder(savedCustomerName, summary, rawCart, total, currentUser.fullName)
+                        dbHelper.savePendingOrder(savedCustomerName, summary, rawCart, total)
                         cartItems.clear()
                         customerNameInput = ""
                         showSaveTabDialog = false
@@ -4639,7 +4581,9 @@ fun InfusionPosApp(
         val context = LocalContext.current
         val configuration = androidx.compose.ui.platform.LocalConfiguration.current
         val isLandscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-        val screenWidthDp = configuration.screenWidthDp
+        val windowInfo = androidx.compose.ui.platform.LocalWindowInfo.current
+        val density = LocalDensity.current
+        val screenWidthDp = with(density) { windowInfo.containerSize.width.toDp().value }
         val isTwoColumn = isLandscape || screenWidthDp >= 640
 
         var cashTenderedInput by rememberSaveable { mutableStateOf("") }
@@ -5047,7 +4991,7 @@ fun InfusionPosApp(
                                                 fontWeight = FontWeight.Bold,
                                                 maxLines = 1,
                                                 softWrap = false,
-                                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                                textAlign = TextAlign.Center
                                             )
                                         }
                                     }
@@ -5625,6 +5569,7 @@ fun InventoryItemsTab(
                                                                             unitCost = mat.unitCost
                                                                         )
                                                                         rawMaterials = dbHelper.getRawMaterials()
+                                                                        onRequestRefresh()
                                                                         onShowNotification("Category for '${mat.name}' updated to '$cat' (SKU: $newCategorySku)")
                                                                     }
                                                                 },
@@ -5756,6 +5701,7 @@ fun InventoryItemsTab(
                         if (addQty > 0) {
                             dbHelper.restockRawMaterial(mat.id, addQty)
                             rawMaterials = dbHelper.getRawMaterials()
+                            onRequestRefresh()
                             showRestockMaterial = null
                             onShowNotification("Added +$addQty ${mat.unit} to ${mat.name}!")
                         }
@@ -5790,6 +5736,7 @@ fun InventoryItemsTab(
                         val deletedName = mat.name
                         dbHelper.deleteRawMaterial(mat.id)
                         rawMaterials = dbHelper.getRawMaterials()
+                        onRequestRefresh()
                         pendingDeleteMaterial = null
                         onShowNotification("Inventory item '$deletedName' deleted!")
                     },
@@ -5985,6 +5932,7 @@ fun InventoryItemsTab(
                             val addedName = matNameInput.trim()
                             dbHelper.addRawMaterial(addedName, s, matUnitInput.trim(), minAlert, finalSku, matCategoryInput, cost)
                             rawMaterials = dbHelper.getRawMaterials()
+                            onRequestRefresh()
                             showAddMaterialDialog = false
                             matNameInput = ""
                             matSkuInput = ""
@@ -6185,6 +6133,7 @@ fun InventoryItemsTab(
                             val updatedName = editName.trim()
                             dbHelper.updateRawMaterial(mat.id, updatedName, s, editUnit.trim(), minAlert, finalSku, editCategory, cost)
                             rawMaterials = dbHelper.getRawMaterials()
+                            onRequestRefresh()
                             showEditMaterialDialog = null
                             onShowNotification("Inventory item '$updatedName' updated!")
                         }
@@ -7017,7 +6966,7 @@ fun PosCheckoutTab(
                                 PosModeOption.LIGHT -> false
                                 PosModeOption.SYSTEM -> isSystemInDarkTheme()
                             }
-                            val currentPrimaryAccent = MaterialTheme.colorScheme.primary
+                            val currentPrimaryAccent = AccentColorPresets.find { it.option == selectedAccent }?.primaryColor ?: MaterialTheme.colorScheme.primary
                             val categoryTileColor = getCategoryTilePastelColor(categoryName, currentPrimaryAccent, isDark)
 
                             Card(
@@ -7780,25 +7729,6 @@ fun PendingTabsView(
                                             )
                                         }
                                     }
-
-                                    // Staff / Saved By Indicator
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy((4 * uiScale).dp)
-                                    ) {
-                                        Icon(
-                                            painter = painterResource(id = R.drawable.person),
-                                            contentDescription = "Saved by staff",
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size((12 * uiScale).dp)
-                                        )
-                                        Text(
-                                            text = "Saved by: ${order.cashierName}",
-                                            fontSize = (11.5 * uiScale).sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
-                                    }
                                 }
 
                                 // Right: Total Amount
@@ -8193,7 +8123,7 @@ fun OrderHistoryView(dbHelper: DatabaseHelper, refreshTrigger: Int, uiScale: Flo
                                 modifier = Modifier.size((16 * uiScale).dp)
                             )
                             Text(
-                                text = if (selectedCustomDate.isNotBlank()) selectedCustomDate else "Select Date",
+                                text = selectedCustomDate.ifBlank { "Select Date" },
                                 fontSize = (12 * uiScale).sp,
                                 fontWeight = FontWeight.Bold,
                                 color = if (selectedHistoryFilter.startsWith("Specific Date")) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
@@ -8775,16 +8705,12 @@ fun SettingsTab(
     ) { uri ->
         uri?.let { apkUri ->
             try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    if (!context.packageManager.canRequestPackageInstalls()) {
-                        val permissionIntent = Intent(
-                            android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                            Uri.parse("package:${context.packageName}")
-                        )
-                        context.startActivity(permissionIntent)
-                        Toast.makeText(context, "⚠️ Please allow 'Install unknown apps' permission then retry.", Toast.LENGTH_LONG).show()
-                        return@rememberLauncherForActivityResult
-                    }
+                if (!context.packageManager.canRequestPackageInstalls()) {
+                    val permissionIntent = Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES)
+                        .setData("package:${context.packageName}".toUri())
+                    context.startActivity(permissionIntent)
+                    Toast.makeText(context, "⚠️ Please allow 'Install unknown apps' permission then retry.", Toast.LENGTH_LONG).show()
+                    return@rememberLauncherForActivityResult
                 }
 
                 val installIntent = Intent(Intent.ACTION_VIEW)
@@ -8955,8 +8881,9 @@ fun SettingsTab(
         }
     }
 
-    if (settingsSubScreen == "CATEGORIES") {
-        Column(
+    when (settingsSubScreen) {
+        "CATEGORIES" -> {
+            Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding((12 * uiScale).dp)
@@ -9038,7 +8965,7 @@ fun SettingsTab(
                             }
                         }
                     }
-                    delay(16)
+                    delay(16.milliseconds)
                 }
             }
 
@@ -9084,6 +9011,7 @@ fun SettingsTab(
                                 else -> index + 1
                             }
 
+                            val currentDensity = LocalDensity.current.density
                             Card(
                                 colors = CardDefaults.cardColors(
                                     containerColor = if (isBeingDragged) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
@@ -9094,7 +9022,6 @@ fun SettingsTab(
                                     .offset(y = itemOffsetY)
                                     .onGloballyPositioned { coordinates ->
                                         if (coordinates.size.height > 0) {
-                                            val currentDensity = context.resources.displayMetrics.density
                                             val hDp = coordinates.size.height / currentDensity
                                             val spacingDp = 6f * uiScale
                                             val totalSlotDp = hDp + spacingDp
@@ -9261,6 +9188,7 @@ fun SettingsTab(
                                 dbHelper.addCategory(addedCat)
                                 categories = dbHelper.getCategories()
                                 showAddCategoryDialog = false
+                                onRequestRefresh()
                                 onShowNotification("Category '$addedCat' added!")
                             }
                         },
@@ -9304,6 +9232,7 @@ fun SettingsTab(
                                 categories = dbHelper.getCategories()
                                 products = dbHelper.getAllProducts()
                                 editingCategory = null
+                                onRequestRefresh()
                                 onShowNotification("Category '$updatedCat' updated!")
                             }
                         },
@@ -9344,6 +9273,7 @@ fun SettingsTab(
                             categories = dbHelper.getCategories()
                             products = dbHelper.getAllProducts()
                             pendingDeleteCategory = null
+                            onRequestRefresh()
                             onShowNotification("Category '$deletedCat' deleted!")
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = PaletteRed),
@@ -9359,7 +9289,8 @@ fun SettingsTab(
                 }
             )
         }
-    } else if (settingsSubScreen == "PRODUCTS") {
+    }
+    "PRODUCTS" -> {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -9662,7 +9593,8 @@ fun SettingsTab(
                 }
             )
         }
-    } else if (settingsSubScreen == "EXPORT") {
+    }
+    "EXPORT" -> {
         var showMainExportMenu by remember { mutableStateOf(false) }
 
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -10256,10 +10188,8 @@ fun SettingsTab(
                                             TextButton(
                                                 onClick = {
                                                     try {
-                                                        val intent = Intent(
-                                                            android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
-                                                            Uri.parse("package:${context.packageName}")
-                                                        )
+                                                        val intent = Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)
+                                                            .setData("package:${context.packageName}".toUri())
                                                         context.startActivity(intent)
                                                     } catch (e: Exception) {
                                                         e.printStackTrace()
@@ -10303,7 +10233,8 @@ fun SettingsTab(
                 }
             }
         }
-    } else if (settingsSubScreen == "APPEARANCE") {
+    }
+    "APPEARANCE" -> {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -10365,7 +10296,7 @@ fun SettingsTab(
                             "Medium (Default)" to 1.0f,
                             "Large" to 1.15f
                         ).forEach { (label, scaleVal) ->
-                            val isSelected = Math.abs(uiScale - scaleVal) < 0.05f
+                            val isSelected = abs(uiScale - scaleVal) < 0.05f
                             FilterChip(
                                 selected = isSelected,
                                 onClick = { onUiScaleChange(scaleVal) },
@@ -10513,12 +10444,13 @@ fun SettingsTab(
                 Text("Done", color = Color.White, fontSize = (14 * uiScale).sp, fontWeight = FontWeight.Bold)
             }
         }
-    } else if (settingsSubScreen == "ABOUT") {
+    }
+    "ABOUT" -> {
         val currentTerminalId = remember(settingsSubScreen) { prefsManager.getTerminalId().ifBlank { "REG-01" } }
         val isCloudSyncEnabled = remember(settingsSubScreen) { prefsManager.isCloudSyncEnabled() }
         val isOnline = remember(settingsSubScreen) {
             try {
-                val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+                val cm = context.getSystemService(android.net.ConnectivityManager::class.java)
                 val network = cm?.activeNetwork
                 val capabilities = network?.let { cm.getNetworkCapabilities(it) }
                 capabilities?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
@@ -10708,7 +10640,8 @@ fun SettingsTab(
                 Text("Done", color = Color.White, fontSize = (14 * uiScale).sp, fontWeight = FontWeight.Bold)
             }
         }
-    } else if (settingsSubScreen == "USERS") {
+    }
+    "USERS" -> {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -10863,7 +10796,8 @@ fun SettingsTab(
                 }
             }
         }
-    } else if (settingsSubScreen == "ADD_USER") {
+    }
+    "ADD_USER" -> {
         var newVerifyPassword by rememberSaveable { mutableStateOf("") }
         var addUserErrorMsg by remember { mutableStateOf<String?>(null) }
 
@@ -11044,8 +10978,10 @@ fun SettingsTab(
                 }
             }
         }
-    } else if (settingsSubScreen == "EDIT_USER" && editingUser != null) {
-        val user = editingUser!!
+    }
+    "EDIT_USER" -> {
+        if (editingUser != null) {
+            val user = editingUser!!
         var editFullName by rememberSaveable(user.id) { mutableStateOf(user.fullName) }
         var editUsername by rememberSaveable(user.id) { mutableStateOf(user.username) }
         var editOldPassword by rememberSaveable(user.id) { mutableStateOf("") }
@@ -11277,7 +11213,9 @@ fun SettingsTab(
                 }
             }
         }
-    } else if (settingsSubScreen == "CLOUD_SYNC") {
+    }
+    }
+    "CLOUD_SYNC" -> {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -11459,8 +11397,9 @@ fun SettingsTab(
                 Text("Save Configuration", color = Color.White, fontSize = (14 * uiScale).sp, fontWeight = FontWeight.Bold)
             }
         }
-    } else {
-    Column(
+    }
+    else -> {
+        Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
@@ -11751,6 +11690,7 @@ fun SettingsTab(
                 )
             }
         }
+    }
     }
 }
 
