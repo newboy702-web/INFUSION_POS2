@@ -5932,7 +5932,7 @@ fun InventoryItemsTab(
         }
     }
 
-    val unitOptions = remember { listOf("g", "kg", "ml", "L", "pcs", "pack", "box", "can", "bottle", "tbsp", "tsp", "oz") }
+    val unitOptions = remember { listOf("g", "kg", "ml", "L", "pcs", "pack", "box", "can", "bottle", "tbsp", "tsp", "shots", "oz", "scoop", "slice", "serving") }
 
     // Quick Restock Dialog
     showRestockMaterial?.let { mat ->
@@ -6423,6 +6423,7 @@ fun InventoryItemsTab(
 }
 
 // 6. RECIPE & PACKAGING BOM MAPPINGS TAB
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RecipeBOMTab(
     dbHelper: DatabaseHelper,
@@ -6440,6 +6441,8 @@ fun RecipeBOMTab(
         rawMaterials = dbHelper.getRawMaterials()
         products = dbHelper.getAllProducts()
     }
+
+    val unitOptions = remember { listOf("g", "kg", "ml", "L", "pcs", "pack", "box", "can", "bottle", "tbsp", "tsp", "shots", "oz", "scoop", "slice", "serving") }
 
     var recipeSearchQuery by rememberSaveable { mutableStateOf("") }
     var selectedProductForBOM by remember { mutableStateOf<Product?>(null) }
@@ -7060,6 +7063,7 @@ fun RecipeBOMTab(
         var reqQtyInput by rememberSaveable { mutableStateOf(bomItem.requiredQty.toString()) }
         var editVariantType by rememberSaveable { mutableStateOf(bomItem.variantType) }
         var editUnitInput by rememberSaveable { mutableStateOf(bomItem.unit) }
+        var editUnitDropdownExpanded by rememberSaveable { mutableStateOf(false) }
 
         AlertDialog(
             onDismissRequest = { selectedIngredientForEdit = null },
@@ -7115,21 +7119,46 @@ fun RecipeBOMTab(
                     OutlinedTextField(
                         value = reqQtyInput,
                         onValueChange = { reqQtyInput = it },
-                        label = { Text("Required Quantity") },
+                        label = { Text("Required Quantity", fontSize = (13 * uiScale).sp) },
                         singleLine = true,
                         shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                        textStyle = TextStyle(fontSize = (14.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.fillMaxWidth()
                     )
 
-                    OutlinedTextField(
-                        value = editUnitInput,
-                        onValueChange = { editUnitInput = it },
-                        label = { Text("Unit of Measurement (e.g. g, ml, shots, oz, pcs)") },
-                        singleLine = true,
-                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                    ExposedDropdownMenuBox(
+                        expanded = editUnitDropdownExpanded,
+                        onExpandedChange = { editUnitDropdownExpanded = !editUnitDropdownExpanded },
                         modifier = Modifier.fillMaxWidth()
-                    )
+                    ) {
+                        OutlinedTextField(
+                            value = editUnitInput,
+                            onValueChange = { editUnitInput = it },
+                            label = { Text("Unit of Measurement", fontSize = (13 * uiScale).sp) },
+                            singleLine = true,
+                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                            textStyle = TextStyle(fontSize = (14.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface),
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = editUnitDropdownExpanded) },
+                            modifier = Modifier
+                                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable, enabled = true)
+                                .fillMaxWidth()
+                        )
+                        ExposedDropdownMenu(
+                            expanded = editUnitDropdownExpanded,
+                            onDismissRequest = { editUnitDropdownExpanded = false }
+                        ) {
+                            unitOptions.forEach { u ->
+                                DropdownMenuItem(
+                                    text = { Text(u, fontSize = (13 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface) },
+                                    onClick = {
+                                        editUnitInput = u
+                                        editUnitDropdownExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
                 }
             },
             confirmButton = {
@@ -9413,9 +9442,9 @@ fun SettingsTab(
 
     val versionName = remember(context) {
         try {
-            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "5.0.0"
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "5.1.0"
         } catch (_: Exception) {
-            "5.0.0"
+            "5.1.0"
         }
     }
 
@@ -9727,18 +9756,20 @@ fun SettingsTab(
                             }
 
                             Card(
-                                shape = RoundedCornerShape(8.dp),
+                                shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
                                 border = BorderStroke(
-                                    width = if (isBeingDragged) 2.dp else 0.5.dp,
-                                    color = if (isBeingDragged) MaterialTheme.colorScheme.primary else Color.LightGray.copy(alpha = 0.5f)
+                                    width = if (isBeingDragged) 2.dp else 1.dp,
+                                    color = if (isBeingDragged) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                                 ),
                                 colors = CardDefaults.cardColors(
                                     containerColor = if (isBeingDragged) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
                                 ),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .zIndex(if (isBeingDragged) 10f else 1f)
                                     .offset(y = itemOffsetY)
+                                    .clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
                                     .onGloballyPositioned { coordinates ->
                                         if (coordinates.size.height > 0) {
                                             val currentDensity = context.resources.displayMetrics.density
@@ -9752,14 +9783,14 @@ fun SettingsTab(
                                     }
                             ) {
                                 Row(
-                                    modifier = Modifier.fillMaxWidth().padding((12 * uiScale).dp),
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = (16 * uiScale).dp, vertical = (14 * uiScale).dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
                                         text = "$displayPos. ${cat.name}",
-                                        fontSize = (14.5 * uiScale).sp,
-                                        fontWeight = FontWeight.Bold,
+                                        fontSize = (15 * uiScale).sp,
+                                        fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.onSurface,
                                         modifier = Modifier.weight(1f)
                                     )
@@ -10070,20 +10101,21 @@ fun SettingsTab(
             ) {
                 items(filteredSettingsProducts) { prod ->
                     Card(
-                        shape = RoundedCornerShape(8.dp),
-                        border = BorderStroke(0.5.dp, Color.LightGray.copy(alpha = 0.5f)),
+                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        modifier = Modifier.fillMaxWidth()
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                        modifier = Modifier.fillMaxWidth().clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
                     ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding((12 * uiScale).dp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = (16 * uiScale).dp, vertical = (14 * uiScale).dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(text = prod.name, fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                Text(text = prod.name, fontSize = (15 * uiScale).sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
                                 val priceStr = if (prod.hotPrice > 0 && prod.icedPrice > 0) "Hot: ₱${prod.hotPrice.toInt()} | Iced: ₱${prod.icedPrice.toInt()}" else "Price: ₱${(if (prod.hotPrice > 0) prod.hotPrice else prod.icedPrice).toInt()}"
-                                Text(text = "${prod.category} — $priceStr", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Medium)
+                                Text(text = "${prod.category} — $priceStr", fontSize = (13 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Normal)
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy((6 * uiScale).dp), verticalAlignment = Alignment.CenterVertically) {
                                 IconButton(
@@ -11489,28 +11521,36 @@ fun SettingsTab(
                 )
             }
 
-            // Unified Samsung One UI Focus Block Card for User List
-            Card(
-                shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                modifier = Modifier.fillMaxWidth()
+            // Samsung One UI Focus Block Cards for Individual Users
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy((8 * uiScale).dp)
             ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    usersList.forEachIndexed { index, user ->
+                usersList.forEach { user ->
+                    Card(
+                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
+                    ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding((14 * uiScale).dp),
+                                .padding(horizontal = (16 * uiScale).dp, vertical = (14 * uiScale).dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f).padding(end = (8 * uiScale).dp)
+                            ) {
                                 Surface(
                                     shape = CircleShape,
                                     color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
-                                    modifier = Modifier.size((42 * uiScale).dp)
+                                    modifier = Modifier.size((44 * uiScale).dp)
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(
@@ -11521,14 +11561,17 @@ fun SettingsTab(
                                         )
                                     }
                                 }
-                                Spacer(modifier = Modifier.width((12 * uiScale).dp))
-                                Column {
+                                Spacer(modifier = Modifier.width((14 * uiScale).dp))
+                                Column(modifier = Modifier.weight(1f)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(
                                             text = user.fullName,
-                                            fontSize = (15 * uiScale).sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSurface
+                                            fontSize = (15.5 * uiScale).sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false)
                                         )
                                         Spacer(modifier = Modifier.width((8 * uiScale).dp))
                                         Surface(
@@ -11537,23 +11580,26 @@ fun SettingsTab(
                                         ) {
                                             Text(
                                                 text = user.role,
-                                                fontSize = (11 * uiScale).sp,
+                                                fontSize = (11.5 * uiScale).sp,
                                                 fontWeight = FontWeight.Bold,
                                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                modifier = Modifier.padding(horizontal = (8 * uiScale).dp, vertical = (2 * uiScale).dp)
+                                                maxLines = 1,
+                                                modifier = Modifier.padding(horizontal = (10 * uiScale).dp, vertical = (3 * uiScale).dp)
                                             )
                                         }
                                     }
-                                    Spacer(modifier = Modifier.height((2 * uiScale).dp))
+                                    Spacer(modifier = Modifier.height((3 * uiScale).dp))
                                     Text(
                                         text = "@${user.username}",
-                                        fontSize = (12.5 * uiScale).sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        fontSize = (13 * uiScale).sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
 
-                            Row(horizontalArrangement = Arrangement.spacedBy((4 * uiScale).dp), verticalAlignment = Alignment.CenterVertically) {
+                            Row(horizontalArrangement = Arrangement.spacedBy((6 * uiScale).dp), verticalAlignment = Alignment.CenterVertically) {
                                 IconButton(
                                     onClick = {
                                         editingUser = user
@@ -11582,14 +11628,6 @@ fun SettingsTab(
                                     }
                                 }
                             }
-                        }
-
-                        if (index < usersList.size - 1) {
-                            HorizontalDivider(
-                                thickness = 0.5.dp,
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                                modifier = Modifier.padding(start = (68 * uiScale).dp, end = (14 * uiScale).dp)
-                            )
                         }
                     }
                 }
@@ -11632,16 +11670,17 @@ fun SettingsTab(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth().clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
             ) {
-                Column(modifier = Modifier.padding((16 * uiScale).dp), verticalArrangement = Arrangement.spacedBy((12 * uiScale).dp)) {
+                Column(modifier = Modifier.padding((18 * uiScale).dp), verticalArrangement = Arrangement.spacedBy((14 * uiScale).dp)) {
                     OutlinedTextField(
                         value = newFullName,
                         onValueChange = { newFullName = it },
-                        label = { Text("Full Name", fontSize = (11 * uiScale).sp) },
-                        placeholder = { Text("e.g. Jane Doe") },
+                        label = { Text("Full Name", fontSize = (13 * uiScale).sp) },
+                        placeholder = { Text("e.g. Jane Doe", fontSize = (13 * uiScale).sp) },
                         singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                        textStyle = TextStyle(fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Normal, color = MaterialTheme.colorScheme.onSurface),
                         modifier = Modifier.fillMaxWidth()
                     )
 
@@ -11651,10 +11690,11 @@ fun SettingsTab(
                             newUsername = it
                             addUserErrorMsg = null
                         },
-                        label = { Text("Username", fontSize = (11 * uiScale).sp) },
-                        placeholder = { Text("e.g. cashier1") },
+                        label = { Text("Username", fontSize = (13 * uiScale).sp) },
+                        placeholder = { Text("e.g. cashier1", fontSize = (13 * uiScale).sp) },
                         singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                        textStyle = TextStyle(fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Normal, color = MaterialTheme.colorScheme.onSurface),
                         modifier = Modifier.fillMaxWidth()
                     )
 
@@ -11664,9 +11704,10 @@ fun SettingsTab(
                             newPassword = it
                             addUserErrorMsg = null
                         },
-                        label = { Text("Password", fontSize = (11 * uiScale).sp) },
+                        label = { Text("Password", fontSize = (13 * uiScale).sp) },
                         singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                        textStyle = TextStyle(fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Normal, color = MaterialTheme.colorScheme.onSurface),
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         modifier = Modifier.fillMaxWidth()
@@ -11678,14 +11719,15 @@ fun SettingsTab(
                             newVerifyPassword = it
                             addUserErrorMsg = null
                         },
-                        label = { Text("Verify Password", fontSize = (11 * uiScale).sp) },
-                        placeholder = { Text("Re-enter password") },
+                        label = { Text("Verify Password", fontSize = (13 * uiScale).sp) },
+                        placeholder = { Text("Re-enter password", fontSize = (13 * uiScale).sp) },
                         singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                        textStyle = TextStyle(fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Normal, color = MaterialTheme.colorScheme.onSurface),
                         isError = addUserErrorMsg != null,
                         supportingText = {
                             if (addUserErrorMsg != null) {
-                                Text(addUserErrorMsg!!, color = PaletteRed, fontSize = (11 * uiScale).sp, fontWeight = FontWeight.Bold)
+                                Text(addUserErrorMsg!!, color = PaletteRed, fontSize = (12 * uiScale).sp, fontWeight = FontWeight.Bold)
                             }
                         },
                         visualTransformation = PasswordVisualTransformation(),
@@ -11693,7 +11735,7 @@ fun SettingsTab(
                         modifier = Modifier.fillMaxWidth()
                     )
 
-                    Text("Select User Role:", fontSize = (13 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                    Text("Select User Role:", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
 
                     Row(horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp)) {
                         listOf("Cashier", "Admin").forEach { roleOpt ->
@@ -11701,9 +11743,9 @@ fun SettingsTab(
                             FilterChip(
                                 selected = isSel,
                                 onClick = { newRole = roleOpt },
-                                label = { Text(roleOpt, fontSize = (12 * uiScale).sp, fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium) },
+                                label = { Text(roleOpt, fontSize = (13 * uiScale).sp, fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium) },
                                 shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
-                                modifier = Modifier.height((38 * uiScale).dp),
+                                modifier = Modifier.height((40 * uiScale).dp),
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = MaterialTheme.colorScheme.primary,
                                     selectedLabelColor = Color.White,
@@ -11724,7 +11766,7 @@ fun SettingsTab(
                     shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                 ) {
-                    Text("Cancel", fontSize = (14 * uiScale).sp, fontWeight = FontWeight.Bold)
+                    Text("Cancel", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold)
                 }
 
                 Button(
@@ -11758,7 +11800,7 @@ fun SettingsTab(
                         .height((48 * uiScale).dp)
                         .shadow(elevation = (2 * uiScale).dp, shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape)
                 ) {
-                    Text("Create Account", color = Color.White, fontSize = (14 * uiScale).sp, fontWeight = FontWeight.Bold)
+                    Text("Create Account", color = Color.White, fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -11805,24 +11847,26 @@ fun SettingsTab(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth().clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
             ) {
-                Column(modifier = Modifier.padding((16 * uiScale).dp), verticalArrangement = Arrangement.spacedBy((12 * uiScale).dp)) {
+                Column(modifier = Modifier.padding((18 * uiScale).dp), verticalArrangement = Arrangement.spacedBy((14 * uiScale).dp)) {
                     OutlinedTextField(
                         value = editFullName,
                         onValueChange = { editFullName = it },
-                        label = { Text("Full Name", fontSize = (11 * uiScale).sp) },
+                        label = { Text("Full Name", fontSize = (13 * uiScale).sp) },
                         singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                        textStyle = TextStyle(fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Normal, color = MaterialTheme.colorScheme.onSurface),
                         modifier = Modifier.fillMaxWidth()
                     )
 
                     OutlinedTextField(
                         value = editUsername,
                         onValueChange = { editUsername = it },
-                        label = { Text("Username", fontSize = (11 * uiScale).sp) },
+                        label = { Text("Username", fontSize = (13 * uiScale).sp) },
                         singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                        textStyle = TextStyle(fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Normal, color = MaterialTheme.colorScheme.onSurface),
                         modifier = Modifier.fillMaxWidth()
                     )
 
@@ -11830,8 +11874,8 @@ fun SettingsTab(
 
                     Text(
                         text = "Change Password (Optional)",
-                        fontSize = (13.5 * uiScale).sp,
-                        fontWeight = FontWeight.Bold,
+                        fontSize = (14.5 * uiScale).sp,
+                        fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
 
@@ -11841,10 +11885,11 @@ fun SettingsTab(
                             editOldPassword = it
                             passwordErrorMsg = null
                         },
-                        label = { Text("Current / Old Password", fontSize = (11 * uiScale).sp) },
-                        placeholder = { Text("Enter current password to verify") },
+                        label = { Text("Current / Old Password", fontSize = (13 * uiScale).sp) },
+                        placeholder = { Text("Enter current password to verify", fontSize = (13 * uiScale).sp) },
                         singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                        textStyle = TextStyle(fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Normal, color = MaterialTheme.colorScheme.onSurface),
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         modifier = Modifier.fillMaxWidth()
@@ -11856,10 +11901,11 @@ fun SettingsTab(
                             editPassword = it
                             passwordErrorMsg = null
                         },
-                        label = { Text("New Password", fontSize = (11 * uiScale).sp) },
-                        placeholder = { Text("Leave blank to keep current password") },
+                        label = { Text("New Password", fontSize = (13 * uiScale).sp) },
+                        placeholder = { Text("Leave blank to keep current password", fontSize = (13 * uiScale).sp) },
                         singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                        textStyle = TextStyle(fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Normal, color = MaterialTheme.colorScheme.onSurface),
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         modifier = Modifier.fillMaxWidth()
@@ -11871,14 +11917,15 @@ fun SettingsTab(
                             editVerifyPassword = it
                             passwordErrorMsg = null
                         },
-                        label = { Text("Verify New Password", fontSize = (11 * uiScale).sp) },
-                        placeholder = { Text("Re-enter new password") },
+                        label = { Text("Verify New Password", fontSize = (13 * uiScale).sp) },
+                        placeholder = { Text("Re-enter new password", fontSize = (13 * uiScale).sp) },
                         singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                        textStyle = TextStyle(fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Normal, color = MaterialTheme.colorScheme.onSurface),
                         isError = passwordErrorMsg != null,
                         supportingText = {
                             if (passwordErrorMsg != null) {
-                                Text(passwordErrorMsg!!, color = PaletteRed, fontSize = (11 * uiScale).sp, fontWeight = FontWeight.Bold)
+                                Text(passwordErrorMsg!!, color = PaletteRed, fontSize = (12 * uiScale).sp, fontWeight = FontWeight.Bold)
                             }
                         },
                         visualTransformation = PasswordVisualTransformation(),
@@ -11888,7 +11935,7 @@ fun SettingsTab(
 
                     HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
-                    Text("User Role:", fontSize = (13 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                    Text("User Role:", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
 
                     Row(horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp)) {
                         listOf("Cashier", "Admin").forEach { roleOpt ->
@@ -11896,9 +11943,9 @@ fun SettingsTab(
                             FilterChip(
                                 selected = isSel,
                                 onClick = { editRole = roleOpt },
-                                label = { Text(roleOpt, fontSize = (12 * uiScale).sp, fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium) },
+                                label = { Text(roleOpt, fontSize = (13 * uiScale).sp, fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium) },
                                 shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
-                                modifier = Modifier.height((38 * uiScale).dp),
+                                modifier = Modifier.height((40 * uiScale).dp),
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = MaterialTheme.colorScheme.primary,
                                     selectedLabelColor = Color.White,
@@ -11922,7 +11969,7 @@ fun SettingsTab(
                     shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                 ) {
-                    Text("Cancel", fontSize = (14 * uiScale).sp, fontWeight = FontWeight.Bold)
+                    Text("Cancel", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold)
                 }
 
                 Button(
@@ -11975,7 +12022,7 @@ fun SettingsTab(
                         .height((48 * uiScale).dp)
                         .shadow(elevation = (2 * uiScale).dp, shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape)
                 ) {
-                    Text("Save Changes", color = Color.White, fontSize = (14 * uiScale).sp, fontWeight = FontWeight.Bold)
+                    Text("Save Changes", color = Color.White, fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
