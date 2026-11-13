@@ -4212,6 +4212,33 @@ fun InfusionPosApp(
 
     val activeTabName = visibleTabs.getOrElse(selectedTab) { visibleTabs.first() }
 
+    val topBarTitle = when {
+        activeTabName == "Order History" -> "History"
+        activeTabName == "Checkout" || activeTabName == "Pos Checkout" -> "Checkout"
+        activeTabName == "Pending" || activeTabName == "Pending Orders" -> "Pending"
+        activeTabName == "Recipe & Packaging BOM" || activeTabName == "Bill of Materials" -> "BOM"
+        activeTabName == "Inventory" -> "Inventory"
+        activeTabName == "Settings" -> {
+            if (settingsSubScreen != "MAIN") {
+                when (settingsSubScreen) {
+                    "USERS" -> "User Management"
+                    "ADD_USER" -> "Add User"
+                    "EDIT_USER" -> "Edit User"
+                    "CATEGORIES" -> "Category Management"
+                    "PRODUCTS" -> "Product Management"
+                    "EXPORT" -> "Export Data"
+                    "CLOUD_SYNC" -> "Cloud Sync"
+                    "APPEARANCE" -> "Appearance"
+                    "ABOUT" -> "About"
+                    else -> "Settings"
+                }
+            } else {
+                "Settings"
+            }
+        }
+        else -> activeTabName.removePrefix("Infusion Café POS — ")
+    }
+
     fun popBackNavigation(): Boolean {
         return when {
             drawerState.isOpen -> {
@@ -4259,6 +4286,11 @@ fun InfusionPosApp(
             showSaveTabDialog ||
             selectedVariantProduct != null ||
             (activeTabName == "Settings" && settingsSubScreen != "MAIN")
+
+    var clearHistoryTriggerCount by remember { mutableIntStateOf(0) }
+    var addStaffTriggerCount by remember { mutableIntStateOf(0) }
+    var addCategoryTriggerCount by remember { mutableIntStateOf(0) }
+    var addProductTriggerCount by remember { mutableIntStateOf(0) }
 
     BackHandler(enabled = canGoBack) {
         popBackNavigation()
@@ -4401,52 +4433,145 @@ fun InfusionPosApp(
         ) {
             Scaffold(
                 topBar = {
-                    TopAppBar(
-                        title = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                ShopLogoImage(
-                                    modifier = Modifier.size(32.dp),
-                                    contentDescription = "Shop Logo",
-                                    tint = Color.White
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "Infusion Café POS — $activeTabName",
-                                    fontSize = (16 * uiScale).sp,
-                                    style = MaterialTheme.typography.titleMedium
-                                )
-                            }
-                        },
-                        navigationIcon = {
-                            if (showBackInTopBar && !drawerState.isOpen) {
-                                IconButton(onClick = { popBackNavigation() }) {
-                                    Icon(
-                                        painter = painterResource(id = R.drawable.arrow_back_new),
-                                        contentDescription = "Back",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                }
-                            } else {
-                                IconButton(onClick = { scope.launch { drawerState.open() } }) {
-                                    Canvas(modifier = Modifier.size(24.dp)) {
-                                        val stroke = 3.dp.toPx()
-                                        val w = size.width
-                                        val h = size.height
-                                        val barColor = Color.White
-                                        drawLine(barColor, Offset(0f, h * 0.2f), Offset(w, h * 0.2f), strokeWidth = stroke)
-                                        drawLine(barColor, Offset(0f, h * 0.5f), Offset(w, h * 0.5f), strokeWidth = stroke)
-                                        drawLine(barColor, Offset(0f, h * 0.8f), Offset(w, h * 0.8f), strokeWidth = stroke)
+                    Surface(
+                        color = MaterialTheme.colorScheme.background,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .statusBarsPadding()
+                            .padding(top = (6 * uiScale).dp, bottom = (4 * uiScale).dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height((56 * uiScale).dp)
+                                .padding(horizontal = (8 * uiScale).dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            val navIconColor = MaterialTheme.colorScheme.onBackground
+                            Box(modifier = Modifier.padding(start = (4 * uiScale).dp)) {
+                                if (showBackInTopBar && !drawerState.isOpen) {
+                                    IconButton(
+                                        onClick = { popBackNavigation() },
+                                        modifier = Modifier.size((40 * uiScale).dp)
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(id = R.drawable.arrow_back_new),
+                                            contentDescription = "Back",
+                                            tint = navIconColor,
+                                            modifier = Modifier.size((24 * uiScale).dp)
+                                        )
+                                    }
+                                } else {
+                                    IconButton(
+                                        onClick = { scope.launch { drawerState.open() } },
+                                        modifier = Modifier.size((40 * uiScale).dp)
+                                    ) {
+                                        Canvas(modifier = Modifier.size((24 * uiScale).dp)) {
+                                            val stroke = (2.2f * uiScale).dp.toPx()
+                                            val w = size.width
+                                            val h = size.height
+                                            val barColor = navIconColor
+                                            drawLine(barColor, Offset(0f, h * 0.22f), Offset(w, h * 0.22f), strokeWidth = stroke)
+                                            drawLine(barColor, Offset(0f, h * 0.50f), Offset(w, h * 0.50f), strokeWidth = stroke)
+                                            drawLine(barColor, Offset(0f, h * 0.78f), Offset(w, h * 0.78f), strokeWidth = stroke)
+                                        }
                                     }
                                 }
                             }
-                        },
-                        colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            titleContentColor = Color.White,
-                            navigationIconContentColor = Color.White
-                        )
-                    )
+
+                            Spacer(modifier = Modifier.width((14 * uiScale).dp))
+
+                            Text(
+                                text = topBarTitle,
+                                fontSize = (22 * uiScale).sp,
+                                style = MaterialTheme.typography.titleLarge.copy(
+                                    letterSpacing = (-0.25).sp
+                                ),
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = (8 * uiScale).dp)
+                            )
+
+                            if (activeTabName == "Order History") {
+                                OutlinedButton(
+                                    onClick = { clearHistoryTriggerCount++ },
+                                    border = BorderStroke(1.dp, PaletteRed),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = PaletteRed),
+                                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                                    contentPadding = PaddingValues(horizontal = (12 * uiScale).dp, vertical = (4 * uiScale).dp),
+                                    modifier = Modifier
+                                        .padding(end = (8 * uiScale).dp)
+                                        .height((34 * uiScale).dp)
+                                ) {
+                                    Text(
+                                        text = "Clear History",
+                                        fontSize = (12 * uiScale).sp,
+                                        color = PaletteRed,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1
+                                    )
+                                }
+                            } else if (activeTabName == "Settings" && settingsSubScreen == "USERS") {
+                                Button(
+                                    onClick = { addStaffTriggerCount++ },
+                                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                                    contentPadding = PaddingValues(horizontal = (12 * uiScale).dp, vertical = (4 * uiScale).dp),
+                                    modifier = Modifier
+                                        .padding(end = (8 * uiScale).dp)
+                                        .height((34 * uiScale).dp)
+                                ) {
+                                    Text(
+                                        text = "+ Add Staff",
+                                        fontSize = (12 * uiScale).sp,
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1
+                                    )
+                                }
+                            } else if (activeTabName == "Settings" && settingsSubScreen == "CATEGORIES") {
+                                Button(
+                                    onClick = { addCategoryTriggerCount++ },
+                                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                                    contentPadding = PaddingValues(horizontal = (12 * uiScale).dp, vertical = (4 * uiScale).dp),
+                                    modifier = Modifier
+                                        .padding(end = (8 * uiScale).dp)
+                                        .height((34 * uiScale).dp)
+                                ) {
+                                    Text(
+                                        text = "+ Add Category",
+                                        fontSize = (12 * uiScale).sp,
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1
+                                    )
+                                }
+                            } else if (activeTabName == "Settings" && settingsSubScreen == "PRODUCTS") {
+                                Button(
+                                    onClick = { addProductTriggerCount++ },
+                                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                                    contentPadding = PaddingValues(horizontal = (12 * uiScale).dp, vertical = (4 * uiScale).dp),
+                                    modifier = Modifier
+                                        .padding(end = (8 * uiScale).dp)
+                                        .height((34 * uiScale).dp)
+                                ) {
+                                    Text(
+                                        text = "+ Add Product",
+                                        fontSize = (12 * uiScale).sp,
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
                 },
                 containerColor = MaterialTheme.colorScheme.background
             ) { innerPadding ->
@@ -4523,6 +4648,7 @@ fun InfusionPosApp(
                                         dbHelper = dbHelper,
                                         refreshTrigger = refreshTrigger,
                                         uiScale = uiScale,
+                                        clearHistoryTrigger = clearHistoryTriggerCount,
                                         onShowNotification = { msg -> showNotification(msg) }
                                     )
                                     "Inventory" -> InventoryItemsTab(
@@ -4556,6 +4682,9 @@ fun InfusionPosApp(
                                         },
                                         settingsSubScreenState = settingsSubScreen,
                                         onSettingsSubScreenChange = { settingsSubScreen = it },
+                                        addStaffTrigger = addStaffTriggerCount,
+                                        addCategoryTrigger = addCategoryTriggerCount,
+                                        addProductTrigger = addProductTriggerCount,
                                         onShowNotification = { msg -> showNotification(msg) },
                                         onRequestRefresh = { refreshTrigger++ }
                                     )
@@ -5549,23 +5678,13 @@ fun InventoryItemsTab(
                         .fillMaxSize()
                         .padding((10 * uiScale).dp)
                 ) {
-                    // 1. COLLAPSIBLE TOP PORTION (Title, Alert Banner, Search Bar)
+                    // 1. COLLAPSIBLE TOP PORTION (Alert Banner, Search Bar)
                     AnimatedVisibility(
                         visible = isTopHeaderVisible,
                         enter = expandVertically() + fadeIn(),
                         exit = shrinkVertically() + fadeOut()
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
-                            Text(
-                                text = "Inventory List & Stock Management",
-                                fontSize = (15 * uiScale).sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(bottom = (8 * uiScale).dp)
-                            )
-
                             // Low Stock Alert Banner
                             if (lowStockItemsCount > 0) {
                                 Card(
@@ -7248,6 +7367,7 @@ fun RecipeBOMTab(
 }
 
 // 7. CHECKOUT TAB
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PosCheckoutTab(
     productList: List<Product>,
@@ -7297,8 +7417,320 @@ fun PosCheckoutTab(
         }
 
         if (isPortrait) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                Column(modifier = Modifier.weight(0.50f).fillMaxWidth()) {
+            val coroutineScope = rememberCoroutineScope()
+            val sheetState = rememberStandardBottomSheetState(
+                initialValue = SheetValue.PartiallyExpanded,
+                skipHiddenState = true
+            )
+            val scaffoldState = rememberBottomSheetScaffoldState(
+                bottomSheetState = sheetState
+            )
+
+            BottomSheetScaffold(
+                scaffoldState = scaffoldState,
+                sheetPeekHeight = (76 * uiScale).dp,
+                sheetSwipeEnabled = true,
+                sheetShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                sheetContainerColor = MaterialTheme.colorScheme.surface,
+                sheetContentColor = MaterialTheme.colorScheme.onSurface,
+                sheetTonalElevation = 0.dp,
+                sheetShadowElevation = 0.dp,
+                sheetDragHandle = {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                coroutineScope.launch {
+                                    if (sheetState.currentValue == SheetValue.Expanded) {
+                                        sheetState.partialExpand()
+                                    } else {
+                                        sheetState.expand()
+                                    }
+                                }
+                            }
+                            .padding(vertical = (6 * uiScale).dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width((36 * uiScale).dp)
+                                .height((4 * uiScale).dp)
+                                .background(
+                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f),
+                                    RoundedCornerShape(2.dp)
+                                )
+                        )
+                    }
+                },
+                sheetContent = {
+                    val totalQty = cartItems.sumOf { it.qty }
+                    val grandTotal = cartItems.sumOf { it.subtotal }
+                    val isExpanded = sheetState.currentValue == SheetValue.Expanded
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = (10 * uiScale).dp, end = (10 * uiScale).dp, bottom = (10 * uiScale).dp)
+                    ) {
+                        if (!isExpanded) {
+                            // Slim Sticky Bottom Bar (Collapsed ~76.dp)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height((56 * uiScale).dp)
+                                    .clickable {
+                                        coroutineScope.launch { sheetState.expand() }
+                                    }
+                                    .padding(horizontal = (4 * uiScale).dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.expand),
+                                        contentDescription = "Expand Cart",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size((20 * uiScale).dp)
+                                    )
+
+                                    Spacer(modifier = Modifier.width((6 * uiScale).dp))
+
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
+                                    ) {
+                                        Text(
+                                            text = "$totalQty ${if (totalQty == 1) "item" else "items"}",
+                                            fontSize = (12 * uiScale).sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            modifier = Modifier.padding(horizontal = (8 * uiScale).dp, vertical = (3 * uiScale).dp)
+                                        )
+                                    }
+
+                                    Spacer(modifier = Modifier.width((8 * uiScale).dp))
+
+                                    Text(
+                                        text = "₱${String.format(Locale.US, "%.2f", grandTotal)}",
+                                        fontSize = (16 * uiScale).sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        maxLines = 1
+                                    )
+                                }
+
+                                Row(horizontalArrangement = Arrangement.spacedBy((4 * uiScale).dp)) {
+                                    Button(
+                                        onClick = onClearCart,
+                                        colors = ButtonDefaults.buttonColors(containerColor = PaletteRed),
+                                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                                        modifier = Modifier.height((38 * uiScale).dp),
+                                        contentPadding = PaddingValues(horizontal = (10 * uiScale).dp)
+                                    ) {
+                                        Text("Clear", fontSize = (12 * uiScale).sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                    }
+                                    Button(
+                                        onClick = onSaveTabClick,
+                                        colors = ButtonDefaults.buttonColors(containerColor = PaletteAmber),
+                                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                                        modifier = Modifier.height((38 * uiScale).dp),
+                                        contentPadding = PaddingValues(horizontal = (10 * uiScale).dp)
+                                    ) {
+                                        Text("Save", fontSize = (12 * uiScale).sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                    }
+                                    Button(
+                                        onClick = onPayClick,
+                                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                                        modifier = Modifier.height((38 * uiScale).dp),
+                                        contentPadding = PaddingValues(horizontal = (10 * uiScale).dp)
+                                    ) {
+                                        Text("Charge", fontSize = (12 * uiScale).sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                    }
+                                }
+                            }
+                        } else {
+                            // Fully Expanded Sheet View
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = (400 * uiScale).dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(bottom = (6 * uiScale).dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            text = "Current Order",
+                                            fontSize = (16 * uiScale).sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Spacer(modifier = Modifier.width((8 * uiScale).dp))
+                                        Surface(
+                                            color = MaterialTheme.colorScheme.primaryContainer,
+                                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
+                                        ) {
+                                            Text(
+                                                text = "$totalQty ${if (totalQty == 1) "item" else "items"}",
+                                                fontSize = (11.5 * uiScale).sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                modifier = Modifier.padding(horizontal = (8 * uiScale).dp, vertical = (2 * uiScale).dp)
+                                            )
+                                        }
+                                    }
+
+                                    IconButton(
+                                        onClick = {
+                                            coroutineScope.launch { sheetState.partialExpand() }
+                                        },
+                                        modifier = Modifier.size((28 * uiScale).dp)
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(id = R.drawable.hide),
+                                            contentDescription = "Collapse Cart",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
+                                        .background(MaterialTheme.colorScheme.surfaceVariant, com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
+                                        .padding((6 * uiScale).dp)
+                                ) {
+                                    Text("Item", modifier = Modifier.weight(2.0f), fontWeight = FontWeight.Bold, fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface)
+                                    Text("Qty Adjustment", modifier = Modifier.weight(1.4f), fontWeight = FontWeight.Bold, fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center)
+                                    Text("Subtotal", modifier = Modifier.weight(1.1f), fontWeight = FontWeight.Bold, fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.End)
+                                }
+
+                                Box(modifier = Modifier.fillMaxWidth().weight(1f).padding(vertical = (4 * uiScale).dp)) {
+                                    LazyColumn(modifier = Modifier.fillMaxSize()) {
+                                        items(cartItems) { item ->
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth().padding((4 * uiScale).dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Column(modifier = Modifier.weight(2.0f)) {
+                                                    Text("${item.name} (${item.variant})", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                    Text("₱${item.price.toInt()}", fontSize = (10 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                }
+                                                Row(
+                                                    modifier = Modifier.weight(1.4f),
+                                                    horizontalArrangement = Arrangement.Center,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Button(
+                                                        onClick = {
+                                                            val idx = cartItems.indexOf(item)
+                                                            if (idx >= 0) {
+                                                                if (item.qty > 1) {
+                                                                    cartItems[idx] = item.copy(qty = item.qty - 1)
+                                                                } else {
+                                                                    cartItems.removeAt(idx)
+                                                                }
+                                                            }
+                                                        },
+                                                        colors = ButtonDefaults.buttonColors(containerColor = PaletteRed),
+                                                        contentPadding = PaddingValues(0.dp),
+                                                        modifier = Modifier.size((28 * uiScale).dp),
+                                                        shape = CircleShape
+                                                    ) { Text("-", fontSize = (14 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold) }
+
+                                                    Text("${item.qty}", modifier = Modifier.padding(horizontal = 8.dp), fontSize = (12 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+
+                                                    Button(
+                                                        onClick = {
+                                                            val idx = cartItems.indexOf(item)
+                                                            if (idx >= 0) {
+                                                                cartItems[idx] = item.copy(qty = item.qty + 1)
+                                                            }
+                                                        },
+                                                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                                                        contentPadding = PaddingValues(0.dp),
+                                                        modifier = Modifier.size((28 * uiScale).dp),
+                                                        shape = CircleShape
+                                                    ) { Text("+", fontSize = (14 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold) }
+                                                }
+                                                Text("₱${item.subtotal.toInt()}", modifier = Modifier.weight(1.1f), fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.End, fontWeight = FontWeight.Bold)
+                                            }
+                                            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                                        }
+                                    }
+                                }
+
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = (8 * uiScale).dp, bottom = (4 * uiScale).dp)
+                                ) {
+                                    Text(
+                                        text = "Total: ₱${String.format(Locale.US, "%.2f", grandTotal)}",
+                                        fontSize = (22 * uiScale).sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.align(Alignment.End)
+                                    )
+
+                                    Spacer(modifier = Modifier.height((6 * uiScale).dp))
+
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy((6 * uiScale).dp)) {
+                                        Button(
+                                            onClick = onClearCart,
+                                            colors = ButtonDefaults.buttonColors(containerColor = PaletteRed),
+                                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height((48 * uiScale).dp),
+                                            contentPadding = PaddingValues((4 * uiScale).dp)
+                                        ) {
+                                            Text("Clear", fontSize = (13 * uiScale).sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                        }
+                                        Button(
+                                            onClick = onSaveTabClick,
+                                            colors = ButtonDefaults.buttonColors(containerColor = PaletteAmber),
+                                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height((48 * uiScale).dp),
+                                            contentPadding = PaddingValues((4 * uiScale).dp)
+                                        ) {
+                                            Text("Save", fontSize = (13 * uiScale).sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                        }
+                                        Button(
+                                            onClick = onPayClick,
+                                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height((48 * uiScale).dp),
+                                            contentPadding = PaddingValues((4 * uiScale).dp)
+                                        ) {
+                                            Text("Charge", fontSize = (13 * uiScale).sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                containerColor = Color.Transparent
+            ) { innerPadding ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                ) {
                     PosSearchBar(
                         query = searchQuery,
                         onQueryChange = { searchQuery = it },
@@ -7401,7 +7833,10 @@ fun PosCheckoutTab(
                                                             MaterialTheme.colorScheme.outlineVariant,
                                                             tileShape
                                                         )
-                                                        .clickable { onAddToCart(product) }
+                                                        .clickable {
+                                                            onAddToCart(product)
+                                                            coroutineScope.launch { sheetState.expand() }
+                                                        }
                                                         .padding((4 * uiScale).dp),
                                                     contentAlignment = Alignment.Center
                                                 ) {
@@ -7444,151 +7879,6 @@ fun PosCheckoutTab(
                         }
                     }
                 }
-
-                Spacer(modifier = Modifier.height((6 * uiScale).dp))
-
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                    modifier = Modifier
-                        .weight(0.50f)
-                        .fillMaxWidth()
-                        .clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding((10 * uiScale).dp),
-                        verticalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(text = "Current Order", fontSize = (16 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                            Spacer(modifier = Modifier.height((4 * uiScale).dp))
-
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
-                                    .background(MaterialTheme.colorScheme.surfaceVariant, com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
-                                    .padding((6 * uiScale).dp)
-                            ) {
-                                Text("Item", modifier = Modifier.weight(2.0f), fontWeight = FontWeight.Bold, fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface)
-                                Text("Qty Adjustment", modifier = Modifier.weight(1.4f), fontWeight = FontWeight.Bold, fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center)
-                                Text("Subtotal", modifier = Modifier.weight(1.1f), fontWeight = FontWeight.Bold, fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.End)
-                            }
-
-                            Box(modifier = Modifier.fillMaxWidth().weight(1f).padding(vertical = (4 * uiScale).dp)) {
-                                LazyColumn(modifier = Modifier.fillMaxSize()) {
-                                    items(cartItems) { item ->
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth().padding((4 * uiScale).dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Column(modifier = Modifier.weight(2.0f)) {
-                                                Text("${item.name} (${item.variant})", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                                Text("₱${item.price.toInt()}", fontSize = (10 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            }
-                                            Row(
-                                                modifier = Modifier.weight(1.4f),
-                                                horizontalArrangement = Arrangement.Center,
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Button(
-                                                    onClick = {
-                                                        val idx = cartItems.indexOf(item)
-                                                        if (idx >= 0) {
-                                                            if (item.qty > 1) {
-                                                                cartItems[idx] = item.copy(qty = item.qty - 1)
-                                                            } else {
-                                                                cartItems.removeAt(idx)
-                                                            }
-                                                        }
-                                                    },
-                                                    colors = ButtonDefaults.buttonColors(containerColor = PaletteRed),
-                                                    contentPadding = PaddingValues(0.dp),
-                                                    modifier = Modifier.size((28 * uiScale).dp),
-                                                    shape = CircleShape
-                                                ) { Text("-", fontSize = (14 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold) }
-
-                                                Text("${item.qty}", modifier = Modifier.padding(horizontal = 8.dp), fontSize = (12 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-
-                                                Button(
-                                                    onClick = {
-                                                        val idx = cartItems.indexOf(item)
-                                                        if (idx >= 0) {
-                                                            cartItems[idx] = item.copy(qty = item.qty + 1)
-                                                        }
-                                                    },
-                                                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                                                    contentPadding = PaddingValues(0.dp),
-                                                    modifier = Modifier.size((28 * uiScale).dp),
-                                                    shape = CircleShape
-                                                ) { Text("+", fontSize = (14 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold) }
-                                            }
-                                            Text("₱${item.subtotal.toInt()}", modifier = Modifier.weight(1.1f), fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.End, fontWeight = FontWeight.Bold)
-                                        }
-                                        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                                    }
-                                }
-                            }
-                        }
-
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = (8 * uiScale).dp, bottom = (4 * uiScale).dp)
-                        ) {
-                            val grandTotal = cartItems.sumOf { item -> item.subtotal }
-                            Text(
-                                text = "Total: ₱${String.format(Locale.US, "%.2f", grandTotal)}",
-                                fontSize = (22 * uiScale).sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.align(Alignment.End)
-                            )
-
-                            Spacer(modifier = Modifier.height((6 * uiScale).dp))
-
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy((6 * uiScale).dp)) {
-                                Button(
-                                    onClick = onClearCart,
-                                    colors = ButtonDefaults.buttonColors(containerColor = PaletteRed),
-                                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height((48 * uiScale).dp),
-                                    contentPadding = PaddingValues((4 * uiScale).dp)
-                                ) {
-                                    Text("Clear", fontSize = (13 * uiScale).sp, fontWeight = FontWeight.Bold, color = Color.White)
-                                }
-                                Button(
-                                    onClick = onSaveTabClick,
-                                    colors = ButtonDefaults.buttonColors(containerColor = PaletteAmber),
-                                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height((48 * uiScale).dp),
-                                    contentPadding = PaddingValues((4 * uiScale).dp)
-                                ) {
-                                    Text("Save", fontSize = (13 * uiScale).sp, fontWeight = FontWeight.Bold, color = Color.White)
-                                }
-                                Button(
-                                    onClick = onPayClick,
-                                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height((48 * uiScale).dp),
-                                    contentPadding = PaddingValues((4 * uiScale).dp)
-                                ) {
-                                    Text("Charge", fontSize = (13 * uiScale).sp, fontWeight = FontWeight.Bold, color = Color.White)
-                                }
-                            }
-                        }
-                    }
-                }
             }
         } else {
             Row(modifier = Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy((6 * uiScale).dp)) {
@@ -7598,14 +7888,14 @@ fun PosCheckoutTab(
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                     modifier = Modifier
-                        .weight(0.62f)
+                        .weight(0.60f)
                         .fillMaxHeight()
                         .clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding((10 * uiScale).dp)
+                            .padding((8 * uiScale).dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -7614,7 +7904,7 @@ fun PosCheckoutTab(
                         ) {
                             Text(
                                 text = "Menu Categories",
-                                fontSize = (15 * uiScale).sp,
+                                fontSize = (14 * uiScale).sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.weight(1f)
@@ -7632,8 +7922,8 @@ fun PosCheckoutTab(
                         LazyRow(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = (4 * uiScale).dp),
-                            horizontalArrangement = Arrangement.spacedBy((6 * uiScale).dp),
+                                .padding(vertical = (2 * uiScale).dp),
+                            horizontalArrangement = Arrangement.spacedBy((4 * uiScale).dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             items(categoriesList) { catName ->
@@ -7644,7 +7934,7 @@ fun PosCheckoutTab(
                                     label = {
                                         Text(
                                             text = if (catName == "All") "All Items" else catName,
-                                            fontSize = (15 * uiScale).sp,
+                                            fontSize = (13.5 * uiScale).sp,
                                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                                         )
                                     },
@@ -7659,7 +7949,7 @@ fun PosCheckoutTab(
                             }
                         }
 
-                        Spacer(modifier = Modifier.height((6 * uiScale).dp))
+                        Spacer(modifier = Modifier.height((4 * uiScale).dp))
 
                         val groupedMenu = filteredProducts.groupBy { it.category }.toList()
 
@@ -7667,7 +7957,7 @@ fun PosCheckoutTab(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(1f),
-                            verticalArrangement = Arrangement.spacedBy((8 * uiScale).dp)
+                            verticalArrangement = Arrangement.spacedBy((6 * uiScale).dp)
                         ) {
                             items(groupedMenu) { (categoryName, items) ->
                                 val isDark = when (selectedMode) {
@@ -7685,23 +7975,23 @@ fun PosCheckoutTab(
                                         .fillMaxWidth()
                                         .clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
                                 ) {
-                                    Column(modifier = Modifier.padding((10 * uiScale).dp)) {
+                                    Column(modifier = Modifier.padding((6 * uiScale).dp)) {
                                         Text(
                                             text = categoryName,
-                                            fontSize = (15 * uiScale).sp,
+                                            fontSize = (13.5 * uiScale).sp,
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.onSurface
                                         )
-                                        Spacer(modifier = Modifier.height((6 * uiScale).dp))
+                                        Spacer(modifier = Modifier.height((4 * uiScale).dp))
 
                                         val rows = items.chunked(categoryColumns)
                                         for (row in rows) {
                                             Row(
-                                                horizontalArrangement = Arrangement.spacedBy((6 * uiScale).dp),
-                                                modifier = Modifier.fillMaxWidth().padding(bottom = (6 * uiScale).dp)
+                                                horizontalArrangement = Arrangement.spacedBy((4 * uiScale).dp),
+                                                modifier = Modifier.fillMaxWidth().padding(bottom = (4 * uiScale).dp)
                                             ) {
                                                 for (product in row) {
-                                                    val tileShape = RoundedCornerShape(16.dp)
+                                                    val tileShape = RoundedCornerShape(14.dp)
                                                     val currentPrimaryAccent = MaterialTheme.colorScheme.primary
                                                     val tileBgColor = if (enablePastelTileAccents) {
                                                         getCategoryTilePastelColor(categoryName, currentPrimaryAccent, isDark)
@@ -7711,7 +8001,7 @@ fun PosCheckoutTab(
                                                     Box(
                                                         modifier = Modifier
                                                             .weight(1f)
-                                                            .height((96 * uiScale).dp)
+                                                            .height((82 * uiScale).dp)
                                                             .clip(tileShape)
                                                             .background(
                                                                 tileBgColor,
@@ -7723,7 +8013,7 @@ fun PosCheckoutTab(
                                                                 tileShape
                                                             )
                                                             .clickable { onAddToCart(product) }
-                                                            .padding((6 * uiScale).dp),
+                                                            .padding((4 * uiScale).dp),
                                                         contentAlignment = Alignment.Center
                                                     ) {
                                                         Column(
@@ -7734,18 +8024,18 @@ fun PosCheckoutTab(
                                                             Text(
                                                                 text = product.name,
                                                                 fontWeight = FontWeight.Medium,
-                                                                fontSize = (15 * uiScale).sp,
+                                                                fontSize = (13.5 * uiScale).sp,
                                                                 maxLines = 2,
                                                                 overflow = TextOverflow.Ellipsis,
                                                                 textAlign = TextAlign.Center,
-                                                                lineHeight = (16 * uiScale).sp,
+                                                                lineHeight = (15 * uiScale).sp,
                                                                 color = if (isDark) Color.White else MaterialTheme.colorScheme.onSurface
                                                             )
-                                                            Spacer(modifier = Modifier.height((3 * uiScale).dp))
+                                                            Spacer(modifier = Modifier.height((2 * uiScale).dp))
                                                             if (product.hotPrice > 0 && product.icedPrice > 0) {
                                                                 Text(
                                                                     text = "H:₱${product.hotPrice.toInt()} | I:₱${product.icedPrice.toInt()}",
-                                                                    fontSize = (12 * uiScale).sp,
+                                                                    fontSize = (11 * uiScale).sp,
                                                                     color = if (isDark) Color(0xFFD0DCDD) else MaterialTheme.colorScheme.onSurfaceVariant,
                                                                     fontWeight = FontWeight.Normal,
                                                                     maxLines = 1
@@ -7754,7 +8044,7 @@ fun PosCheckoutTab(
                                                                 val singlePrice = if (product.hotPrice > 0) product.hotPrice else product.icedPrice
                                                                 Text(
                                                                     text = "₱${singlePrice.toInt()}",
-                                                                    fontSize = (12.5 * uiScale).sp,
+                                                                    fontSize = (11.5 * uiScale).sp,
                                                                     color = if (isDark) Color(0xFFD0DCDD) else MaterialTheme.colorScheme.onSurfaceVariant,
                                                                     fontWeight = FontWeight.Normal,
                                                                     maxLines = 1
@@ -7779,42 +8069,42 @@ fun PosCheckoutTab(
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                     modifier = Modifier
-                        .weight(0.38f)
+                        .weight(0.40f)
                         .fillMaxHeight()
                         .clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding((10 * uiScale).dp),
+                            .padding((8 * uiScale).dp),
                         verticalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(text = "Current Order", fontSize = (17 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                            Spacer(modifier = Modifier.height((6 * uiScale).dp))
+                            Text(text = "Current Order", fontSize = (15 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                            Spacer(modifier = Modifier.height((4 * uiScale).dp))
 
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
                                     .background(MaterialTheme.colorScheme.surfaceVariant, com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
-                                    .padding((6 * uiScale).dp)
+                                    .padding((4 * uiScale).dp)
                             ) {
-                                Text("Item", modifier = Modifier.weight(1.8f), fontWeight = FontWeight.Bold, fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface)
-                                Text("Qty Adjustment", modifier = Modifier.weight(1.3f), fontWeight = FontWeight.Bold, fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center)
-                                Text("Subtotal", modifier = Modifier.weight(1.0f), fontWeight = FontWeight.Bold, fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.End)
+                                Text("Item", modifier = Modifier.weight(1.8f), fontWeight = FontWeight.Bold, fontSize = (11.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface)
+                                Text("Qty", modifier = Modifier.weight(1.3f), fontWeight = FontWeight.Bold, fontSize = (11.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center)
+                                Text("Subtotal", modifier = Modifier.weight(1.0f), fontWeight = FontWeight.Bold, fontSize = (11.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.End)
                             }
 
-                            Box(modifier = Modifier.fillMaxWidth().weight(1f).padding(vertical = (4 * uiScale).dp)) {
+                            Box(modifier = Modifier.fillMaxWidth().weight(1f).padding(vertical = (2 * uiScale).dp)) {
                                 LazyColumn(modifier = Modifier.fillMaxSize()) {
                                     items(cartItems) { item ->
                                         Row(
-                                            modifier = Modifier.fillMaxWidth().padding((6 * uiScale).dp),
+                                            modifier = Modifier.fillMaxWidth().padding((4 * uiScale).dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Column(modifier = Modifier.weight(1.8f)) {
-                                                Text("${item.name} (${item.variant})", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                                Text("₱${item.price.toInt()}", fontSize = (10 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                Text("${item.name} (${item.variant})", fontSize = (11.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                Text("₱${item.price.toInt()}", fontSize = (9.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
                                             Row(
                                                 modifier = Modifier.weight(1.3f),
@@ -7834,11 +8124,11 @@ fun PosCheckoutTab(
                                                     },
                                                     colors = ButtonDefaults.buttonColors(containerColor = PaletteRed),
                                                     contentPadding = PaddingValues(0.dp),
-                                                    modifier = Modifier.size((28 * uiScale).dp),
+                                                    modifier = Modifier.size((26 * uiScale).dp),
                                                     shape = CircleShape
-                                                ) { Text("-", fontSize = (14 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold) }
+                                                ) { Text("-", fontSize = (13 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold) }
 
-                                                Text("${item.qty}", modifier = Modifier.padding(horizontal = 6.dp), fontSize = (12 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                                Text("${item.qty}", modifier = Modifier.padding(horizontal = 4.dp), fontSize = (11.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
 
                                                 Button(
                                                     onClick = {
@@ -7849,11 +8139,11 @@ fun PosCheckoutTab(
                                                     },
                                                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                                                     contentPadding = PaddingValues(0.dp),
-                                                    modifier = Modifier.size((28 * uiScale).dp),
+                                                    modifier = Modifier.size((26 * uiScale).dp),
                                                     shape = CircleShape
-                                                ) { Text("+", fontSize = (14 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold) }
+                                                ) { Text("+", fontSize = (13 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold) }
                                             }
-                                            Text("₱${item.subtotal.toInt()}", modifier = Modifier.weight(1.0f), fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.End, fontWeight = FontWeight.Bold)
+                                            Text("₱${item.subtotal.toInt()}", modifier = Modifier.weight(1.0f), fontSize = (11.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.End, fontWeight = FontWeight.Bold)
                                         }
                                         HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                                     }
@@ -7864,30 +8154,30 @@ fun PosCheckoutTab(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(top = (8 * uiScale).dp, bottom = (4 * uiScale).dp)
+                                .padding(top = (4 * uiScale).dp, bottom = (2 * uiScale).dp)
                         ) {
                             val grandTotal = cartItems.sumOf { item -> item.subtotal }
                             Text(
                                 text = "Total: ₱${String.format(Locale.US, "%.2f", grandTotal)}",
-                                fontSize = (24 * uiScale).sp,
+                                fontSize = (20 * uiScale).sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.align(Alignment.End)
                             )
 
-                            Spacer(modifier = Modifier.height((6 * uiScale).dp))
+                            Spacer(modifier = Modifier.height((4 * uiScale).dp))
 
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy((6 * uiScale).dp)) {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy((4 * uiScale).dp)) {
                                 Button(
                                     onClick = onClearCart,
                                     colors = ButtonDefaults.buttonColors(containerColor = PaletteRed),
                                     shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height((48 * uiScale).dp),
-                                    contentPadding = PaddingValues((6 * uiScale).dp)
+                                        .height((42 * uiScale).dp),
+                                    contentPadding = PaddingValues((4 * uiScale).dp)
                                 ) {
-                                    Text("Clear", fontSize = (13 * uiScale).sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                    Text("Clear", fontSize = (12 * uiScale).sp, fontWeight = FontWeight.Bold, color = Color.White)
                                 }
                                 Button(
                                     onClick = onSaveTabClick,
@@ -7895,10 +8185,10 @@ fun PosCheckoutTab(
                                     shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height((48 * uiScale).dp),
-                                    contentPadding = PaddingValues((6 * uiScale).dp)
+                                        .height((42 * uiScale).dp),
+                                    contentPadding = PaddingValues((4 * uiScale).dp)
                                 ) {
-                                    Text("Save", fontSize = (13 * uiScale).sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                    Text("Save", fontSize = (12 * uiScale).sp, fontWeight = FontWeight.Bold, color = Color.White)
                                 }
                                 Button(
                                     onClick = onPayClick,
@@ -7906,10 +8196,10 @@ fun PosCheckoutTab(
                                     shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height((48 * uiScale).dp),
-                                    contentPadding = PaddingValues((6 * uiScale).dp)
+                                        .height((42 * uiScale).dp),
+                                    contentPadding = PaddingValues((4 * uiScale).dp)
                                 ) {
-                                    Text("Charge", fontSize = (13 * uiScale).sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                    Text("Charge", fontSize = (12 * uiScale).sp, fontWeight = FontWeight.Bold, color = Color.White)
                                 }
                             }
                         }
@@ -8091,19 +8381,13 @@ fun PendingTabsView(
             modifier = Modifier.fillMaxSize().padding((12 * uiScale).dp),
             verticalArrangement = Arrangement.spacedBy((10 * uiScale).dp)
         ) {
-            item(key = "pending_title_header") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Pending / Open Orders",
-                        fontSize = (16 * uiScale).sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    if (pendingOrders.isNotEmpty()) {
+            if (pendingOrders.isNotEmpty()) {
+                item(key = "pending_count_header") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Surface(
                             color = MaterialTheme.colorScheme.primaryContainer,
                             shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
@@ -8439,7 +8723,13 @@ fun PendingTabsView(
 // 9. ORDER HISTORY TAB
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun OrderHistoryView(dbHelper: DatabaseHelper, refreshTrigger: Int, uiScale: Float, onShowNotification: (String) -> Unit = {}) {
+fun OrderHistoryView(
+    dbHelper: DatabaseHelper,
+    refreshTrigger: Int,
+    uiScale: Float,
+    clearHistoryTrigger: Int = 0,
+    onShowNotification: (String) -> Unit = {}
+) {
     val context = LocalContext.current
     var historyItems by remember { mutableStateOf(dbHelper.getOrderHistory()) }
     LaunchedEffect(refreshTrigger) { historyItems = dbHelper.getOrderHistory() }
@@ -8449,6 +8739,14 @@ fun OrderHistoryView(dbHelper: DatabaseHelper, refreshTrigger: Int, uiScale: Flo
 
     var adminPasswordInput by rememberSaveable { mutableStateOf("") }
     var adminPasswordError by rememberSaveable { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(clearHistoryTrigger) {
+        if (clearHistoryTrigger > 0) {
+            isClearHistoryPending = true
+            adminPasswordInput = ""
+            adminPasswordError = null
+        }
+    }
 
     var selectedHistoryFilter by rememberSaveable { mutableStateOf("Daily (Today)") }
     var selectedCustomDate by rememberSaveable {
@@ -8561,58 +8859,6 @@ fun OrderHistoryView(dbHelper: DatabaseHelper, refreshTrigger: Int, uiScale: Flo
             modifier = Modifier.fillMaxSize().padding((12 * uiScale).dp),
             verticalArrangement = Arrangement.spacedBy((8 * uiScale).dp)
         ) {
-            item(key = "oh_title_header") {
-                if (isCompact) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Sales Summary & Order History",
-                            fontSize = (15 * uiScale).sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.weight(1f).padding(end = 6.dp)
-                        )
-                        if (historyItems.isNotEmpty()) {
-                            OutlinedButton(
-                                onClick = {
-                                    isClearHistoryPending = true
-                                    adminPasswordInput = ""
-                                    adminPasswordError = null
-                                },
-                                border = BorderStroke(1.dp, PaletteRed),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = PaletteRed),
-                                shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-                                modifier = Modifier.height(34.dp)
-                            ) {
-                                Text(
-                                    "Clear History",
-                                    fontSize = (11 * uiScale).sp,
-                                    color = PaletteRed,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1
-                                )
-                            }
-                        }
-                    }
-                } else {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text(text = "Sales Summary & Order History", fontSize = (16 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                        if (historyItems.isNotEmpty()) {
-                            TextButton(onClick = {
-                                isClearHistoryPending = true
-                                adminPasswordInput = ""
-                                adminPasswordError = null
-                            }) {
-                                Text("Clear History", fontSize = (13 * uiScale).sp, color = PaletteRed, fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
-                }
-            }
 
             item(key = "oh_filters_row") {
                 Row(
@@ -9379,6 +9625,9 @@ fun SettingsTab(
     onPastelTileAccentsChange: (Boolean) -> Unit = {},
     settingsSubScreenState: String = "MAIN",
     onSettingsSubScreenChange: (String) -> Unit = {},
+    addStaffTrigger: Int = 0,
+    addCategoryTrigger: Int = 0,
+    addProductTrigger: Int = 0,
     onShowNotification: (String) -> Unit = {},
     onRequestRefresh: () -> Unit = {}
 ) {
@@ -9401,11 +9650,34 @@ fun SettingsTab(
     var newRole by rememberSaveable { mutableStateOf("Cashier") }
 
     var showAddCategoryDialog by rememberSaveable { mutableStateOf(false) }
+    var showAddProductDialog by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(addStaffTrigger) {
+        if (addStaffTrigger > 0) {
+            newUsername = ""
+            newPassword = ""
+            newFullName = ""
+            newRole = "Cashier"
+            onSettingsSubScreenChange("ADD_USER")
+        }
+    }
+
+    LaunchedEffect(addCategoryTrigger) {
+        if (addCategoryTrigger > 0) {
+            showAddCategoryDialog = true
+        }
+    }
+
+    LaunchedEffect(addProductTrigger) {
+        if (addProductTrigger > 0) {
+            showAddProductDialog = true
+        }
+    }
+
     var editingCategory by remember { mutableStateOf<CategoryItem?>(null) }
     var pendingDeleteCategory by remember { mutableStateOf<CategoryItem?>(null) }
     var pendingDeleteProduct by remember { mutableStateOf<Product?>(null) }
     var pendingDeleteUser by remember { mutableStateOf<User?>(null) }
-    var showAddProductDialog by rememberSaveable { mutableStateOf(false) }
     var editingProduct by remember { mutableStateOf<Product?>(null) }
     var autoBackupEnabled by rememberSaveable { mutableStateOf(prefsManager.isAutoBackupEnabled()) }
 
@@ -9642,41 +9914,6 @@ fun SettingsTab(
                 .fillMaxSize()
                 .padding((16 * uiScale).dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = (4 * uiScale).dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Manage Menu Categories",
-                        fontSize = (22 * uiScale).sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f).padding(end = (8 * uiScale).dp),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-
-                    Button(
-                        onClick = { showAddCategoryDialog = true },
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
-                        contentPadding = PaddingValues(horizontal = (14 * uiScale).dp, vertical = (8 * uiScale).dp),
-                        modifier = Modifier.height((42 * uiScale).dp)
-                    ) {
-                        Text("+ Add Category", fontSize = (12.5 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1)
-                    }
-                }
-                Spacer(modifier = Modifier.height((4 * uiScale).dp))
-                Text(text = "Hold & drag handle to reorder categories, or tap Edit / Delete.", fontSize = (13 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-
-            Spacer(modifier = Modifier.height((12 * uiScale).dp))
 
             val localDensity = LocalDensity.current
             LaunchedEffect(draggedCategoryId) {
@@ -10038,42 +10275,8 @@ fun SettingsTab(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding((16 * uiScale).dp)
+                .padding(start = (16 * uiScale).dp, end = (16 * uiScale).dp, top = (10 * uiScale).dp, bottom = (16 * uiScale).dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = (4 * uiScale).dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Manage Products & Prices",
-                        fontSize = (22 * uiScale).sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f).padding(end = (8 * uiScale).dp),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-
-                    Button(
-                        onClick = { showAddProductDialog = true },
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
-                        contentPadding = PaddingValues(horizontal = (14 * uiScale).dp, vertical = (8 * uiScale).dp),
-                        modifier = Modifier.height((42 * uiScale).dp)
-                    ) {
-                        Text("+ Add Product", fontSize = (12.5 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1)
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height((12 * uiScale).dp))
-
             PosSearchBar(
                 query = productSettingsSearchQuery,
                 onQueryChange = { productSettingsSearchQuery = it },
@@ -10347,27 +10550,6 @@ fun SettingsTab(
                     .padding((16 * uiScale).dp),
                 verticalArrangement = Arrangement.spacedBy((16 * uiScale).dp)
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = (4 * uiScale).dp)
-                ) {
-                    Text(
-                        text = "Export Data & Backups",
-                        fontSize = (22 * uiScale).sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(modifier = Modifier.height((4 * uiScale).dp))
-                    Text(
-                        text = "Export database reports or configure automated scheduled backups to local device storage.",
-                        fontSize = (13 * uiScale).sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
                 // SECTION 1: Manual Data Export (On-Demand) Focus Block Card
                 val allOrdersPreview = remember(settingsSubScreen) { dbHelper.getOrderHistory() }
                 val filteredPreview = remember(allOrdersPreview, exportDateRangeOption, exportStartDate, exportEndDate) {
@@ -11028,26 +11210,7 @@ fun SettingsTab(
                 .padding((16 * uiScale).dp),
             verticalArrangement = Arrangement.spacedBy((16 * uiScale).dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = (4 * uiScale).dp)
-            ) {
-                Text(
-                    text = "Appearance & App Theme",
-                    fontSize = (22 * uiScale).sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height((4 * uiScale).dp))
-                Text(
-                    text = "Customize app colors, display mode, font scaling, and visual accents.",
-                    fontSize = (13 * uiScale).sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            // Focus Block Card 1: Text Size Scale
 
             // Focus Block Card 1: Text Size Scale
             Card(
@@ -11307,24 +11470,6 @@ fun SettingsTab(
                 .padding((16 * uiScale).dp),
             verticalArrangement = Arrangement.spacedBy((16 * uiScale).dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = (4 * uiScale).dp)
-            ) {
-                ShopLogoImage(modifier = Modifier.size((32 * uiScale).dp), tint = MaterialTheme.colorScheme.primary)
-                Spacer(modifier = Modifier.width((10 * uiScale).dp))
-                Text(
-                    text = "About Infusion Café POS",
-                    fontSize = (22 * uiScale).sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
             // Focus Block 1: Application Information
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -11477,50 +11622,6 @@ fun SettingsTab(
                 .padding((16 * uiScale).dp),
             verticalArrangement = Arrangement.spacedBy((16 * uiScale).dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = (4 * uiScale).dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = "User Management",
-                        fontSize = (22 * uiScale).sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f).padding(end = (8 * uiScale).dp),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-
-                    Button(
-                        onClick = {
-                            newUsername = ""
-                            newPassword = ""
-                            newFullName = ""
-                            newRole = "Cashier"
-                            settingsSubScreen = "ADD_USER"
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
-                        contentPadding = PaddingValues(horizontal = (14 * uiScale).dp, vertical = (8 * uiScale).dp),
-                        modifier = Modifier.height((42 * uiScale).dp)
-                    ) {
-                        Text("+ Add Staff", fontSize = (12.5 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1)
-                    }
-                }
-                Spacer(modifier = Modifier.height((4 * uiScale).dp))
-                Text(
-                    text = "Manage staff accounts, credentials, and access roles for this POS terminal.",
-                    fontSize = (13 * uiScale).sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
             // Samsung One UI Focus Block Cards for Individual Users
             Column(
                 modifier = Modifier.fillMaxWidth(),
@@ -12034,27 +12135,6 @@ fun SettingsTab(
                 .padding((16 * uiScale).dp),
             verticalArrangement = Arrangement.spacedBy((16 * uiScale).dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = (4 * uiScale).dp)
-            ) {
-                Text(
-                    text = "Cloud Sync & Network Config",
-                    fontSize = (22 * uiScale).sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height((4 * uiScale).dp))
-                Text(
-                    text = "Configure API server parameters, store/branch codes, and background cloud sync.",
-                    fontSize = (13 * uiScale).sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
             // Focus Block 1: Automatic Cloud Database Sync
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -12214,27 +12294,6 @@ fun SettingsTab(
                 .padding((16 * uiScale).dp),
             verticalArrangement = Arrangement.spacedBy((12 * uiScale).dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy((10 * uiScale).dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = (4 * uiScale).dp)
-            ) {
-                Icon(
-                    painter = painterResource(id = R.drawable.baseline_settings_24),
-                    contentDescription = "Settings Icon",
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size((28 * uiScale).dp)
-                )
-                Text(
-                    text = "Settings",
-                    fontSize = (22 * uiScale).sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-            }
-
             // 1. User Management (for Admins)
             if (currentUser.role == "Admin") {
                 Card(
@@ -12319,7 +12378,7 @@ fun SettingsTab(
                 }
             }
 
-            // 3. Cloud Database & Sync Configuration
+            // 3. Cloud Sync
             Card(
                 shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -12346,7 +12405,7 @@ fun SettingsTab(
                         )
                         Spacer(modifier = Modifier.width((12 * uiScale).dp))
                         Column {
-                            Text("Cloud Database & Sync Config", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                            Text("Cloud Sync", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                             Spacer(modifier = Modifier.height((2 * uiScale).dp))
                             val syncStatusText = if (cloudSyncEnabled) "Enabled (${terminalIdInput})" else "Disabled"
                             Text("Configure API server URL, terminal ID & background sync ($syncStatusText)", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -12423,7 +12482,7 @@ fun SettingsTab(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column {
-                                        Text("Manage Menu Categories", fontSize = (14 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                        Text("Category Management", fontSize = (14 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                                         Text("${categories.size} categories configured", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                     Icon(
@@ -12449,7 +12508,7 @@ fun SettingsTab(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column {
-                                        Text("Manage Products & Prices", fontSize = (14 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                        Text("Product Management", fontSize = (14 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                                         Text("${products.size} menu products configured", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                     Icon(

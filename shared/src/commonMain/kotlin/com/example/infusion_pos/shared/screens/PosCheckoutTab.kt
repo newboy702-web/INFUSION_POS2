@@ -111,7 +111,7 @@ fun PosCheckoutTab(
             // Menu / Products Section Focus Block
             FocusBlockCard(
                 modifier = Modifier
-                    .weight(if (isPortrait) 0.5f else 0.62f)
+                    .weight(if (isPortrait) 0.5f else 0.60f)
                     .fillMaxHeight(),
                 contentPadding = (12 * uiScale).dp
             ) {
@@ -287,7 +287,7 @@ fun PosCheckoutTab(
             // Cart & Touch-Friendly Checkout Summary Section Focus Block
             FocusBlockCard(
                 modifier = Modifier
-                    .weight(if (isPortrait) 0.5f else 0.38f)
+                    .weight(if (isPortrait) 0.5f else 0.40f)
                     .fillMaxHeight(),
                 contentPadding = (12 * uiScale).dp
             ) {
