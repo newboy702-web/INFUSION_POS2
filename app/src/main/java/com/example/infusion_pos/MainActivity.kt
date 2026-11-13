@@ -72,6 +72,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -7465,7 +7466,8 @@ fun PosCheckoutTab(
                 sheetContent = {
                     val totalQty = cartItems.sumOf { it.qty }
                     val grandTotal = cartItems.sumOf { it.subtotal }
-                    val isExpanded = sheetState.currentValue == SheetValue.Expanded
+                    val isExpanded = sheetState.currentValue == SheetValue.Expanded || sheetState.targetValue == SheetValue.Expanded
+                    val expandedSheetHeight = LocalConfiguration.current.screenHeightDp.dp * 0.33f
 
                     Column(
                         modifier = Modifier
@@ -7557,7 +7559,7 @@ fun PosCheckoutTab(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .heightIn(max = (400 * uiScale).dp)
+                                    .height(expandedSheetHeight)
                             ) {
                                 Row(
                                     modifier = Modifier
