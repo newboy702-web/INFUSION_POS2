@@ -40,6 +40,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -60,6 +62,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
+import android.net.ConnectivityManager
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,7 +71,6 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
@@ -90,11 +92,13 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.window.Dialog
 import androidx.core.database.sqlite.transaction
+import androidx.core.net.toUri
 import androidx.documentfile.provider.DocumentFile
 import com.example.infusion_pos.ui.theme.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlin.time.Duration.Companion.milliseconds
 import java.io.OutputStream
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -168,13 +172,13 @@ data class CartItem(
 val CartItemListSaver = Saver<SnapshotStateList<CartItem>, ArrayList<Bundle>>(
     save = { cartList ->
         val savedList = ArrayList<Bundle>()
-        for (item in cartList) {
+        for ((id, name, variant, qty, price) in cartList) {
             val bundle = Bundle().apply {
-                putInt("id", item.id)
-                putString("name", item.name)
-                putString("variant", item.variant)
-                putInt("qty", item.qty)
-                putDouble("price", item.price)
+                putInt("id", id)
+                putString("name", name)
+                putString("variant", variant)
+                putInt("qty", qty)
+                putDouble("price", price)
             }
             savedList.add(bundle)
         }
@@ -240,11 +244,9 @@ object PaymentFeeCalculator {
             cleanMethod.contains("Mastercard", ignoreCase = true) -> 0.03 // 3%
 
             cleanMethod.startsWith("Split", ignoreCase = true) -> {
-                val cashMatch = Regex("""Cash:\s*₱?([\d.]+)""").find(cleanMethod)
                 val qrMatch = Regex("""(?:GCash|Maya|QR|E-Wallet):\s*₱?([\d.]+)""").find(cleanMethod)
                 val cardMatch = Regex("""Card:\s*₱?([\d.]+)""").find(cleanMethod)
 
-                val _cashVal = cashMatch?.groupValues?.get(1)?.toDoubleOrNull() ?: 0.0
                 val qrVal = qrMatch?.groupValues?.get(1)?.toDoubleOrNull() ?: 0.0
                 val cardVal = cardMatch?.groupValues?.get(1)?.toDoubleOrNull() ?: 0.0
 
@@ -259,7 +261,7 @@ object PaymentFeeCalculator {
 
         val feeAmt = kotlin.math.round(grossAmount * feeRate * 100.0) / 100.0
         val netAmt = kotlin.math.max(0.0, kotlin.math.round((grossAmount - feeAmt) * 100.0) / 100.0)
-        val feePct = Math.round(feeRate * 100.0 * 100.0) / 100.0
+        val feePct = kotlin.math.round(feeRate * 100.0 * 100.0) / 100.0
 
         return FeeCalculationResult(
             grossAmount = grossAmount,
@@ -576,26 +578,26 @@ fun showTimePicker(context: Context, currentHourStr: String, currentMinStr: Stri
 fun performAutoBackup(context: Context, dbHelper: DatabaseHelper, folderUriString: String?): Boolean {
     if (folderUriString.isNullOrBlank()) return false
     return try {
-        val uri = Uri.parse(folderUriString)
-        val pickedDir = DocumentFile.fromTreeUri(context, uri)
-        if (pickedDir != null && pickedDir.canWrite()) {
-            val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        val uri = folderUriString.toUri()
+        val pickedDir = DocumentFile.fromTreeUri(context, uri) ?: return false
+        if (!pickedDir.canWrite()) return false
 
-            val excelFile = pickedDir.createFile("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "InfusionCafe_AutoBackup_$timestamp.xlsx")
-            excelFile?.uri?.let { u ->
-                context.contentResolver.openOutputStream(u)?.use { out ->
-                    dbHelper.exportDatabaseToExcel(out)
-                }
-            }
+        val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
 
-            val pdfFile = pickedDir.createFile("application/pdf", "InfusionCafe_AutoBackup_$timestamp.pdf")
-            pdfFile?.uri?.let { u ->
-                context.contentResolver.openOutputStream(u)?.use { out ->
-                    dbHelper.exportDatabaseToPdf(out)
-                }
+        val excelFile = pickedDir.createFile("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "InfusionCafe_AutoBackup_$timestamp.xlsx")
+        excelFile?.uri?.let { u ->
+            context.contentResolver.openOutputStream(u)?.use { out ->
+                dbHelper.exportDatabaseToExcel(out)
             }
-            true
-        } else false
+        }
+
+        val pdfFile = pickedDir.createFile("application/pdf", "InfusionCafe_AutoBackup_$timestamp.pdf")
+        pdfFile?.uri?.let { u ->
+            context.contentResolver.openOutputStream(u)?.use { out ->
+                dbHelper.exportDatabaseToPdf(out)
+            }
+        }
+        true
     } catch (e: Exception) {
         e.printStackTrace()
         false
@@ -1294,41 +1296,38 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
     }
 
     fun migrateSkusToCategoryPrefixes(db: SQLiteDatabase = writableDatabase) {
-        db.beginTransaction()
-        try {
-            val cursor = db.rawQuery(
-                "SELECT id, category FROM inventory_materials ORDER BY category ASC, id ASC",
-                null
-            )
-            val itemsToUpdate = mutableListOf<Pair<Int, String>>()
-            cursor.use {
-                while (it.moveToNext()) {
-                    val id = it.getInt(0)
-                    val category = if (!it.isNull(1)) it.getString(1) else "Raw Ingredients"
-                    itemsToUpdate.add(Pair(id, category))
-                }
-            }
-
-            val categoryCounters = mutableMapOf<String, Int>()
-
-            for ((id, category) in itemsToUpdate) {
-                val prefix = getCategoryPrefix(category)
-                val nextNum = categoryCounters.getOrDefault(category, 1)
-                val formattedNum = String.format(Locale.US, "%03d", nextNum)
-                val newSku = "$prefix$formattedNum"
-                categoryCounters[category] = nextNum + 1
-
-                db.execSQL(
-                    "UPDATE inventory_materials SET sku = ? WHERE id = ?",
-                    arrayOf<Any>(newSku, id)
+        db.transaction {
+            try {
+                val cursor = db.rawQuery(
+                    "SELECT id, category FROM inventory_materials ORDER BY category ASC, id ASC",
+                    null
                 )
-            }
+                val itemsToUpdate = mutableListOf<Pair<Int, String>>()
+                cursor.use {
+                    while (it.moveToNext()) {
+                        val id = it.getInt(0)
+                        val category = if (!it.isNull(1)) it.getString(1) else "Raw Ingredients"
+                        itemsToUpdate.add(Pair(id, category))
+                    }
+                }
 
-            db.setTransactionSuccessful()
-        } catch (e: Exception) {
-            e.printStackTrace()
-        } finally {
-            db.endTransaction()
+                val categoryCounters = mutableMapOf<String, Int>()
+
+                for ((id, category) in itemsToUpdate) {
+                    val prefix = getCategoryPrefix(category)
+                    val nextNum = categoryCounters.getOrDefault(category, 1)
+                    val formattedNum = String.format(Locale.US, "%03d", nextNum)
+                    val newSku = "$prefix$formattedNum"
+                    categoryCounters[category] = nextNum + 1
+
+                    db.execSQL(
+                        "UPDATE inventory_materials SET sku = ? WHERE id = ?",
+                        arrayOf<Any>(newSku, id)
+                    )
+                }
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
         }
     }
 
@@ -1971,7 +1970,7 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
             val dateFormat = SimpleDateFormat("yyyy-MM-dd hh:mm a", Locale.US)
 
             for (order in orders) {
-                val saleId = if (order.cloudId.isNotBlank()) order.cloudId else "SALE_${order.id}"
+                val saleId = order.cloudId.ifBlank { "SALE_${order.id}" }
                 val parsedTs = try {
                     if (order.timestamp.isNotBlank()) dateFormat.parse(order.timestamp)?.time ?: System.currentTimeMillis()
                     else System.currentTimeMillis()
@@ -3812,9 +3811,9 @@ class MainActivity : ComponentActivity() {
             var uiScale by rememberSaveable { mutableFloatStateOf(prefsManager.getUiScale()) }
             var selectedAccent by rememberSaveable(stateSaver = PosAccentOptionSaver) { mutableStateOf(prefsManager.getThemeAccent()) }
             var selectedMode by rememberSaveable(stateSaver = PosModeOptionSaver) { mutableStateOf(prefsManager.getThemeMode()) }
-            var enablePastelTileAccents by rememberSaveable { mutableStateOf(prefsManager.isPastelTileAccentsEnabled()) }
+            var customAccentHex by rememberSaveable { mutableStateOf(prefsManager.getCustomAccentColorHex()) }
 
-            InfusionCafe_POSTheme(accentOption = selectedAccent, modeOption = selectedMode) {
+            InfusionCafe_POSTheme(accentOption = selectedAccent, modeOption = selectedMode, customAccentHex = customAccentHex) {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     val activeUser = currentUser
                     if (activeUser == null) {
@@ -3826,7 +3825,7 @@ class MainActivity : ComponentActivity() {
                                 currentUser = loggedInUser
                                 selectedAccent = loggedInUser.themeAccent
                                 selectedMode = loggedInUser.themeMode
-                                prefsManager.saveThemePreferences(selectedAccent, selectedMode, uiScale)
+                                prefsManager.saveThemePreferences(selectedAccent, selectedMode, uiScale, customAccentHex)
                             }
                         )
                     } else {
@@ -3842,12 +3841,17 @@ class MainActivity : ComponentActivity() {
                             uiScale = uiScale,
                             onUiScaleChange = { scale ->
                                 uiScale = scale
-                                prefsManager.saveThemePreferences(selectedAccent, selectedMode, scale)
+                                prefsManager.saveThemePreferences(selectedAccent, selectedMode, scale, customAccentHex)
                             },
                             selectedAccent = selectedAccent,
+                            customAccentHex = customAccentHex,
+                            onCustomAccentHexChange = { hex ->
+                                customAccentHex = hex
+                                prefsManager.setCustomAccentColorHex(hex)
+                            },
                             onAccentChange = { accent ->
                                 selectedAccent = accent
-                                prefsManager.saveThemePreferences(accent, selectedMode, uiScale)
+                                prefsManager.saveThemePreferences(accent, selectedMode, uiScale, customAccentHex)
                                 val user = currentUser
                                 if (user != null) {
                                     val updatedUser = user.copy(themeAccent = accent)
@@ -3859,7 +3863,7 @@ class MainActivity : ComponentActivity() {
                             selectedMode = selectedMode,
                             onModeChange = { mode ->
                                 selectedMode = mode
-                                prefsManager.saveThemePreferences(selectedAccent, mode, uiScale)
+                                prefsManager.saveThemePreferences(selectedAccent, mode, uiScale, customAccentHex)
                                 val user = currentUser
                                 if (user != null) {
                                     val updatedUser = user.copy(themeMode = mode)
@@ -3877,11 +3881,11 @@ class MainActivity : ComponentActivity() {
 
     private fun setupNetworkConnectivityObserver() {
         try {
-            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager ?: return
+            val cm = getSystemService(CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
             val builder = android.net.NetworkRequest.Builder()
                 .addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
 
-            networkCallback = object : android.net.ConnectivityManager.NetworkCallback() {
+            networkCallback = object : ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: android.net.Network) {
                     android.util.Log.d("AutoSync", "[Event Watcher] Network re-connected! Triggering automatic cloud sync...")
                     if (prefsManager.isCloudSyncEnabled()) {
@@ -3906,7 +3910,7 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
         try {
             networkCallback?.let {
-                val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+                val cm = getSystemService(CONNECTIVITY_SERVICE) as? ConnectivityManager
                 cm?.unregisterNetworkCallback(it)
             }
         } catch (_: Exception) {}
@@ -3914,7 +3918,6 @@ class MainActivity : ComponentActivity() {
 }
 
 // Reusable Search Bar Component: Samsung One UI Specification (48dp height, CircleShape, surfaceVariant background, 2dp elevation)
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PosSearchBar(
     query: String,
@@ -4013,6 +4016,8 @@ fun InfusionPosApp(
     uiScale: Float,
     onUiScaleChange: (Float) -> Unit,
     selectedAccent: PosAccentOption,
+    customAccentHex: String = "2F855A",
+    onCustomAccentHexChange: (String) -> Unit = {},
     onAccentChange: (PosAccentOption) -> Unit,
     selectedMode: PosModeOption,
     onModeChange: (PosModeOption) -> Unit
@@ -4031,7 +4036,7 @@ fun InfusionPosApp(
 
     LaunchedEffect(systemNotificationMessage) {
         if (systemNotificationMessage != null) {
-            delay(2500)
+            delay(2500.milliseconds)
             systemNotificationMessage = null
         }
     }
@@ -4200,7 +4205,7 @@ fun InfusionPosApp(
         "Pending",
         "Order History",
         "Inventory",
-        "Recipe & Packaging BOM",
+        "BOM",
         "Settings"
     )
 
@@ -4213,13 +4218,13 @@ fun InfusionPosApp(
 
     val activeTabName = visibleTabs.getOrElse(selectedTab) { visibleTabs.first() }
 
-    val topBarTitle = when {
-        activeTabName == "Order History" -> "History"
-        activeTabName == "Checkout" || activeTabName == "Pos Checkout" -> "Checkout"
-        activeTabName == "Pending" || activeTabName == "Pending Orders" -> "Pending"
-        activeTabName == "Recipe & Packaging BOM" || activeTabName == "Bill of Materials" -> "BOM"
-        activeTabName == "Inventory" -> "Inventory"
-        activeTabName == "Settings" -> {
+    val topBarTitle = when (activeTabName) {
+        "Order History" -> "Order History"
+        "Checkout", "Pos Checkout" -> "Checkout"
+        "Pending", "Pending Orders" -> "Pending"
+        "BOM", "Recipe & Packaging BOM", "Bill of Materials" -> "BOM"
+        "Inventory" -> "Inventory"
+        "Settings" -> {
             if (settingsSubScreen != "MAIN") {
                 when (settingsSubScreen) {
                     "USERS" -> "User Management"
@@ -4229,6 +4234,7 @@ fun InfusionPosApp(
                     "PRODUCTS" -> "Product Management"
                     "EXPORT" -> "Export Data"
                     "CLOUD_SYNC" -> "Cloud Sync"
+                    "PRINTER" -> "Connections"
                     "APPEARANCE" -> "Appearance"
                     "ABOUT" -> "About"
                     else -> "Settings"
@@ -4259,10 +4265,10 @@ fun InfusionPosApp(
                 true
             }
             activeTabName == "Settings" && settingsSubScreen != "MAIN" -> {
-                if (settingsSubScreen == "ADD_USER" || settingsSubScreen == "EDIT_USER") {
-                    settingsSubScreen = "USERS"
+                settingsSubScreen = if (settingsSubScreen == "ADD_USER" || settingsSubScreen == "EDIT_USER") {
+                    "USERS"
                 } else {
-                    settingsSubScreen = "MAIN"
+                    "MAIN"
                 }
                 true
             }
@@ -4371,7 +4377,7 @@ fun InfusionPosApp(
                                 "Pending" -> R.drawable.pending_actions
                                 "Order History" -> R.drawable.history
                                 "Inventory" -> R.drawable.inventory
-                                "Recipe & Packaging BOM" -> R.drawable.menu_book
+                                "BOM", "Recipe & Packaging BOM" -> R.drawable.menu_book
                                 "Settings" -> R.drawable.baseline_settings_24
                                 else -> R.drawable.lists
                             }
@@ -4439,7 +4445,7 @@ fun InfusionPosApp(
                         modifier = Modifier
                             .fillMaxWidth()
                             .statusBarsPadding()
-                            .padding(top = (6 * uiScale).dp, bottom = (4 * uiScale).dp)
+                            .padding(top = (4 * uiScale).dp, bottom = (0 * uiScale).dp)
                     ) {
                         Row(
                             modifier = Modifier
@@ -4471,10 +4477,9 @@ fun InfusionPosApp(
                                             val stroke = (2.2f * uiScale).dp.toPx()
                                             val w = size.width
                                             val h = size.height
-                                            val barColor = navIconColor
-                                            drawLine(barColor, Offset(0f, h * 0.22f), Offset(w, h * 0.22f), strokeWidth = stroke)
-                                            drawLine(barColor, Offset(0f, h * 0.50f), Offset(w, h * 0.50f), strokeWidth = stroke)
-                                            drawLine(barColor, Offset(0f, h * 0.78f), Offset(w, h * 0.78f), strokeWidth = stroke)
+                                            drawLine(navIconColor, Offset(0f, h * 0.22f), Offset(w, h * 0.22f), strokeWidth = stroke)
+                                            drawLine(navIconColor, Offset(0f, h * 0.50f), Offset(w, h * 0.50f), strokeWidth = stroke)
+                                            drawLine(navIconColor, Offset(0f, h * 0.78f), Offset(w, h * 0.78f), strokeWidth = stroke)
                                         }
                                     }
                                 }
@@ -4570,6 +4575,23 @@ fun InfusionPosApp(
                                         maxLines = 1
                                     )
                                 }
+                            } else if (activeTabName == "Pending" || activeTabName == "Pending Orders") {
+                                val pendingCount = remember(refreshTrigger) { dbHelper.getPendingOrders().size }
+                                if (pendingCount > 0) {
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                                        modifier = Modifier.padding(end = (8 * uiScale).dp)
+                                    ) {
+                                        Text(
+                                            text = "$pendingCount ${if (pendingCount == 1) "Order" else "Orders"}",
+                                            fontSize = (11.5 * uiScale).sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            modifier = Modifier.padding(horizontal = (8 * uiScale).dp, vertical = (2 * uiScale).dp)
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -4659,7 +4681,7 @@ fun InfusionPosApp(
                                         onShowNotification = { msg -> showNotification(msg) },
                                         onRequestRefresh = { refreshTrigger++ }
                                     )
-                                    "Recipe & Packaging BOM" -> RecipeBOMTab(
+                                    "BOM", "Recipe & Packaging BOM" -> RecipeBOMTab(
                                         dbHelper = dbHelper,
                                         refreshTrigger = refreshTrigger,
                                         uiScale = uiScale,
@@ -4673,6 +4695,8 @@ fun InfusionPosApp(
                                         uiScale = uiScale,
                                         onUiScaleChange = onUiScaleChange,
                                         selectedAccent = selectedAccent,
+                                        customAccentHex = customAccentHex,
+                                        onCustomAccentHexChange = onCustomAccentHexChange,
                                         onAccentChange = onAccentChange,
                                         selectedMode = selectedMode,
                                         onModeChange = onModeChange,
@@ -4907,6 +4931,7 @@ fun InfusionPosApp(
         val context = LocalContext.current
         val configuration = androidx.compose.ui.platform.LocalConfiguration.current
         val isLandscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        @Suppress("DEPRECATION", "UseOfNonStandardWindowInfo")
         val screenWidthDp = configuration.screenWidthDp
         val isTwoColumn = isLandscape || screenWidthDp >= 640
 
@@ -5554,7 +5579,7 @@ fun InventoryItemsTab(
     refreshTrigger: Int = 0,
     uiScale: Float,
     onShowNotification: (String) -> Unit = {},
-    onRequestRefresh: () -> Unit = {}
+    @Suppress("UNUSED_PARAMETER") onRequestRefresh: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var rawMaterials by remember { mutableStateOf(dbHelper.getRawMaterials()) }
@@ -5659,7 +5684,7 @@ fun InventoryItemsTab(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding((12 * uiScale).dp)
+            .padding(start = (12 * uiScale).dp, end = (12 * uiScale).dp, top = (4 * uiScale).dp, bottom = (12 * uiScale).dp)
             .nestedScroll(nestedScrollConnection)
     ) {
         Card(
@@ -5677,7 +5702,7 @@ fun InventoryItemsTab(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding((10 * uiScale).dp)
+                        .padding(start = (10 * uiScale).dp, end = (10 * uiScale).dp, top = (4 * uiScale).dp, bottom = (10 * uiScale).dp)
                 ) {
                     // 1. COLLAPSIBLE TOP PORTION (Alert Banner, Search Bar)
                     AnimatedVisibility(
@@ -6627,7 +6652,7 @@ fun RecipeBOMTab(
 
     val groupedProducts = filteredProducts.groupBy { it.category }.toList()
 
-    Column(modifier = Modifier.fillMaxSize().padding((12 * uiScale).dp)) {
+    Column(modifier = Modifier.fillMaxSize().padding(start = (12 * uiScale).dp, end = (12 * uiScale).dp, top = (4 * uiScale).dp, bottom = (12 * uiScale).dp)) {
         // Top Action Bar: Search Bar + Sample Template + Import Excel Buttons
         BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(bottom = (8 * uiScale).dp)) {
             val isCompactScreen = maxWidth < 600.dp
@@ -7374,7 +7399,7 @@ fun PosCheckoutTab(
     productList: List<Product>,
     cartItems: MutableList<CartItem>,
     uiScale: Float,
-    selectedAccent: PosAccentOption = PosAccentOption.CLASSIC_DARK,
+    @Suppress("UNUSED_PARAMETER") selectedAccent: PosAccentOption = PosAccentOption.CLASSIC_DARK,
     selectedMode: PosModeOption = PosModeOption.LIGHT,
     enablePastelTileAccents: Boolean = true,
     onAddToCart: (Product) -> Unit,
@@ -7426,184 +7451,126 @@ fun PosCheckoutTab(
             val scaffoldState = rememberBottomSheetScaffoldState(
                 bottomSheetState = sheetState
             )
+            @Suppress("DEPRECATION", "UseOfNonStandardWindowInfo")
+            val screenHeight = LocalConfiguration.current.screenHeightDp.dp
+            val peekHeight = screenHeight * 0.33f
+            val expandedHeight = screenHeight * 0.66f
 
             BottomSheetScaffold(
                 scaffoldState = scaffoldState,
-                sheetPeekHeight = (76 * uiScale).dp,
+                sheetPeekHeight = peekHeight,
                 sheetSwipeEnabled = true,
                 sheetShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
                 sheetContainerColor = MaterialTheme.colorScheme.surface,
                 sheetContentColor = MaterialTheme.colorScheme.onSurface,
                 sheetTonalElevation = 0.dp,
                 sheetShadowElevation = 0.dp,
-                sheetDragHandle = {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                coroutineScope.launch {
-                                    if (sheetState.currentValue == SheetValue.Expanded) {
-                                        sheetState.partialExpand()
-                                    } else {
-                                        sheetState.expand()
-                                    }
-                                }
-                            }
-                            .padding(vertical = (6 * uiScale).dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .width((36 * uiScale).dp)
-                                .height((4 * uiScale).dp)
-                                .background(
-                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f),
-                                    RoundedCornerShape(2.dp)
-                                )
-                        )
-                    }
-                },
+                sheetDragHandle = null,
                 sheetContent = {
                     val totalQty = cartItems.sumOf { it.qty }
                     val grandTotal = cartItems.sumOf { it.subtotal }
                     val isExpanded = sheetState.currentValue == SheetValue.Expanded || sheetState.targetValue == SheetValue.Expanded
-                    val expandedSheetHeight = LocalConfiguration.current.screenHeightDp.dp * 0.33f
+                    val currentSheetHeight = if (isExpanded) expandedHeight else peekHeight
 
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = (10 * uiScale).dp, end = (10 * uiScale).dp, bottom = (10 * uiScale).dp)
+                            .height(currentSheetHeight)
+                            .background(Color.White)
+                            .padding(horizontal = (16 * uiScale).dp, vertical = (8 * uiScale).dp)
                     ) {
-                        if (!isExpanded) {
-                            // Slim Sticky Bottom Bar (Collapsed ~76.dp)
+                        // 1. FIXED HEADER: Drag handle, title, item count badge, chevron
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .pointerInput(Unit) {
+                                    detectVerticalDragGestures(
+                                        onVerticalDrag = { change, dragAmount ->
+                                            change.consume()
+                                            coroutineScope.launch {
+                                                if (dragAmount < -10f) {
+                                                    sheetState.expand()
+                                                } else if (dragAmount > 10f) {
+                                                    sheetState.partialExpand()
+                                                }
+                                            }
+                                        }
+                                    )
+                                }
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        coroutineScope.launch {
+                                            if (sheetState.currentValue == SheetValue.Expanded) {
+                                                sheetState.partialExpand()
+                                            } else {
+                                                sheetState.expand()
+                                            }
+                                        }
+                                    }
+                                    .padding(vertical = (6 * uiScale).dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .width((36 * uiScale).dp)
+                                        .height((4 * uiScale).dp)
+                                        .background(
+                                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f),
+                                            RoundedCornerShape(2.dp)
+                                        )
+                                )
+                            }
+
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height((56 * uiScale).dp)
                                     .clickable {
-                                        coroutineScope.launch { sheetState.expand() }
-                                    }
-                                    .padding(horizontal = (4 * uiScale).dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Icon(
-                                        painter = painterResource(id = R.drawable.expand),
-                                        contentDescription = "Expand Cart",
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size((20 * uiScale).dp)
-                                    )
-
-                                    Spacer(modifier = Modifier.width((6 * uiScale).dp))
-
-                                    Surface(
-                                        color = MaterialTheme.colorScheme.primaryContainer,
-                                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
-                                    ) {
-                                        Text(
-                                            text = "$totalQty ${if (totalQty == 1) "item" else "items"}",
-                                            fontSize = (12 * uiScale).sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                            modifier = Modifier.padding(horizontal = (8 * uiScale).dp, vertical = (3 * uiScale).dp)
-                                        )
-                                    }
-
-                                    Spacer(modifier = Modifier.width((8 * uiScale).dp))
-
-                                    Text(
-                                        text = "₱${String.format(Locale.US, "%.2f", grandTotal)}",
-                                        fontSize = (16 * uiScale).sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        maxLines = 1
-                                    )
-                                }
-
-                                Row(horizontalArrangement = Arrangement.spacedBy((4 * uiScale).dp)) {
-                                    Button(
-                                        onClick = onClearCart,
-                                        colors = ButtonDefaults.buttonColors(containerColor = PaletteRed),
-                                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
-                                        modifier = Modifier.height((38 * uiScale).dp),
-                                        contentPadding = PaddingValues(horizontal = (10 * uiScale).dp)
-                                    ) {
-                                        Text("Clear", fontSize = (12 * uiScale).sp, fontWeight = FontWeight.Bold, color = Color.White)
-                                    }
-                                    Button(
-                                        onClick = onSaveTabClick,
-                                        colors = ButtonDefaults.buttonColors(containerColor = PaletteAmber),
-                                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
-                                        modifier = Modifier.height((38 * uiScale).dp),
-                                        contentPadding = PaddingValues(horizontal = (10 * uiScale).dp)
-                                    ) {
-                                        Text("Save", fontSize = (12 * uiScale).sp, fontWeight = FontWeight.Bold, color = Color.White)
-                                    }
-                                    Button(
-                                        onClick = onPayClick,
-                                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
-                                        modifier = Modifier.height((38 * uiScale).dp),
-                                        contentPadding = PaddingValues(horizontal = (10 * uiScale).dp)
-                                    ) {
-                                        Text("Charge", fontSize = (12 * uiScale).sp, fontWeight = FontWeight.Bold, color = Color.White)
-                                    }
-                                }
-                            }
-                        } else {
-                            // Fully Expanded Sheet View
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(expandedSheetHeight)
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(bottom = (6 * uiScale).dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(
-                                            text = "Current Order",
-                                            fontSize = (16 * uiScale).sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Spacer(modifier = Modifier.width((8 * uiScale).dp))
-                                        Surface(
-                                            color = MaterialTheme.colorScheme.primaryContainer,
-                                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
-                                        ) {
-                                            Text(
-                                                text = "$totalQty ${if (totalQty == 1) "item" else "items"}",
-                                                fontSize = (11.5 * uiScale).sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                modifier = Modifier.padding(horizontal = (8 * uiScale).dp, vertical = (2 * uiScale).dp)
-                                            )
+                                        coroutineScope.launch {
+                                            if (sheetState.currentValue == SheetValue.Expanded) {
+                                                sheetState.partialExpand()
+                                            } else {
+                                                sheetState.expand()
+                                            }
                                         }
                                     }
-
-                                    IconButton(
-                                        onClick = {
-                                            coroutineScope.launch { sheetState.partialExpand() }
-                                        },
-                                        modifier = Modifier.size((28 * uiScale).dp)
-                                    ) {
-                                        Icon(
-                                            painter = painterResource(id = R.drawable.hide),
-                                            contentDescription = "Collapse Cart",
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
+                                    .padding(bottom = (6 * uiScale).dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Current Order",
+                                    fontSize = (16 * uiScale).sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Surface(
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
+                                ) {
+                                    Text(
+                                        text = "$totalQty ${if (totalQty == 1) "item" else "items"}",
+                                        fontSize = (11.5 * uiScale).sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.padding(horizontal = (8 * uiScale).dp, vertical = (2 * uiScale).dp)
+                                    )
                                 }
+                            }
+                        }
 
+                        Spacer(modifier = Modifier.height((4 * uiScale).dp))
+
+                        // 2. SCROLLABLE ITEM LIST: Takes up available middle space using weight(1f)
+                        LazyColumn(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy((6 * uiScale).dp)
+                        ) {
+                            item {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -7615,112 +7582,115 @@ fun PosCheckoutTab(
                                     Text("Qty Adjustment", modifier = Modifier.weight(1.4f), fontWeight = FontWeight.Bold, fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center)
                                     Text("Subtotal", modifier = Modifier.weight(1.1f), fontWeight = FontWeight.Bold, fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.End)
                                 }
+                            }
 
-                                Box(modifier = Modifier.fillMaxWidth().weight(1f).padding(vertical = (4 * uiScale).dp)) {
-                                    LazyColumn(modifier = Modifier.fillMaxSize()) {
-                                        items(cartItems) { item ->
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth().padding((4 * uiScale).dp),
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Column(modifier = Modifier.weight(2.0f)) {
-                                                    Text("${item.name} (${item.variant})", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                                    Text("₱${item.price.toInt()}", fontSize = (10 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                }
-                                                Row(
-                                                    modifier = Modifier.weight(1.4f),
-                                                    horizontalArrangement = Arrangement.Center,
-                                                    verticalAlignment = Alignment.CenterVertically
-                                                ) {
-                                                    Button(
-                                                        onClick = {
-                                                            val idx = cartItems.indexOf(item)
-                                                            if (idx >= 0) {
-                                                                if (item.qty > 1) {
-                                                                    cartItems[idx] = item.copy(qty = item.qty - 1)
-                                                                } else {
-                                                                    cartItems.removeAt(idx)
-                                                                }
-                                                            }
-                                                        },
-                                                        colors = ButtonDefaults.buttonColors(containerColor = PaletteRed),
-                                                        contentPadding = PaddingValues(0.dp),
-                                                        modifier = Modifier.size((28 * uiScale).dp),
-                                                        shape = CircleShape
-                                                    ) { Text("-", fontSize = (14 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold) }
-
-                                                    Text("${item.qty}", modifier = Modifier.padding(horizontal = 8.dp), fontSize = (12 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-
-                                                    Button(
-                                                        onClick = {
-                                                            val idx = cartItems.indexOf(item)
-                                                            if (idx >= 0) {
-                                                                cartItems[idx] = item.copy(qty = item.qty + 1)
-                                                            }
-                                                        },
-                                                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                                                        contentPadding = PaddingValues(0.dp),
-                                                        modifier = Modifier.size((28 * uiScale).dp),
-                                                        shape = CircleShape
-                                                    ) { Text("+", fontSize = (14 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold) }
-                                                }
-                                                Text("₱${item.subtotal.toInt()}", modifier = Modifier.weight(1.1f), fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.End, fontWeight = FontWeight.Bold)
-                                            }
-                                            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                                        }
-                                    }
-                                }
-
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(top = (8 * uiScale).dp, bottom = (4 * uiScale).dp)
+                            items(cartItems) { item ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding((4 * uiScale).dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(
-                                        text = "Total: ₱${String.format(Locale.US, "%.2f", grandTotal)}",
-                                        fontSize = (22 * uiScale).sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.align(Alignment.End)
-                                    )
-
-                                    Spacer(modifier = Modifier.height((6 * uiScale).dp))
-
-                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy((6 * uiScale).dp)) {
-                                        Button(
-                                            onClick = onClearCart,
-                                            colors = ButtonDefaults.buttonColors(containerColor = PaletteRed),
-                                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .height((48 * uiScale).dp),
-                                            contentPadding = PaddingValues((4 * uiScale).dp)
-                                        ) {
-                                            Text("Clear", fontSize = (13 * uiScale).sp, fontWeight = FontWeight.Bold, color = Color.White)
-                                        }
-                                        Button(
-                                            onClick = onSaveTabClick,
-                                            colors = ButtonDefaults.buttonColors(containerColor = PaletteAmber),
-                                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .height((48 * uiScale).dp),
-                                            contentPadding = PaddingValues((4 * uiScale).dp)
-                                        ) {
-                                            Text("Save", fontSize = (13 * uiScale).sp, fontWeight = FontWeight.Bold, color = Color.White)
-                                        }
-                                        Button(
-                                            onClick = onPayClick,
-                                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .height((48 * uiScale).dp),
-                                            contentPadding = PaddingValues((4 * uiScale).dp)
-                                        ) {
-                                            Text("Charge", fontSize = (13 * uiScale).sp, fontWeight = FontWeight.Bold, color = Color.White)
-                                        }
+                                    Column(modifier = Modifier.weight(2.0f)) {
+                                        Text("${item.name} (${item.variant})", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text("₱${item.price.toInt()}", fontSize = (10 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
+                                    Row(
+                                        modifier = Modifier.weight(1.4f),
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Button(
+                                            onClick = {
+                                                val idx = cartItems.indexOf(item)
+                                                if (idx >= 0) {
+                                                    if (item.qty > 1) {
+                                                        cartItems[idx] = item.copy(qty = item.qty - 1)
+                                                    } else {
+                                                        cartItems.removeAt(idx)
+                                                    }
+                                                }
+                                            },
+                                            colors = ButtonDefaults.buttonColors(containerColor = PaletteRed),
+                                            contentPadding = PaddingValues(0.dp),
+                                            modifier = Modifier.size((28 * uiScale).dp),
+                                            shape = CircleShape
+                                        ) { Text("-", fontSize = (14 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold) }
+
+                                        Text("${item.qty}", modifier = Modifier.padding(horizontal = 8.dp), fontSize = (12 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+
+                                        Button(
+                                            onClick = {
+                                                val idx = cartItems.indexOf(item)
+                                                if (idx >= 0) {
+                                                    cartItems[idx] = item.copy(qty = item.qty + 1)
+                                                }
+                                            },
+                                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                                            contentPadding = PaddingValues(0.dp),
+                                            modifier = Modifier.size((28 * uiScale).dp),
+                                            shape = CircleShape
+                                        ) { Text("+", fontSize = (14 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold) }
+                                    }
+                                    Text("₱${item.subtotal.toInt()}", modifier = Modifier.weight(1.1f), fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.End, fontWeight = FontWeight.Bold)
+                                }
+                                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height((8 * uiScale).dp))
+
+                        // 3. PINNED STICKY FOOTER: Total amount + Clear, Save, Charge buttons
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(Color.White)
+                                .padding(vertical = (4 * uiScale).dp)
+                        ) {
+                            Text(
+                                text = "Total: ₱${String.format(Locale.US, "%.2f", grandTotal)}",
+                                fontSize = (20 * uiScale).sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.align(Alignment.End)
+                            )
+
+                            Spacer(modifier = Modifier.height((6 * uiScale).dp))
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy((6 * uiScale).dp)
+                            ) {
+                                Button(
+                                    onClick = onClearCart,
+                                    colors = ButtonDefaults.buttonColors(containerColor = PaletteRed),
+                                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height((48 * uiScale).dp),
+                                    contentPadding = PaddingValues((4 * uiScale).dp)
+                                ) {
+                                    Text("Clear", fontSize = (13 * uiScale).sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                }
+                                Button(
+                                    onClick = onSaveTabClick,
+                                    colors = ButtonDefaults.buttonColors(containerColor = PaletteAmber),
+                                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height((48 * uiScale).dp),
+                                    contentPadding = PaddingValues((4 * uiScale).dp)
+                                ) {
+                                    Text("Save", fontSize = (13 * uiScale).sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                }
+                                Button(
+                                    onClick = onPayClick,
+                                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height((48 * uiScale).dp),
+                                    contentPadding = PaddingValues((4 * uiScale).dp)
+                                ) {
+                                    Text("Charge", fontSize = (13 * uiScale).sp, fontWeight = FontWeight.Bold, color = Color.White)
                                 }
                             }
                         }
@@ -7837,7 +7807,6 @@ fun PosCheckoutTab(
                                                         )
                                                         .clickable {
                                                             onAddToCart(product)
-                                                            coroutineScope.launch { sheetState.expand() }
                                                         }
                                                         .padding((4 * uiScale).dp),
                                                     contentAlignment = Alignment.Center
@@ -8380,31 +8349,9 @@ fun PendingTabsView(
         val isCompact = screenWidthDp < 640f
 
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding((12 * uiScale).dp),
+            modifier = Modifier.fillMaxSize().padding(start = (12 * uiScale).dp, end = (12 * uiScale).dp, top = (4 * uiScale).dp, bottom = (12 * uiScale).dp),
             verticalArrangement = Arrangement.spacedBy((10 * uiScale).dp)
         ) {
-            if (pendingOrders.isNotEmpty()) {
-                item(key = "pending_count_header") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
-                        ) {
-                            Text(
-                                text = "${pendingOrders.size} ${if (pendingOrders.size == 1) "Order" else "Orders"}",
-                                fontSize = (11.5 * uiScale).sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.padding(horizontal = (12 * uiScale).dp, vertical = (4 * uiScale).dp)
-                            )
-                        }
-                    }
-                }
-            }
 
             if (pendingOrders.isEmpty()) {
                 item(key = "pending_empty_state") {
@@ -8627,26 +8574,7 @@ fun PendingTabsView(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy((6 * uiScale).dp)
                                 ) {
-                                    Button(
-                                        onClick = { onPayPendingOrder(order) },
-                                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
-                                        contentPadding = PaddingValues(horizontal = (8 * uiScale).dp, vertical = (6 * uiScale).dp),
-                                        modifier = Modifier.weight(1f).height((40 * uiScale).dp)
-                                    ) {
-                                        Text("Charge", fontSize = (11.5 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1)
-                                    }
-
-                                    Button(
-                                        onClick = { onEditPendingOrder(order) },
-                                        colors = ButtonDefaults.buttonColors(containerColor = PaletteAmber),
-                                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
-                                        contentPadding = PaddingValues(horizontal = (8 * uiScale).dp, vertical = (6 * uiScale).dp),
-                                        modifier = Modifier.weight(1f).height((40 * uiScale).dp)
-                                    ) {
-                                        Text("Edit", fontSize = (11.5 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1)
-                                    }
-
+                                    // 1. Cancel (Red - matches Checkout Clear)
                                     Button(
                                         onClick = {
                                             val cancelledName = order.customerName
@@ -8660,6 +8588,28 @@ fun PendingTabsView(
                                         modifier = Modifier.weight(1f).height((40 * uiScale).dp)
                                     ) {
                                         Text("Cancel", fontSize = (11.5 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1)
+                                    }
+
+                                    // 2. Edit (Amber - matches Checkout Save)
+                                    Button(
+                                        onClick = { onEditPendingOrder(order) },
+                                        colors = ButtonDefaults.buttonColors(containerColor = PaletteAmber),
+                                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                                        contentPadding = PaddingValues(horizontal = (8 * uiScale).dp, vertical = (6 * uiScale).dp),
+                                        modifier = Modifier.weight(1f).height((40 * uiScale).dp)
+                                    ) {
+                                        Text("Edit", fontSize = (11.5 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1)
+                                    }
+
+                                    // 3. Charge (Primary Accent - matches Checkout Charge)
+                                    Button(
+                                        onClick = { onPayPendingOrder(order) },
+                                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                                        contentPadding = PaddingValues(horizontal = (8 * uiScale).dp, vertical = (6 * uiScale).dp),
+                                        modifier = Modifier.weight(1f).height((40 * uiScale).dp)
+                                    ) {
+                                        Text("Charge", fontSize = (11.5 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1)
                                     }
                                 }
                             } else {
@@ -8677,26 +8627,7 @@ fun PendingTabsView(
                                     )
 
                                     Row(horizontalArrangement = Arrangement.spacedBy((6 * uiScale).dp)) {
-                                        Button(
-                                            onClick = { onPayPendingOrder(order) },
-                                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
-                                            contentPadding = PaddingValues(horizontal = (12 * uiScale).dp, vertical = (6 * uiScale).dp),
-                                            modifier = Modifier.height((40 * uiScale).dp)
-                                        ) {
-                                            Text("Charge", fontSize = (12 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold)
-                                        }
-
-                                        Button(
-                                            onClick = { onEditPendingOrder(order) },
-                                            colors = ButtonDefaults.buttonColors(containerColor = PaletteAmber),
-                                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
-                                            contentPadding = PaddingValues(horizontal = (12 * uiScale).dp, vertical = (6 * uiScale).dp),
-                                            modifier = Modifier.height((40 * uiScale).dp)
-                                        ) {
-                                            Text("Edit", fontSize = (12 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold)
-                                        }
-
+                                        // 1. Cancel (Red - matches Checkout Clear)
                                         Button(
                                             onClick = {
                                                 val cancelledName = order.customerName
@@ -8710,6 +8641,28 @@ fun PendingTabsView(
                                             modifier = Modifier.height((40 * uiScale).dp)
                                         ) {
                                             Text("Cancel", fontSize = (12 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold)
+                                        }
+
+                                        // 2. Edit (Amber - matches Checkout Save)
+                                        Button(
+                                            onClick = { onEditPendingOrder(order) },
+                                            colors = ButtonDefaults.buttonColors(containerColor = PaletteAmber),
+                                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                                            contentPadding = PaddingValues(horizontal = (12 * uiScale).dp, vertical = (6 * uiScale).dp),
+                                            modifier = Modifier.height((40 * uiScale).dp)
+                                        ) {
+                                            Text("Edit", fontSize = (12 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold)
+                                        }
+
+                                        // 3. Charge (Primary Accent - matches Checkout Charge)
+                                        Button(
+                                            onClick = { onPayPendingOrder(order) },
+                                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                                            contentPadding = PaddingValues(horizontal = (12 * uiScale).dp, vertical = (6 * uiScale).dp),
+                                            modifier = Modifier.height((40 * uiScale).dp)
+                                        ) {
+                                            Text("Charge", fontSize = (12 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold)
                                         }
                                     }
                                 }
@@ -8733,6 +8686,8 @@ fun OrderHistoryView(
     onShowNotification: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+    val prefsManager = remember { AppPreferencesManager(context) }
     var historyItems by remember { mutableStateOf(dbHelper.getOrderHistory()) }
     LaunchedEffect(refreshTrigger) { historyItems = dbHelper.getOrderHistory() }
 
@@ -8858,7 +8813,7 @@ fun OrderHistoryView(
         val isCompact = screenWidthDp < 640f
 
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding((12 * uiScale).dp),
+            modifier = Modifier.fillMaxSize().padding(start = (12 * uiScale).dp, end = (12 * uiScale).dp, top = (4 * uiScale).dp, bottom = (12 * uiScale).dp),
             verticalArrangement = Arrangement.spacedBy((8 * uiScale).dp)
         ) {
 
@@ -9358,19 +9313,49 @@ fun OrderHistoryView(
                                                 }
                                             }
 
-                                            if (!record.isVoided) {
-                                                Button(
+                                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                OutlinedButton(
                                                     onClick = {
-                                                        pendingVoidItem = record
-                                                        adminPasswordInput = ""
-                                                        adminPasswordError = null
+                                                        coroutineScope.launch {
+                                                            onShowNotification("Printing Receipt #${record.id}...")
+                                                            val res = com.example.infusion_pos.printer.DualReceiptPrinterService.printOrderReceipt(context, prefsManager, record)
+                                                            if (res.success) {
+                                                                onShowNotification("✅ Receipt #${record.id} printed via ${res.usedConnectionType?.name}!")
+                                                            } else {
+                                                                onShowNotification("❌ Print Failed: ${res.errorMessage}")
+                                                            }
+                                                        }
                                                     },
-                                                    colors = ButtonDefaults.buttonColors(containerColor = PaletteRed),
                                                     shape = RoundedCornerShape(4.dp),
-                                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
-                                                    modifier = Modifier.height(28.dp)
+                                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                                    modifier = Modifier.height(28.dp),
+                                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
                                                 ) {
-                                                    Text("Void", fontSize = (11 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold)
+                                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                        Icon(
+                                                            painter = painterResource(id = R.drawable.print),
+                                                            contentDescription = "Print Receipt",
+                                                            tint = MaterialTheme.colorScheme.primary,
+                                                            modifier = Modifier.size((12 * uiScale).dp)
+                                                        )
+                                                        Text("Print", fontSize = (10.5 * uiScale).sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                                                    }
+                                                }
+
+                                                if (!record.isVoided) {
+                                                    Button(
+                                                        onClick = {
+                                                            pendingVoidItem = record
+                                                            adminPasswordInput = ""
+                                                            adminPasswordError = null
+                                                        },
+                                                        colors = ButtonDefaults.buttonColors(containerColor = PaletteRed),
+                                                        shape = RoundedCornerShape(4.dp),
+                                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                                                        modifier = Modifier.height(28.dp)
+                                                    ) {
+                                                        Text("Void", fontSize = (10.5 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold)
+                                                    }
                                                 }
                                             }
                                         }
@@ -9406,19 +9391,49 @@ fun OrderHistoryView(
                                                 )
                                             }
 
-                                            if (!record.isVoided) {
-                                                Button(
+                                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                OutlinedButton(
                                                     onClick = {
-                                                        pendingVoidItem = record
-                                                        adminPasswordInput = ""
-                                                        adminPasswordError = null
+                                                        coroutineScope.launch {
+                                                            onShowNotification("Printing Receipt #${record.id}...")
+                                                            val res = com.example.infusion_pos.printer.DualReceiptPrinterService.printOrderReceipt(context, prefsManager, record)
+                                                            if (res.success) {
+                                                                onShowNotification("✅ Receipt #${record.id} printed via ${res.usedConnectionType?.name}!")
+                                                            } else {
+                                                                onShowNotification("❌ Print Failed: ${res.errorMessage}")
+                                                            }
+                                                        }
                                                     },
-                                                    colors = ButtonDefaults.buttonColors(containerColor = PaletteRed),
                                                     shape = RoundedCornerShape(4.dp),
-                                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-                                                    modifier = Modifier.height(28.dp)
+                                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                                    modifier = Modifier.height(28.dp),
+                                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
                                                 ) {
-                                                    Text("Void", fontSize = (10.5 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold)
+                                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                        Icon(
+                                                            painter = painterResource(id = R.drawable.print),
+                                                            contentDescription = "Print Receipt",
+                                                            tint = MaterialTheme.colorScheme.primary,
+                                                            modifier = Modifier.size((12 * uiScale).dp)
+                                                        )
+                                                        Text("Print", fontSize = (10.5 * uiScale).sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                                                    }
+                                                }
+
+                                                if (!record.isVoided) {
+                                                    Button(
+                                                        onClick = {
+                                                            pendingVoidItem = record
+                                                            adminPasswordInput = ""
+                                                            adminPasswordError = null
+                                                        },
+                                                        colors = ButtonDefaults.buttonColors(containerColor = PaletteRed),
+                                                        shape = RoundedCornerShape(4.dp),
+                                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                                                        modifier = Modifier.height(28.dp)
+                                                    ) {
+                                                        Text("Void", fontSize = (10.5 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold)
+                                                    }
                                                 }
                                             }
                                         }
@@ -9620,6 +9635,8 @@ fun SettingsTab(
     uiScale: Float,
     onUiScaleChange: (Float) -> Unit,
     selectedAccent: PosAccentOption,
+    customAccentHex: String = "2F855A",
+    onCustomAccentHexChange: (String) -> Unit = {},
     onAccentChange: (PosAccentOption) -> Unit,
     selectedMode: PosModeOption,
     onModeChange: (PosModeOption) -> Unit,
@@ -9776,8 +9793,23 @@ fun SettingsTab(
     var backupTimeHour by rememberSaveable { mutableStateOf(prefsManager.getBackupTimeHour()) }
     var backupTimeMinute by rememberSaveable { mutableStateOf(prefsManager.getBackupTimeMinute()) }
 
-    var autoBackupFolderUri by rememberSaveable { mutableStateOf<String?>(prefsManager.getAutoBackupFolderUri()) }
+    var autoBackupFolderUri by rememberSaveable { mutableStateOf(prefsManager.getAutoBackupFolderUri()) }
     var autoBackupFolderName by rememberSaveable { mutableStateOf(prefsManager.getAutoBackupFolderName()) }
+
+    var printerConnectionType by rememberSaveable(settingsSubScreen) { mutableStateOf(prefsManager.getPrinterConnectionType()) }
+    var printerIpAddress by rememberSaveable(settingsSubScreen) { mutableStateOf(prefsManager.getPrinterIpAddress()) }
+    var printerPortInput by rememberSaveable(settingsSubScreen) { mutableStateOf(prefsManager.getPrinterPort().toString()) }
+    var printerBluetoothMac by rememberSaveable(settingsSubScreen) { mutableStateOf(prefsManager.getPrinterBluetoothMac()) }
+    var printerBluetoothName by rememberSaveable(settingsSubScreen) { mutableStateOf(prefsManager.getPrinterBluetoothName()) }
+    var printerPaperWidth by rememberSaveable(settingsSubScreen) { mutableStateOf(prefsManager.getPrinterPaperWidth()) }
+    var printerAutoFallback by rememberSaveable(settingsSubScreen) { mutableStateOf(prefsManager.isPrinterAutoFallbackEnabled()) }
+
+    var isPrintingTestReceipt by remember { mutableStateOf(false) }
+    var pairedBluetoothDevices by remember { mutableStateOf(com.example.infusion_pos.printer.DualReceiptPrinterService.getPairedBluetoothDevices(context)) }
+
+    var wifiConfigMode by rememberSaveable(settingsSubScreen) { mutableStateOf("SCAN") }
+    var isScanningWifiPrinters by remember { mutableStateOf(false) }
+    var discoveredWifiPrinters by remember { mutableStateOf<List<com.example.infusion_pos.printer.DiscoveredWifiPrinter>>(emptyList()) }
 
     val syncAndScheduleAutoBackup = {
         prefsManager.saveAutoBackupSettings(
@@ -9910,7 +9942,489 @@ fun SettingsTab(
         }
     }
 
-    if (settingsSubScreen == "CATEGORIES") {
+    if (settingsSubScreen == "PRINTER") {
+        val printerScope = rememberCoroutineScope()
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding((16 * uiScale).dp),
+            verticalArrangement = Arrangement.spacedBy((16 * uiScale).dp)
+        ) {
+            // Header
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = (4 * uiScale).dp)
+            ) {
+                Text(
+                    text = "Receipt Thermal Printer",
+                    fontSize = (22 * uiScale).sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(modifier = Modifier.height((4 * uiScale).dp))
+                Text(
+                    text = "Configure dual-mode Wi-Fi / LAN (Port 9100) or Bluetooth SPP thermal receipt printer.",
+                    fontSize = (13 * uiScale).sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            // Card 1: Connection Type Selector
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                modifier = Modifier.fillMaxWidth().clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
+            ) {
+                Column(modifier = Modifier.padding((16 * uiScale).dp), verticalArrangement = Arrangement.spacedBy((12 * uiScale).dp)) {
+                    Text(
+                        text = "Primary Connection Mode",
+                        fontSize = (15 * uiScale).sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+
+                    Row(horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp)) {
+                        FilterChip(
+                            selected = printerConnectionType == "WIFI",
+                            onClick = { printerConnectionType = "WIFI" },
+                            leadingIcon = {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.wifi),
+                                    contentDescription = "Wi-Fi",
+                                    tint = if (printerConnectionType == "WIFI") Color.White else MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size((18 * uiScale).dp)
+                                )
+                            },
+                            label = { Text("Wi-Fi / LAN (Port 9100)", fontSize = (13.5 * uiScale).sp, fontWeight = if (printerConnectionType == "WIFI") FontWeight.Bold else FontWeight.Medium) },
+                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                            modifier = Modifier.height((40 * uiScale).dp),
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                selectedLabelColor = Color.White,
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                labelColor = MaterialTheme.colorScheme.onSurface
+                            )
+                        )
+
+                        FilterChip(
+                            selected = printerConnectionType == "BLUETOOTH",
+                            onClick = {
+                                printerConnectionType = "BLUETOOTH"
+                                pairedBluetoothDevices = com.example.infusion_pos.printer.DualReceiptPrinterService.getPairedBluetoothDevices(context)
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.bluetooth),
+                                    contentDescription = "Bluetooth",
+                                    tint = if (printerConnectionType == "BLUETOOTH") Color.White else MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size((18 * uiScale).dp)
+                                )
+                            },
+                            label = { Text("Bluetooth (SPP)", fontSize = (13.5 * uiScale).sp, fontWeight = if (printerConnectionType == "BLUETOOTH") FontWeight.Bold else FontWeight.Medium) },
+                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                            modifier = Modifier.height((40 * uiScale).dp),
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                selectedLabelColor = Color.White,
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                labelColor = MaterialTheme.colorScheme.onSurface
+                            )
+                        )
+                    }
+                }
+            }
+
+            // Card 2: Dynamic Connection Parameters
+            if (printerConnectionType == "WIFI") {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    modifier = Modifier.fillMaxWidth().clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
+                ) {
+                    Column(modifier = Modifier.padding((16 * uiScale).dp), verticalArrangement = Arrangement.spacedBy((12 * uiScale).dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.wifi),
+                                contentDescription = "Wi-Fi Settings",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size((20 * uiScale).dp)
+                            )
+                            Text(
+                                text = "Wi-Fi / Network Connection Settings",
+                                fontSize = (15 * uiScale).sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+
+                        // Mode Selector: Scan vs Manual
+                        Row(horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp)) {
+                            FilterChip(
+                                selected = wifiConfigMode == "SCAN",
+                                onClick = { wifiConfigMode = "SCAN" },
+                                label = { Text("Scan Network Printers", fontSize = (13 * uiScale).sp, fontWeight = if (wifiConfigMode == "SCAN") FontWeight.Bold else FontWeight.Medium) },
+                                shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
+                            )
+                            FilterChip(
+                                selected = wifiConfigMode == "MANUAL",
+                                onClick = { wifiConfigMode = "MANUAL" },
+                                label = { Text("Manual IP & Port", fontSize = (13 * uiScale).sp, fontWeight = if (wifiConfigMode == "MANUAL") FontWeight.Bold else FontWeight.Medium) },
+                                shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
+                            )
+                        }
+
+                        if (wifiConfigMode == "SCAN") {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Discovered Wi-Fi Printers", fontSize = (14 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                    Text("Scans port 9100 on local subnet", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+
+                                TextButton(
+                                    enabled = !isScanningWifiPrinters,
+                                    onClick = {
+                                        if (isScanningWifiPrinters) return@TextButton
+                                        isScanningWifiPrinters = true
+                                        onShowNotification("🔍 Scanning local Wi-Fi subnet for printers...")
+                                        printerScope.launch {
+                                            val found = com.example.infusion_pos.printer.DualReceiptPrinterService.scanLocalNetworkForPrinters(context)
+                                            discoveredWifiPrinters = found
+                                            isScanningWifiPrinters = false
+                                            if (found.isNotEmpty()) {
+                                                onShowNotification("✅ Found ${found.size} network thermal printer(s)!")
+                                            } else {
+                                                onShowNotification("⚠️ No network printers found. Check Wi-Fi connection or try Manual Configuration.")
+                                            }
+                                        }
+                                    }
+                                ) {
+                                    if (isScanningWifiPrinters) {
+                                        CircularProgressIndicator(modifier = Modifier.size((16 * uiScale).dp), strokeWidth = 2.dp)
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                    }
+                                    Text(if (isScanningWifiPrinters) "Scanning..." else "Scan Local Network", fontSize = (13 * uiScale).sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+
+                            if (discoveredWifiPrinters.isEmpty()) {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.surfaceVariant,
+                                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                                ) {
+                                    Text(
+                                        text = if (isScanningWifiPrinters) "Scanning subnet hosts... Please wait a moment." else "No Wi-Fi thermal printers discovered yet. Tap 'Scan Local Network' or switch to 'Manual IP & Port'.",
+                                        fontSize = (13 * uiScale).sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(12.dp)
+                                    )
+                                }
+                            } else {
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    discoveredWifiPrinters.forEach { printer ->
+                                        val isSelected = printerIpAddress == printer.ipAddress && printerPortInput == printer.port.toString()
+                                        Surface(
+                                            color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                                            border = BorderStroke(
+                                                width = if (isSelected) 2.dp else 1.dp,
+                                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                                            ),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable {
+                                                    printerIpAddress = printer.ipAddress
+                                                    printerPortInput = printer.port.toString()
+                                                }
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(printer.displayName, fontSize = (14 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                                    Text("${printer.ipAddress}:${printer.port}", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                }
+                                                RadioButton(
+                                                    selected = isSelected,
+                                                    onClick = {
+                                                        printerIpAddress = printer.ipAddress
+                                                        printerPortInput = printer.port.toString()
+                                                    }
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            OutlinedTextField(
+                                value = printerIpAddress,
+                                onValueChange = { printerIpAddress = it },
+                                label = { Text("Printer IP Address", fontSize = (13 * uiScale).sp) },
+                                placeholder = { Text("e.g. 192.168.1.100", fontSize = (13 * uiScale).sp) },
+                                singleLine = true,
+                                shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                                textStyle = TextStyle(fontSize = (14.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            OutlinedTextField(
+                                value = printerPortInput,
+                                onValueChange = { printerPortInput = it },
+                                label = { Text("Port (Default 9100)", fontSize = (13 * uiScale).sp) },
+                                placeholder = { Text("9100", fontSize = (13 * uiScale).sp) },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                                textStyle = TextStyle(fontSize = (14.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+                }
+            } else {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    modifier = Modifier.fillMaxWidth().clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
+                ) {
+                    Column(modifier = Modifier.padding((16 * uiScale).dp), verticalArrangement = Arrangement.spacedBy((12 * uiScale).dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.bluetooth_connected),
+                                    contentDescription = "Bluetooth Printers",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size((20 * uiScale).dp)
+                                )
+                                Text(
+                                    text = "Paired Bluetooth Printers",
+                                    fontSize = (15 * uiScale).sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+
+                            TextButton(
+                                onClick = {
+                                    pairedBluetoothDevices = com.example.infusion_pos.printer.DualReceiptPrinterService.getPairedBluetoothDevices(context)
+                                    onShowNotification("Found ${pairedBluetoothDevices.size} paired Bluetooth devices.")
+                                }
+                            ) {
+                                Text("Refresh List", fontSize = (13 * uiScale).sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+
+                        if (pairedBluetoothDevices.isEmpty()) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = "No paired Bluetooth devices found. Please pair your Bluetooth thermal printer in Android Bluetooth Settings first.",
+                                    fontSize = (13 * uiScale).sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(12.dp)
+                                )
+                            }
+                        } else {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                pairedBluetoothDevices.forEach { dev ->
+                                    val isSelected = printerBluetoothMac == dev.address
+                                    Surface(
+                                        color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                                        border = BorderStroke(
+                                            width = if (isSelected) 2.dp else 1.dp,
+                                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                                        ),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                printerBluetoothMac = dev.address
+                                                printerBluetoothName = dev.name
+                                            }
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(dev.name, fontSize = (14 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                                Text(dev.address, fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                            RadioButton(
+                                                selected = isSelected,
+                                                onClick = {
+                                                    printerBluetoothMac = dev.address
+                                                    printerBluetoothName = dev.name
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Card 3: Paper Format & Auto-Fallback Toggle
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                modifier = Modifier.fillMaxWidth().clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
+            ) {
+                Column(modifier = Modifier.padding((16 * uiScale).dp), verticalArrangement = Arrangement.spacedBy((14 * uiScale).dp)) {
+                    Text(
+                        text = "Receipt Paper Format & Failover Settings",
+                        fontSize = (15 * uiScale).sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+
+                    // Paper Width
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Paper Width", fontSize = (14 * uiScale).sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                            Text("58mm (32 chars) vs 80mm (48 chars)", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            FilterChip(
+                                selected = printerPaperWidth == "58mm",
+                                onClick = { printerPaperWidth = "58mm" },
+                                label = { Text("58mm", fontSize = (13 * uiScale).sp, fontWeight = FontWeight.Bold) },
+                                shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
+                            )
+                            FilterChip(
+                                selected = printerPaperWidth == "80mm",
+                                onClick = { printerPaperWidth = "80mm" },
+                                label = { Text("80mm", fontSize = (13 * uiScale).sp, fontWeight = FontWeight.Bold) },
+                                shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+                    // Auto Fallback Toggle
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Auto-fallback to secondary connection", fontSize = (14 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text("If primary connection fails, automatically attempt secondary channel (Wi-Fi ↔ Bluetooth).", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(
+                            checked = printerAutoFallback,
+                            onCheckedChange = { printerAutoFallback = it }
+                        )
+                    }
+                }
+            }
+
+            // Action Buttons
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy((10 * uiScale).dp)
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        if (isPrintingTestReceipt) return@OutlinedButton
+                        isPrintingTestReceipt = true
+
+                        val port = printerPortInput.toIntOrNull() ?: 9100
+                        prefsManager.savePrinterConfig(
+                            connectionType = printerConnectionType,
+                            ipAddress = printerIpAddress,
+                            port = port,
+                            bluetoothMac = printerBluetoothMac,
+                            bluetoothName = printerBluetoothName,
+                            paperWidth = printerPaperWidth,
+                            autoFallbackEnabled = printerAutoFallback
+                        )
+
+                        printerScope.launch {
+                            onShowNotification("Sending Test Receipt to printer...")
+                            val result = com.example.infusion_pos.printer.DualReceiptPrinterService.printTestReceipt(context, prefsManager)
+                            isPrintingTestReceipt = false
+                            if (result.success) {
+                                onShowNotification("✅ Test Receipt printed successfully via ${result.usedConnectionType?.name}!")
+                            } else {
+                                onShowNotification("❌ Test Print Failed: ${result.errorMessage}")
+                            }
+                        }
+                    },
+                    enabled = !isPrintingTestReceipt,
+                    modifier = Modifier.weight(1f).height((48 * uiScale).dp),
+                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy((6 * uiScale).dp)) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.print),
+                            contentDescription = "Test Print",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size((18 * uiScale).dp)
+                        )
+                        Text(if (isPrintingTestReceipt) "Printing..." else "Test Print", fontSize = (14 * uiScale).sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+
+                Button(
+                    onClick = {
+                        val port = printerPortInput.toIntOrNull() ?: 9100
+                        prefsManager.savePrinterConfig(
+                            connectionType = printerConnectionType,
+                            ipAddress = printerIpAddress,
+                            port = port,
+                            bluetoothMac = printerBluetoothMac,
+                            bluetoothName = printerBluetoothName,
+                            paperWidth = printerPaperWidth,
+                            autoFallbackEnabled = printerAutoFallback
+                        )
+                        onShowNotification("✅ Thermal printer settings saved!")
+                        settingsSubScreen = "MAIN"
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                    modifier = Modifier.weight(1f).height((48 * uiScale).dp)
+                ) {
+                    Text("Save Settings", color = Color.White, fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    } else if (settingsSubScreen == "CATEGORIES") {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -10011,7 +10525,7 @@ fun SettingsTab(
                                     .clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
                                     .onGloballyPositioned { coordinates ->
                                         if (coordinates.size.height > 0) {
-                                            val currentDensity = context.resources.displayMetrics.density
+                                            val currentDensity = localDensity.density
                                             val hDp = coordinates.size.height / currentDensity
                                             val spacingDp = 6f * uiScale
                                             val totalSlotDp = hDp + spacingDp
@@ -10277,7 +10791,7 @@ fun SettingsTab(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(start = (16 * uiScale).dp, end = (16 * uiScale).dp, top = (10 * uiScale).dp, bottom = (16 * uiScale).dp)
+                .padding(start = (16 * uiScale).dp, end = (16 * uiScale).dp, top = (4 * uiScale).dp, bottom = (16 * uiScale).dp)
         ) {
             PosSearchBar(
                 query = productSettingsSearchQuery,
@@ -11351,6 +11865,242 @@ fun SettingsTab(
                                 )
                             }
                         }
+
+                        // Custom Accent Option Swatch
+                        val isCustomSelected = selectedAccent == PosAccentOption.CUSTOM
+                        val customColorPreview = com.example.infusion_pos.ui.theme.parseHexColor(customAccentHex)
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { onAccentChange(PosAccentOption.CUSTOM) }
+                                .padding((6 * uiScale).dp)
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = customColorPreview,
+                                modifier = Modifier.size((44 * uiScale).dp),
+                                border = if (isCustomSelected) BorderStroke((3 * uiScale).dp, MaterialTheme.colorScheme.primary) else null
+                            ) {
+                                if (isCustomSelected) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            painter = painterResource(id = R.drawable.check),
+                                            contentDescription = "Selected",
+                                            tint = Color.White,
+                                            modifier = Modifier.size((22 * uiScale).dp)
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(modifier = Modifier.height((6 * uiScale).dp))
+                            Text(
+                                text = "Custom",
+                                fontSize = (11.5 * uiScale).sp,
+                                fontWeight = if (isCustomSelected) FontWeight.Bold else FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Focus Block Card 3.5: Custom Accent Color Picker
+            var customHexInput by rememberSaveable(customAccentHex) { mutableStateOf(customAccentHex) }
+            val activeParsedColor = com.example.infusion_pos.ui.theme.parseHexColor(customHexInput)
+
+            var redVal by remember(activeParsedColor) { mutableFloatStateOf(activeParsedColor.red * 255f) }
+            var greenVal by remember(activeParsedColor) { mutableFloatStateOf(activeParsedColor.green * 255f) }
+            var blueVal by remember(activeParsedColor) { mutableFloatStateOf(activeParsedColor.blue * 255f) }
+
+            val quickPalette = remember {
+                listOf(
+                    "2F855A" to "Emerald",
+                    "2E3B40" to "Slate",
+                    "2B6CB0" to "Ocean",
+                    "DD6B20" to "Amber",
+                    "6B46C1" to "Purple",
+                    "E91E63" to "Rose",
+                    "9C27B0" to "Violet",
+                    "3F51B5" to "Indigo",
+                    "00BCD4" to "Cyan",
+                    "009688" to "Teal",
+                    "4CAF50" to "Green",
+                    "8BC34A" to "Lime",
+                    "FFC107" to "Gold",
+                    "FF5722" to "Orange",
+                    "E53935" to "Crimson",
+                    "795548" to "Coffee"
+                )
+            }
+
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding((16 * uiScale).dp), verticalArrangement = Arrangement.spacedBy((12 * uiScale).dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("🎨 Custom Accent Color Picker", fontSize = (16 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                            Spacer(modifier = Modifier.height((2 * uiScale).dp))
+                            Text("Pick from swatches, adjust RGB sliders, or enter hex code.", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+
+                        Surface(
+                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                            color = activeParsedColor,
+                            border = BorderStroke(2.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.size(width = (64 * uiScale).dp, height = (36 * uiScale).dp)
+                        ) {}
+                    }
+
+                    Text("Quick Palette Swatches", fontSize = (13 * uiScale).sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        quickPalette.forEach { (hexStr, colorLabel) ->
+                            val swatchColor = com.example.infusion_pos.ui.theme.parseHexColor(hexStr)
+                            val isSwatchSelected = customHexInput.equals(hexStr, ignoreCase = true)
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable {
+                                        customHexInput = hexStr
+                                        onCustomAccentHexChange(hexStr)
+                                        onAccentChange(PosAccentOption.CUSTOM)
+                                        prefsManager.saveThemePreferences(PosAccentOption.CUSTOM, selectedMode, uiScale, hexStr)
+                                        onShowNotification("Applied custom accent color ($colorLabel #$hexStr)")
+                                    }
+                                    .padding((4 * uiScale).dp)
+                            ) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = swatchColor,
+                                    modifier = Modifier.size((36 * uiScale).dp),
+                                    border = if (isSwatchSelected) BorderStroke((2.5f * uiScale).dp, MaterialTheme.colorScheme.primary) else null
+                                ) {
+                                    if (isSwatchSelected) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(painter = painterResource(id = R.drawable.check), contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+                    Text("RGB Sliders (Red: ${redVal.toInt()}, Green: ${greenVal.toInt()}, Blue: ${blueVal.toInt()})", fontSize = (13 * uiScale).sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+
+                    val applyRgbChange = { r: Float, g: Float, b: Float ->
+                        val hex = String.format(Locale.US, "%02X%02X%02X", r.toInt().coerceIn(0, 255), g.toInt().coerceIn(0, 255), b.toInt().coerceIn(0, 255))
+                        customHexInput = hex
+                        onCustomAccentHexChange(hex)
+                        if (selectedAccent != PosAccentOption.CUSTOM) {
+                            onAccentChange(PosAccentOption.CUSTOM)
+                        }
+                        prefsManager.saveThemePreferences(PosAccentOption.CUSTOM, selectedMode, uiScale, hex)
+                    }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("R", fontSize = (12 * uiScale).sp, fontWeight = FontWeight.Bold, color = PaletteRed, modifier = Modifier.width(16.dp))
+                            Slider(
+                                value = redVal,
+                                onValueChange = {
+                                    redVal = it
+                                    applyRgbChange(it, greenVal, blueVal)
+                                },
+                                valueRange = 0f..255f,
+                                modifier = Modifier.weight(1f),
+                                colors = SliderDefaults.colors(thumbColor = PaletteRed, activeTrackColor = PaletteRed)
+                            )
+                        }
+
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("G", fontSize = (12 * uiScale).sp, fontWeight = FontWeight.Bold, color = PaletteGreen, modifier = Modifier.width(16.dp))
+                            Slider(
+                                value = greenVal,
+                                onValueChange = {
+                                    greenVal = it
+                                    applyRgbChange(redVal, it, blueVal)
+                                },
+                                valueRange = 0f..255f,
+                                modifier = Modifier.weight(1f),
+                                colors = SliderDefaults.colors(thumbColor = PaletteGreen, activeTrackColor = PaletteGreen)
+                            )
+                        }
+
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("B", fontSize = (12 * uiScale).sp, fontWeight = FontWeight.Bold, color = Color(0xFF2B6CB0), modifier = Modifier.width(16.dp))
+                            Slider(
+                                value = blueVal,
+                                onValueChange = {
+                                    blueVal = it
+                                    applyRgbChange(redVal, greenVal, it)
+                                },
+                                valueRange = 0f..255f,
+                                modifier = Modifier.weight(1f),
+                                colors = SliderDefaults.colors(thumbColor = Color(0xFF2B6CB0), activeTrackColor = Color(0xFF2B6CB0))
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = customHexInput,
+                            onValueChange = { inputStr ->
+                                val clean = inputStr.take(8)
+                                customHexInput = clean
+                                val hex = clean.trim().removePrefix("#")
+                                if (hex.length == 6 || hex.length == 8) {
+                                    onCustomAccentHexChange(hex)
+                                    if (selectedAccent != PosAccentOption.CUSTOM) {
+                                        onAccentChange(PosAccentOption.CUSTOM)
+                                    }
+                                    prefsManager.saveThemePreferences(PosAccentOption.CUSTOM, selectedMode, uiScale, hex)
+                                }
+                            },
+                            label = { Text("Hex Code", fontSize = (12 * uiScale).sp) },
+                            placeholder = { Text("e.g. 2F855A", fontSize = (12 * uiScale).sp) },
+                            leadingIcon = { Text("#", fontWeight = FontWeight.Bold, fontSize = (14 * uiScale).sp) },
+                            singleLine = true,
+                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                            textStyle = TextStyle(fontSize = (13.5 * uiScale).sp, fontWeight = FontWeight.Bold),
+                            modifier = Modifier.weight(1.2f)
+                        )
+
+                        Button(
+                            onClick = {
+                                val cleanHex = customHexInput.trim().removePrefix("#")
+                                if (cleanHex.isNotBlank()) {
+                                    onCustomAccentHexChange(cleanHex)
+                                    onAccentChange(PosAccentOption.CUSTOM)
+                                    prefsManager.saveThemePreferences(PosAccentOption.CUSTOM, selectedMode, uiScale, cleanHex)
+                                    onShowNotification("Custom accent color applied (#$cleanHex)!")
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = activeParsedColor),
+                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                            modifier = Modifier.weight(1f).height((48 * uiScale).dp)
+                        ) {
+                            Text("Apply Accent", color = Color.White, fontSize = (13 * uiScale).sp, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
             }
@@ -12293,7 +13043,7 @@ fun SettingsTab(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding((16 * uiScale).dp),
+                .padding(start = (16 * uiScale).dp, end = (16 * uiScale).dp, top = (4 * uiScale).dp, bottom = (16 * uiScale).dp),
             verticalArrangement = Arrangement.spacedBy((12 * uiScale).dp)
         ) {
             // 1. User Management (for Admins)
@@ -12336,6 +13086,54 @@ fun SettingsTab(
                             modifier = Modifier.size((18 * uiScale).dp)
                         )
                     }
+                }
+            }
+
+            // Receipt Thermal Printer
+            Card(
+                shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
+                    .clickable { settingsSubScreen = "PRINTER" }
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding((14 * uiScale).dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.wifi),
+                            contentDescription = "Connections",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size((22 * uiScale).dp)
+                        )
+                        Spacer(modifier = Modifier.width((12 * uiScale).dp))
+                        Column {
+                            Text("Connections", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                            Spacer(modifier = Modifier.height((2 * uiScale).dp))
+                            val connType = prefsManager.getPrinterConnectionType()
+                            val connSummary = if (connType == "BLUETOOTH") {
+                                val btName = prefsManager.getPrinterBluetoothName()
+                                "Bluetooth ($btName) • ${prefsManager.getPrinterPaperWidth()}"
+                            } else {
+                                "Wi-Fi (${prefsManager.getPrinterIpAddress()}:${prefsManager.getPrinterPort()}) • ${prefsManager.getPrinterPaperWidth()}"
+                            }
+                            Text("Wi-Fi & Bluetooth Printer ($connSummary)", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    Icon(
+                        painter = painterResource(id = R.drawable.expand),
+                        contentDescription = "Open",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size((18 * uiScale).dp)
+                    )
                 }
             }
 

@@ -20,7 +20,8 @@ enum class PosAccentOption {
     KHAKI,
     CRIMSON_RED,
     WARM_AMBER,
-    ROYAL_PURPLE
+    ROYAL_PURPLE,
+    CUSTOM
 }
 
 enum class PosModeOption {
@@ -37,9 +38,27 @@ enum class PosThemeOption {
     CRIMSON_RED,
     WARM_AMBER,
     ROYAL_PURPLE,
+    CUSTOM,
     SYSTEM,
     LIGHT,
     DARK
+}
+
+fun parseHexColor(hexStr: String?, defaultColor: Color = Color(0xFF2F855A)): Color {
+    if (hexStr.isNullOrBlank()) return defaultColor
+    return try {
+        var clean = hexStr.trim().removePrefix("#").removePrefix("0x").removePrefix("0X")
+        if (clean.length == 3) {
+            clean = "${clean[0]}${clean[0]}${clean[1]}${clean[1]}${clean[2]}${clean[2]}"
+        }
+        if (clean.length == 6) {
+            clean = "FF$clean"
+        }
+        val colorInt = clean.toLong(16).toInt()
+        Color(colorInt)
+    } catch (_: Exception) {
+        defaultColor
+    }
 }
 
 fun parsePosAccentOption(raw: String?): PosAccentOption {
@@ -52,6 +71,7 @@ fun parsePosAccentOption(raw: String?): PosAccentOption {
     } catch (_: Exception) {}
 
     return when {
+        clean.contains("CUSTOM") -> PosAccentOption.CUSTOM
         clean.contains("EMERALD") || clean.contains("GREEN") -> PosAccentOption.EMERALD_GREEN
         clean.contains("OCEAN") || clean.contains("BLUE") -> PosAccentOption.OCEAN_BLUE
         clean.contains("CLASSIC") || clean.contains("SLATE") -> PosAccentOption.CLASSIC_DARK
@@ -101,6 +121,65 @@ val AccentColorPresets = listOf(
     AccentPreset(PosAccentOption.ROYAL_PURPLE, "Royal Purple", Color(0xFF6B46C1), Color(0xFFE9D8FD))
 )
 
+fun getCustomColorScheme(customPrimary: Color, isDark: Boolean): ColorScheme {
+    val darkPrimary = Color(
+        red = (customPrimary.red + 0.35f).coerceAtMost(1f),
+        green = (customPrimary.green + 0.35f).coerceAtMost(1f),
+        blue = (customPrimary.blue + 0.35f).coerceAtMost(1f),
+        alpha = 1f
+    )
+    val lightContainer = Color(
+        red = customPrimary.red + (1f - customPrimary.red) * 0.75f,
+        green = customPrimary.green + (1f - customPrimary.green) * 0.75f,
+        blue = customPrimary.blue + (1f - customPrimary.blue) * 0.75f,
+        alpha = 1f
+    )
+
+    return if (isDark) {
+        darkColorScheme(
+            primary = darkPrimary,
+            onPrimary = Color(0xFF12181B),
+            primaryContainer = darkPrimary.copy(alpha = 0.25f),
+            onPrimaryContainer = Color.White,
+            secondary = darkPrimary,
+            onSecondary = Color(0xFF12181B),
+            secondaryContainer = Color(0xFF2A343A),
+            onSecondaryContainer = Color.White,
+            tertiary = PaletteAmber,
+            onTertiary = Color.Black,
+            background = Color(0xFF12181B),
+            onBackground = Color(0xFFF0F4F8),
+            surface = Color(0xFF1E272C),
+            onSurface = Color(0xFFF0F4F8),
+            surfaceVariant = Color(0xFF2A343A),
+            onSurfaceVariant = Color(0xFFD0D8E0),
+            outline = Color(0xFF4A5862),
+            outlineVariant = Color(0xFF3A4850)
+        )
+    } else {
+        lightColorScheme(
+            primary = customPrimary,
+            onPrimary = Color.White,
+            primaryContainer = lightContainer,
+            onPrimaryContainer = customPrimary,
+            secondary = customPrimary,
+            onSecondary = Color.White,
+            secondaryContainer = Color(0xFFE2E8F0),
+            onSecondaryContainer = customPrimary,
+            tertiary = PaletteAmber,
+            onTertiary = Color.Black,
+            background = Color(0xFFECEFF1),
+            onBackground = Color(0xFF1E272C),
+            surface = Color.White,
+            onSurface = Color(0xFF1E272C),
+            surfaceVariant = Color(0xFFF4F6F7),
+            onSurfaceVariant = Color(0xFF424242),
+            outline = Color(0xFFCFD8DC),
+            outlineVariant = Color(0xFFE0E0E0)
+        )
+    }
+}
+
 fun getPresetColorScheme(preset: AccentPreset, isDark: Boolean): ColorScheme {
     val darkPrimary = when (preset.option) {
         PosAccentOption.CLASSIC_DARK -> Color(0xFF80CBC4) // Bright Cyan/Teal Slate
@@ -109,6 +188,7 @@ fun getPresetColorScheme(preset: AccentPreset, isDark: Boolean): ColorScheme {
         PosAccentOption.KHAKI, PosAccentOption.CRIMSON_RED -> Color(0xFFC0B8AD) // Dark Khaki / Taupe
         PosAccentOption.WARM_AMBER -> Color(0xFFF2AC38)    // Bright Warm Amber
         PosAccentOption.ROYAL_PURPLE -> Color(0xFFBA68C8)  // Bright Vivid Purple
+        PosAccentOption.CUSTOM -> Color(0xFF48BB84)
     }
 
     return if (isDark) {
@@ -160,6 +240,7 @@ fun getPresetColorScheme(preset: AccentPreset, isDark: Boolean): ColorScheme {
 fun InfusionCafe_POSTheme(
     accentOption: PosAccentOption = PosAccentOption.CLASSIC_DARK,
     modeOption: PosModeOption = PosModeOption.LIGHT,
+    customAccentHex: String? = null,
     posTheme: PosThemeOption? = null,
     darkTheme: Boolean = isSystemInDarkTheme(),
     dynamicColor: Boolean = false,
@@ -174,6 +255,7 @@ fun InfusionCafe_POSTheme(
         PosThemeOption.WARM_AMBER -> PosAccentOption.WARM_AMBER
         PosThemeOption.ROYAL_PURPLE -> PosAccentOption.ROYAL_PURPLE
         PosThemeOption.CLASSIC_DARK -> PosAccentOption.CLASSIC_DARK
+        PosThemeOption.CUSTOM -> PosAccentOption.CUSTOM
         else -> if (accentOption == PosAccentOption.CRIMSON_RED) PosAccentOption.KHAKI else accentOption
     }
 
@@ -183,8 +265,6 @@ fun InfusionCafe_POSTheme(
         PosThemeOption.DARK -> PosModeOption.DARK
         else -> modeOption
     }
-
-    val preset = AccentColorPresets.find { it.option == finalAccent } ?: AccentColorPresets[0]
 
     val isDark = when (finalMode) {
         PosModeOption.DARK -> true
@@ -196,7 +276,14 @@ fun InfusionCafe_POSTheme(
         dynamicColor && (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) -> {
             if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
-        else -> getPresetColorScheme(preset, isDark = isDark)
+        finalAccent == PosAccentOption.CUSTOM -> {
+            val customColor = parseHexColor(customAccentHex)
+            getCustomColorScheme(customColor, isDark = isDark)
+        }
+        else -> {
+            val preset = AccentColorPresets.find { it.option == finalAccent } ?: AccentColorPresets[0]
+            getPresetColorScheme(preset, isDark = isDark)
+        }
     }
 
     val oneUiShapes = androidx.compose.material3.Shapes(

@@ -16,7 +16,8 @@ enum class PosAccentOption {
     KHAKI,
     CRIMSON_RED,
     WARM_AMBER,
-    ROYAL_PURPLE
+    ROYAL_PURPLE,
+    CUSTOM
 }
 
 enum class PosModeOption {
@@ -33,6 +34,7 @@ enum class PosThemeOption {
     CRIMSON_RED,
     WARM_AMBER,
     ROYAL_PURPLE,
+    CUSTOM,
     SYSTEM,
     LIGHT,
     DARK
@@ -105,6 +107,7 @@ fun getPresetColorScheme(preset: AccentPreset, isDark: Boolean): ColorScheme {
         PosAccentOption.KHAKI, PosAccentOption.CRIMSON_RED -> Color(0xFFC0B8AD)
         PosAccentOption.WARM_AMBER -> Color(0xFFF2AC38)
         PosAccentOption.ROYAL_PURPLE -> Color(0xFFBA68C8)
+        PosAccentOption.CUSTOM -> Color(0xFF48BB84)
     }
 
     return if (isDark) {

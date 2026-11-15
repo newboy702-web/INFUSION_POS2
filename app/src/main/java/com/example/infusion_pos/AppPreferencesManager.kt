@@ -91,11 +91,17 @@ class AppPreferencesManager(context: Context) {
     }
 
     // --- Theme Preference Persistence ---
-    fun saveThemePreferences(accent: PosAccentOption, mode: PosModeOption, uiScale: Float) {
+    fun getCustomAccentColorHex(): String = prefs.getString("custom_accent_color_hex", "2F855A") ?: "2F855A"
+    fun setCustomAccentColorHex(hex: String) = prefs.edit { putString("custom_accent_color_hex", hex) }
+
+    fun saveThemePreferences(accent: PosAccentOption, mode: PosModeOption, uiScale: Float, customAccentHex: String? = null) {
         prefs.edit {
             putString(KEY_THEME_ACCENT, accent.name)
             putString(KEY_THEME_MODE, mode.name)
             putFloat(KEY_UI_SCALE, uiScale)
+            if (customAccentHex != null) {
+                putString("custom_accent_color_hex", customAccentHex)
+            }
         }
     }
 
@@ -261,4 +267,46 @@ class AppPreferencesManager(context: Context) {
     // --- Category Pastel Tile Accents Preference ---
     fun isPastelTileAccentsEnabled(): Boolean = prefs.getBoolean("enable_pastel_tile_accents", true)
     fun setPastelTileAccentsEnabled(enabled: Boolean) = prefs.edit { putBoolean("enable_pastel_tile_accents", enabled) }
+
+    // --- Dual Thermal Receipt Printer Persistence ---
+    fun getPrinterConnectionType(): String = prefs.getString("printer_connection_type", "WIFI") ?: "WIFI"
+    fun setPrinterConnectionType(type: String) = prefs.edit { putString("printer_connection_type", type) }
+
+    fun getPrinterIpAddress(): String = prefs.getString("printer_ip_address", "192.168.1.100") ?: "192.168.1.100"
+    fun setPrinterIpAddress(ip: String) = prefs.edit { putString("printer_ip_address", ip) }
+
+    fun getPrinterPort(): Int = prefs.getInt("printer_port", 9100)
+    fun setPrinterPort(port: Int) = prefs.edit { putInt("printer_port", port) }
+
+    fun getPrinterBluetoothMac(): String = prefs.getString("printer_bluetooth_mac", "") ?: ""
+    fun setPrinterBluetoothMac(mac: String) = prefs.edit { putString("printer_bluetooth_mac", mac) }
+
+    fun getPrinterBluetoothName(): String = prefs.getString("printer_bluetooth_name", "No Bluetooth Printer Selected") ?: "No Bluetooth Printer Selected"
+    fun setPrinterBluetoothName(name: String) = prefs.edit { putString("printer_bluetooth_name", name) }
+
+    fun getPrinterPaperWidth(): String = prefs.getString("printer_paper_width", "58mm") ?: "58mm"
+    fun setPrinterPaperWidth(width: String) = prefs.edit { putString("printer_paper_width", width) }
+
+    fun isPrinterAutoFallbackEnabled(): Boolean = prefs.getBoolean("printer_auto_fallback_enabled", false)
+    fun setPrinterAutoFallbackEnabled(enabled: Boolean) = prefs.edit { putBoolean("printer_auto_fallback_enabled", enabled) }
+
+    fun savePrinterConfig(
+        connectionType: String,
+        ipAddress: String,
+        port: Int,
+        bluetoothMac: String,
+        bluetoothName: String,
+        paperWidth: String,
+        autoFallbackEnabled: Boolean
+    ) {
+        prefs.edit {
+            putString("printer_connection_type", connectionType)
+            putString("printer_ip_address", ipAddress)
+            putInt("printer_port", port)
+            putString("printer_bluetooth_mac", bluetoothMac)
+            putString("printer_bluetooth_name", bluetoothName)
+            putString("printer_paper_width", paperWidth)
+            putBoolean("printer_auto_fallback_enabled", autoFallbackEnabled)
+        }
+    }
 }
