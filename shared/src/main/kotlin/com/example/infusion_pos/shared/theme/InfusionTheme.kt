@@ -94,9 +94,7 @@ val AccentColorPresets = listOf(
     AccentPreset(PosAccentOption.CLASSIC_DARK, "Classic Dark", Color(0xFF2E3B40), Color(0xFFD0DCDD)),
     AccentPreset(PosAccentOption.OCEAN_BLUE, "Ocean Blue", Color(0xFF2B6CB0), Color(0xFFC3DAFE)),
     AccentPreset(PosAccentOption.EMERALD_GREEN, "Emerald Green", Color(0xFF2F855A), Color(0xFFC6F6D5)),
-    AccentPreset(PosAccentOption.KHAKI, "Khaki", Color(0xFF4F4B46), Color(0xFFE5E2DC)),
-    AccentPreset(PosAccentOption.WARM_AMBER, "Warm Amber", Color(0xFFDD6B20), Color(0xFFFEEBC8)),
-    AccentPreset(PosAccentOption.ROYAL_PURPLE, "Royal Purple", Color(0xFF6B46C1), Color(0xFFE9D8FD))
+    AccentPreset(PosAccentOption.WARM_AMBER, "Warm Amber", Color(0xFFDD6B20), Color(0xFFFEEBC8))
 )
 
 fun getPresetColorScheme(preset: AccentPreset, isDark: Boolean): ColorScheme {

@@ -116,12 +116,13 @@ val AccentColorPresets = listOf(
     AccentPreset(PosAccentOption.CLASSIC_DARK, "Classic Dark", Color(0xFF2E3B40), Color(0xFFD0DCDD)),
     AccentPreset(PosAccentOption.OCEAN_BLUE, "Ocean Blue", Color(0xFF2B6CB0), Color(0xFFC3DAFE)),
     AccentPreset(PosAccentOption.EMERALD_GREEN, "Emerald Green", Color(0xFF2F855A), Color(0xFFC6F6D5)),
-    AccentPreset(PosAccentOption.KHAKI, "Khaki", Color(0xFF4F4B46), Color(0xFFE5E2DC)),
-    AccentPreset(PosAccentOption.WARM_AMBER, "Warm Amber", Color(0xFFDD6B20), Color(0xFFFEEBC8)),
-    AccentPreset(PosAccentOption.ROYAL_PURPLE, "Royal Purple", Color(0xFF6B46C1), Color(0xFFE9D8FD))
+    AccentPreset(PosAccentOption.WARM_AMBER, "Warm Amber", Color(0xFFDD6B20), Color(0xFFFEEBC8))
 )
 
 fun getCustomColorScheme(customPrimary: Color, isDark: Boolean): ColorScheme {
+    val isPrimaryLight = (0.299f * customPrimary.red + 0.587f * customPrimary.green + 0.114f * customPrimary.blue) > 0.65f
+    val onPrimaryColor = if (isPrimaryLight) Color(0xFF12181B) else Color.White
+
     val darkPrimary = Color(
         red = (customPrimary.red + 0.35f).coerceAtMost(1f),
         green = (customPrimary.green + 0.35f).coerceAtMost(1f),
@@ -159,11 +160,11 @@ fun getCustomColorScheme(customPrimary: Color, isDark: Boolean): ColorScheme {
     } else {
         lightColorScheme(
             primary = customPrimary,
-            onPrimary = Color.White,
+            onPrimary = onPrimaryColor,
             primaryContainer = lightContainer,
             onPrimaryContainer = customPrimary,
             secondary = customPrimary,
-            onSecondary = Color.White,
+            onSecondary = onPrimaryColor,
             secondaryContainer = Color(0xFFE2E8F0),
             onSecondaryContainer = customPrimary,
             tertiary = PaletteAmber,
@@ -283,6 +284,18 @@ fun InfusionCafe_POSTheme(
         else -> {
             val preset = AccentColorPresets.find { it.option == finalAccent } ?: AccentColorPresets[0]
             getPresetColorScheme(preset, isDark = isDark)
+        }
+    }
+
+    val view = androidx.compose.ui.platform.LocalView.current
+    if (!view.isInEditMode) {
+        androidx.compose.runtime.SideEffect {
+            val window = (view.context as? android.app.Activity)?.window
+            if (window != null) {
+                val insetsController = androidx.core.view.WindowCompat.getInsetsController(window, view)
+                insetsController.isAppearanceLightStatusBars = !isDark
+                insetsController.isAppearanceLightNavigationBars = !isDark
+            }
         }
     }
 

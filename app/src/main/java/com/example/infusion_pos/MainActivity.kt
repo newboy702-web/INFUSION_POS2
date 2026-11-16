@@ -14,6 +14,7 @@ import android.database.sqlite.SQLiteOpenHelper
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import kotlin.math.roundToInt
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.FileProvider
@@ -4236,6 +4237,7 @@ fun InfusionPosApp(
                     "CLOUD_SYNC" -> "Cloud Sync"
                     "PRINTER" -> "Connections"
                     "APPEARANCE" -> "Appearance"
+                    "COLOR_PICKER" -> "Custom Color Picker"
                     "ABOUT" -> "About"
                     else -> "Settings"
                 }
@@ -4265,10 +4267,10 @@ fun InfusionPosApp(
                 true
             }
             activeTabName == "Settings" && settingsSubScreen != "MAIN" -> {
-                settingsSubScreen = if (settingsSubScreen == "ADD_USER" || settingsSubScreen == "EDIT_USER") {
-                    "USERS"
-                } else {
-                    "MAIN"
+                settingsSubScreen = when (settingsSubScreen) {
+                    "ADD_USER", "EDIT_USER" -> "USERS"
+                    "COLOR_PICKER" -> "APPEARANCE"
+                    else -> "MAIN"
                 }
                 true
             }
@@ -4303,7 +4305,7 @@ fun InfusionPosApp(
         popBackNavigation()
     }
 
-    InfusionCafe_POSTheme(accentOption = selectedAccent, modeOption = selectedMode) {
+    InfusionCafe_POSTheme(accentOption = selectedAccent, modeOption = selectedMode, customAccentHex = customAccentHex) {
         ModalNavigationDrawer(
             drawerState = drawerState,
             drawerContent = {
@@ -7536,7 +7538,7 @@ fun PosCheckoutTab(
                                             }
                                         }
                                     }
-                                    .padding(bottom = (6 * uiScale).dp),
+                                    .padding(horizontal = (6 * uiScale).dp, vertical = (4 * uiScale).dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -7544,7 +7546,8 @@ fun PosCheckoutTab(
                                     text = "Current Order",
                                     fontSize = (16 * uiScale).sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.padding(start = (6 * uiScale).dp, top = (2 * uiScale).dp)
                                 )
                                 Surface(
                                     color = MaterialTheme.colorScheme.primaryContainer,
@@ -7773,7 +7776,8 @@ fun PosCheckoutTab(
                                         text = categoryName,
                                         fontSize = (14 * uiScale).sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.padding(start = (8 * uiScale).dp, top = (4 * uiScale).dp, bottom = (4 * uiScale).dp)
                                     )
                                     Spacer(modifier = Modifier.height((6 * uiScale).dp))
 
@@ -7866,16 +7870,18 @@ fun PosCheckoutTab(
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding((8 * uiScale).dp)
+                            .padding((10 * uiScale).dp)
                     ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = (6 * uiScale).dp, vertical = (4 * uiScale).dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
                                 text = "Menu Categories",
-                                fontSize = (14 * uiScale).sp,
+                                fontSize = (14.5 * uiScale).sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.weight(1f)
@@ -7946,12 +7952,13 @@ fun PosCheckoutTab(
                                         .fillMaxWidth()
                                         .clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
                                 ) {
-                                    Column(modifier = Modifier.padding((6 * uiScale).dp)) {
+                                    Column(modifier = Modifier.padding((8 * uiScale).dp)) {
                                         Text(
                                             text = categoryName,
-                                            fontSize = (13.5 * uiScale).sp,
+                                            fontSize = (14 * uiScale).sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSurface
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.padding(start = (8 * uiScale).dp, top = (4 * uiScale).dp, bottom = (4 * uiScale).dp)
                                         )
                                         Spacer(modifier = Modifier.height((4 * uiScale).dp))
 
@@ -8047,11 +8054,17 @@ fun PosCheckoutTab(
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding((8 * uiScale).dp),
+                            .padding((10 * uiScale).dp),
                         verticalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(text = "Current Order", fontSize = (15 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                            Text(
+                                text = "Current Order",
+                                fontSize = (15.5 * uiScale).sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(start = (6 * uiScale).dp, top = (4 * uiScale).dp, bottom = (4 * uiScale).dp)
+                            )
                             Spacer(modifier = Modifier.height((4 * uiScale).dp))
 
                             Row(
@@ -9965,13 +9978,13 @@ fun SettingsTab(
                 )
                 Spacer(modifier = Modifier.height((4 * uiScale).dp))
                 Text(
-                    text = "Configure dual-mode Wi-Fi / LAN (Port 9100) or Bluetooth SPP thermal receipt printer.",
+                    text = "Configure Wi-Fi / LAN (Port 9100) or Bluetooth SPP thermal receipt printer.",
                     fontSize = (13 * uiScale).sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
-            // Card 1: Connection Type Selector
+            // Card 1: Connection Type Selector & Dynamic Connection Settings Consolidated
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
@@ -9987,7 +10000,11 @@ fun SettingsTab(
                         color = MaterialTheme.colorScheme.onSurface
                     )
 
-                    Row(horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         FilterChip(
                             selected = printerConnectionType == "WIFI",
                             onClick = { printerConnectionType = "WIFI" },
@@ -9999,7 +10016,14 @@ fun SettingsTab(
                                     modifier = Modifier.size((18 * uiScale).dp)
                                 )
                             },
-                            label = { Text("Wi-Fi / LAN (Port 9100)", fontSize = (13.5 * uiScale).sp, fontWeight = if (printerConnectionType == "WIFI") FontWeight.Bold else FontWeight.Medium) },
+                            label = {
+                                Text(
+                                    text = "Wi-Fi / LAN",
+                                    fontSize = (13 * uiScale).sp,
+                                    fontWeight = if (printerConnectionType == "WIFI") FontWeight.Bold else FontWeight.Medium,
+                                    maxLines = 1
+                                )
+                            },
                             shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
                             modifier = Modifier.height((40 * uiScale).dp),
                             colors = FilterChipDefaults.filterChipColors(
@@ -10024,7 +10048,14 @@ fun SettingsTab(
                                     modifier = Modifier.size((18 * uiScale).dp)
                                 )
                             },
-                            label = { Text("Bluetooth (SPP)", fontSize = (13.5 * uiScale).sp, fontWeight = if (printerConnectionType == "BLUETOOTH") FontWeight.Bold else FontWeight.Medium) },
+                            label = {
+                                Text(
+                                    text = "Bluetooth (SPP)",
+                                    fontSize = (13 * uiScale).sp,
+                                    fontWeight = if (printerConnectionType == "BLUETOOTH") FontWeight.Bold else FontWeight.Medium,
+                                    maxLines = 1
+                                )
+                            },
                             shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
                             modifier = Modifier.height((40 * uiScale).dp),
                             colors = FilterChipDefaults.filterChipColors(
@@ -10035,46 +10066,27 @@ fun SettingsTab(
                             )
                         )
                     }
-                }
-            }
 
-            // Card 2: Dynamic Connection Parameters
-            if (printerConnectionType == "WIFI") {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                    modifier = Modifier.fillMaxWidth().clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
-                ) {
-                    Column(modifier = Modifier.padding((16 * uiScale).dp), verticalArrangement = Arrangement.spacedBy((12 * uiScale).dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.wifi),
-                                contentDescription = "Wi-Fi Settings",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size((20 * uiScale).dp)
-                            )
-                            Text(
-                                text = "Wi-Fi / Network Connection Settings",
-                                fontSize = (15 * uiScale).sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
+                    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
-                        // Mode Selector: Scan vs Manual
-                        Row(horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp)) {
+                    // Dynamically render active connection configuration inside Card 1
+                    if (printerConnectionType == "WIFI") {
+                        // Wi-Fi Mode Selector: Scan vs Manual
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             FilterChip(
                                 selected = wifiConfigMode == "SCAN",
                                 onClick = { wifiConfigMode = "SCAN" },
-                                label = { Text("Scan Network Printers", fontSize = (13 * uiScale).sp, fontWeight = if (wifiConfigMode == "SCAN") FontWeight.Bold else FontWeight.Medium) },
+                                label = { Text("Scan Network Printers", fontSize = (13 * uiScale).sp, fontWeight = if (wifiConfigMode == "SCAN") FontWeight.Bold else FontWeight.Medium, maxLines = 1) },
                                 shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
                             )
                             FilterChip(
                                 selected = wifiConfigMode == "MANUAL",
                                 onClick = { wifiConfigMode = "MANUAL" },
-                                label = { Text("Manual IP & Port", fontSize = (13 * uiScale).sp, fontWeight = if (wifiConfigMode == "MANUAL") FontWeight.Bold else FontWeight.Medium) },
+                                label = { Text("Manual IP & Port", fontSize = (13 * uiScale).sp, fontWeight = if (wifiConfigMode == "MANUAL") FontWeight.Bold else FontWeight.Medium, maxLines = 1) },
                                 shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
                             )
                         }
@@ -10085,10 +10097,7 @@ fun SettingsTab(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text("Discovered Wi-Fi Printers", fontSize = (14 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                                    Text("Scans port 9100 on local subnet", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
+                                Text("Discovered Wi-Fi Printers", fontSize = (14 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
 
                                 TextButton(
                                     enabled = !isScanningWifiPrinters,
@@ -10124,7 +10133,7 @@ fun SettingsTab(
                                 ) {
                                     Text(
                                         text = if (isScanningWifiPrinters) "Scanning subnet hosts... Please wait a moment." else "No Wi-Fi thermal printers discovered yet. Tap 'Scan Local Network' or switch to 'Manual IP & Port'.",
-                                        fontSize = (13 * uiScale).sp,
+                                        fontSize = (12.5 * uiScale).sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.padding(12.dp)
                                     )
@@ -10192,36 +10201,19 @@ fun SettingsTab(
                                 modifier = Modifier.fillMaxWidth()
                             )
                         }
-                    }
-                }
-            } else {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                    modifier = Modifier.fillMaxWidth().clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
-                ) {
-                    Column(modifier = Modifier.padding((16 * uiScale).dp), verticalArrangement = Arrangement.spacedBy((12 * uiScale).dp)) {
+                    } else {
+                        // Bluetooth Configuration Section
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Icon(
-                                    painter = painterResource(id = R.drawable.bluetooth_connected),
-                                    contentDescription = "Bluetooth Printers",
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size((20 * uiScale).dp)
-                                )
-                                Text(
-                                    text = "Paired Bluetooth Printers",
-                                    fontSize = (15 * uiScale).sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                            }
+                            Text(
+                                text = "Paired Bluetooth Printers",
+                                fontSize = (14 * uiScale).sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
 
                             TextButton(
                                 onClick = {
@@ -10241,7 +10233,7 @@ fun SettingsTab(
                             ) {
                                 Text(
                                     text = "No paired Bluetooth devices found. Please pair your Bluetooth thermal printer in Android Bluetooth Settings first.",
-                                    fontSize = (13 * uiScale).sp,
+                                    fontSize = (12.5 * uiScale).sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(12.dp)
                                 )
@@ -10289,7 +10281,7 @@ fun SettingsTab(
                 }
             }
 
-            // Card 3: Paper Format & Auto-Fallback Toggle
+            // Card 2: Receipt Paper Format & Behavior (Consolidated Paper Width & Auto-Fallback Toggle)
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
@@ -10299,13 +10291,13 @@ fun SettingsTab(
             ) {
                 Column(modifier = Modifier.padding((16 * uiScale).dp), verticalArrangement = Arrangement.spacedBy((14 * uiScale).dp)) {
                     Text(
-                        text = "Receipt Paper Format & Failover Settings",
+                        text = "Receipt Paper Format & Behavior",
                         fontSize = (15 * uiScale).sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
 
-                    // Paper Width
+                    // Paper Width Row
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -10334,7 +10326,7 @@ fun SettingsTab(
 
                     HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
-                    // Auto Fallback Toggle
+                    // Auto Fallback Toggle Row
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -10343,7 +10335,7 @@ fun SettingsTab(
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Auto-fallback to secondary connection", fontSize = (14 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                             Spacer(modifier = Modifier.height(2.dp))
-                            Text("If primary connection fails, automatically attempt secondary channel (Wi-Fi ↔ Bluetooth).", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Attempt secondary channel (Wi-Fi ↔ Bluetooth) if primary fails.", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Switch(
                             checked = printerAutoFallback,
@@ -10353,7 +10345,7 @@ fun SettingsTab(
                 }
             }
 
-            // Action Buttons
+            // Action Footer Row
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy((10 * uiScale).dp)
@@ -11719,6 +11711,28 @@ fun SettingsTab(
             }
         }
     } else if (settingsSubScreen == "APPEARANCE") {
+        val scaleSteps = remember {
+            listOf(
+                0.75f to "Extra Small",
+                0.85f to "Small",
+                1.00f to "Medium (Default)",
+                1.15f to "Large",
+                1.25f to "Extra Large"
+            )
+        }
+        val currentStepIndex = remember(uiScale) {
+            var closestIdx = 2
+            var minDiff = Float.MAX_VALUE
+            scaleSteps.forEachIndexed { idx, (scaleVal, _) ->
+                val diff = Math.abs(uiScale - scaleVal)
+                if (diff < minDiff) {
+                    minDiff = diff
+                    closestIdx = idx
+                }
+            }
+            closestIdx
+        }
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -11726,9 +11740,7 @@ fun SettingsTab(
                 .padding((16 * uiScale).dp),
             verticalArrangement = Arrangement.spacedBy((16 * uiScale).dp)
         ) {
-            // Focus Block Card 1: Text Size Scale
-
-            // Focus Block Card 1: Text Size Scale
+            // Card 1: Live Text Preview Card (Top of Appearance Screen)
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
@@ -11736,36 +11748,89 @@ fun SettingsTab(
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding((16 * uiScale).dp), verticalArrangement = Arrangement.spacedBy((10 * uiScale).dp)) {
-                    Text("Text Size Scale", fontSize = (16 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                    Text("Adjust UI font size scale for mobile or tablet screens.", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding((20 * uiScale).dp)
+                ) {
+                    Text(
+                        text = "Main text will look like this.\nCappuccino (Hot) • ₱100.00",
+                        fontSize = (14 * uiScale).sp,
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center,
+                        lineHeight = (20 * uiScale).sp,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
 
+            // Card 2: Samsung One UI Stepped Slider Card (Text Size Scale)
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding((16 * uiScale).dp),
+                    verticalArrangement = Arrangement.spacedBy((12 * uiScale).dp)
+                ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp),
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        listOf(
-                            "Small" to 0.85f,
-                            "Medium (Default)" to 1.0f,
-                            "Large" to 1.15f
-                        ).forEach { (label, scaleVal) ->
-                            val isSelected = Math.abs(uiScale - scaleVal) < 0.05f
-                            FilterChip(
-                                selected = isSelected,
-                                onClick = { onUiScaleChange(scaleVal) },
-                                label = { Text(label, fontSize = (12 * uiScale).sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium) },
-                                shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
-                                modifier = Modifier.height((38 * uiScale).dp),
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                    selectedLabelColor = Color.White,
-                                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                    labelColor = MaterialTheme.colorScheme.onSurface
-                                ),
-                                border = null
+                        Text(
+                            text = "Text Size Scale",
+                            fontSize = (16 * uiScale).sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = scaleSteps[currentStepIndex].second,
+                            fontSize = (13 * uiScale).sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy((12 * uiScale).dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "A",
+                            fontSize = (14 * uiScale).sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Slider(
+                            value = currentStepIndex.toFloat(),
+                            onValueChange = { floatVal ->
+                                val idx = floatVal.roundToInt().coerceIn(0, scaleSteps.lastIndex)
+                                val newScale = scaleSteps[idx].first
+                                onUiScaleChange(newScale)
+                            },
+                            valueRange = 0f..scaleSteps.lastIndex.toFloat(),
+                            steps = scaleSteps.size - 2,
+                            modifier = Modifier.weight(1f),
+                            colors = SliderDefaults.colors(
+                                thumbColor = MaterialTheme.colorScheme.primary,
+                                activeTrackColor = MaterialTheme.colorScheme.primary,
+                                inactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant,
+                                activeTickColor = MaterialTheme.colorScheme.onPrimary,
+                                inactiveTickColor = MaterialTheme.colorScheme.outline
                             )
-                        }
+                        )
+                        Text(
+                            text = "A",
+                            fontSize = (24 * uiScale).sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
                     }
                 }
             }
@@ -11873,7 +11938,10 @@ fun SettingsTab(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(12.dp))
-                                .clickable { onAccentChange(PosAccentOption.CUSTOM) }
+                                .clickable {
+                                    onAccentChange(PosAccentOption.CUSTOM)
+                                    settingsSubScreen = "COLOR_PICKER"
+                                }
                                 .padding((6 * uiScale).dp)
                         ) {
                             Surface(
@@ -11882,224 +11950,42 @@ fun SettingsTab(
                                 modifier = Modifier.size((44 * uiScale).dp),
                                 border = if (isCustomSelected) BorderStroke((3 * uiScale).dp, MaterialTheme.colorScheme.primary) else null
                             ) {
-                                if (isCustomSelected) {
-                                    Box(contentAlignment = Alignment.Center) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    if (isCustomSelected) {
                                         Icon(
                                             painter = painterResource(id = R.drawable.check),
                                             contentDescription = "Selected",
                                             tint = Color.White,
                                             modifier = Modifier.size((22 * uiScale).dp)
                                         )
+                                    } else {
+                                        Icon(
+                                            painter = painterResource(id = R.drawable.edit),
+                                            contentDescription = "Edit Custom Color",
+                                            tint = Color.White.copy(alpha = 0.9f),
+                                            modifier = Modifier.size((18 * uiScale).dp)
+                                        )
                                     }
                                 }
                             }
                             Spacer(modifier = Modifier.height((6 * uiScale).dp))
-                            Text(
-                                text = "Custom",
-                                fontSize = (11.5 * uiScale).sp,
-                                fontWeight = if (isCustomSelected) FontWeight.Bold else FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Focus Block Card 3.5: Custom Accent Color Picker
-            var customHexInput by rememberSaveable(customAccentHex) { mutableStateOf(customAccentHex) }
-            val activeParsedColor = com.example.infusion_pos.ui.theme.parseHexColor(customHexInput)
-
-            var redVal by remember(activeParsedColor) { mutableFloatStateOf(activeParsedColor.red * 255f) }
-            var greenVal by remember(activeParsedColor) { mutableFloatStateOf(activeParsedColor.green * 255f) }
-            var blueVal by remember(activeParsedColor) { mutableFloatStateOf(activeParsedColor.blue * 255f) }
-
-            val quickPalette = remember {
-                listOf(
-                    "2F855A" to "Emerald",
-                    "2E3B40" to "Slate",
-                    "2B6CB0" to "Ocean",
-                    "DD6B20" to "Amber",
-                    "6B46C1" to "Purple",
-                    "E91E63" to "Rose",
-                    "9C27B0" to "Violet",
-                    "3F51B5" to "Indigo",
-                    "00BCD4" to "Cyan",
-                    "009688" to "Teal",
-                    "4CAF50" to "Green",
-                    "8BC34A" to "Lime",
-                    "FFC107" to "Gold",
-                    "FF5722" to "Orange",
-                    "E53935" to "Crimson",
-                    "795548" to "Coffee"
-                )
-            }
-
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding((16 * uiScale).dp), verticalArrangement = Arrangement.spacedBy((12 * uiScale).dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("🎨 Custom Accent Color Picker", fontSize = (16 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                            Spacer(modifier = Modifier.height((2 * uiScale).dp))
-                            Text("Pick from swatches, adjust RGB sliders, or enter hex code.", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-
-                        Surface(
-                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
-                            color = activeParsedColor,
-                            border = BorderStroke(2.dp, MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier.size(width = (64 * uiScale).dp, height = (36 * uiScale).dp)
-                        ) {}
-                    }
-
-                    Text("Quick Palette Swatches", fontSize = (13 * uiScale).sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                    Row(
-                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        quickPalette.forEach { (hexStr, colorLabel) ->
-                            val swatchColor = com.example.infusion_pos.ui.theme.parseHexColor(hexStr)
-                            val isSwatchSelected = customHexInput.equals(hexStr, ignoreCase = true)
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .clickable {
-                                        customHexInput = hexStr
-                                        onCustomAccentHexChange(hexStr)
-                                        onAccentChange(PosAccentOption.CUSTOM)
-                                        prefsManager.saveThemePreferences(PosAccentOption.CUSTOM, selectedMode, uiScale, hexStr)
-                                        onShowNotification("Applied custom accent color ($colorLabel #$hexStr)")
-                                    }
-                                    .padding((4 * uiScale).dp)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy((3 * uiScale).dp)
                             ) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = swatchColor,
-                                    modifier = Modifier.size((36 * uiScale).dp),
-                                    border = if (isSwatchSelected) BorderStroke((2.5f * uiScale).dp, MaterialTheme.colorScheme.primary) else null
-                                ) {
-                                    if (isSwatchSelected) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(painter = painterResource(id = R.drawable.check), contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                                        }
-                                    }
-                                }
+                                Text(
+                                    text = "Custom",
+                                    fontSize = (11.5 * uiScale).sp,
+                                    fontWeight = if (isCustomSelected) FontWeight.Bold else FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Icon(
+                                    painter = painterResource(id = R.drawable.edit),
+                                    contentDescription = "Edit",
+                                    tint = if (isCustomSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size((12 * uiScale).dp)
+                                )
                             }
-                        }
-                    }
-
-                    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-
-                    Text("RGB Sliders (Red: ${redVal.toInt()}, Green: ${greenVal.toInt()}, Blue: ${blueVal.toInt()})", fontSize = (13 * uiScale).sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-
-                    val applyRgbChange = { r: Float, g: Float, b: Float ->
-                        val hex = String.format(Locale.US, "%02X%02X%02X", r.toInt().coerceIn(0, 255), g.toInt().coerceIn(0, 255), b.toInt().coerceIn(0, 255))
-                        customHexInput = hex
-                        onCustomAccentHexChange(hex)
-                        if (selectedAccent != PosAccentOption.CUSTOM) {
-                            onAccentChange(PosAccentOption.CUSTOM)
-                        }
-                        prefsManager.saveThemePreferences(PosAccentOption.CUSTOM, selectedMode, uiScale, hex)
-                    }
-
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("R", fontSize = (12 * uiScale).sp, fontWeight = FontWeight.Bold, color = PaletteRed, modifier = Modifier.width(16.dp))
-                            Slider(
-                                value = redVal,
-                                onValueChange = {
-                                    redVal = it
-                                    applyRgbChange(it, greenVal, blueVal)
-                                },
-                                valueRange = 0f..255f,
-                                modifier = Modifier.weight(1f),
-                                colors = SliderDefaults.colors(thumbColor = PaletteRed, activeTrackColor = PaletteRed)
-                            )
-                        }
-
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("G", fontSize = (12 * uiScale).sp, fontWeight = FontWeight.Bold, color = PaletteGreen, modifier = Modifier.width(16.dp))
-                            Slider(
-                                value = greenVal,
-                                onValueChange = {
-                                    greenVal = it
-                                    applyRgbChange(redVal, it, blueVal)
-                                },
-                                valueRange = 0f..255f,
-                                modifier = Modifier.weight(1f),
-                                colors = SliderDefaults.colors(thumbColor = PaletteGreen, activeTrackColor = PaletteGreen)
-                            )
-                        }
-
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("B", fontSize = (12 * uiScale).sp, fontWeight = FontWeight.Bold, color = Color(0xFF2B6CB0), modifier = Modifier.width(16.dp))
-                            Slider(
-                                value = blueVal,
-                                onValueChange = {
-                                    blueVal = it
-                                    applyRgbChange(redVal, greenVal, it)
-                                },
-                                valueRange = 0f..255f,
-                                modifier = Modifier.weight(1f),
-                                colors = SliderDefaults.colors(thumbColor = Color(0xFF2B6CB0), activeTrackColor = Color(0xFF2B6CB0))
-                            )
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        OutlinedTextField(
-                            value = customHexInput,
-                            onValueChange = { inputStr ->
-                                val clean = inputStr.take(8)
-                                customHexInput = clean
-                                val hex = clean.trim().removePrefix("#")
-                                if (hex.length == 6 || hex.length == 8) {
-                                    onCustomAccentHexChange(hex)
-                                    if (selectedAccent != PosAccentOption.CUSTOM) {
-                                        onAccentChange(PosAccentOption.CUSTOM)
-                                    }
-                                    prefsManager.saveThemePreferences(PosAccentOption.CUSTOM, selectedMode, uiScale, hex)
-                                }
-                            },
-                            label = { Text("Hex Code", fontSize = (12 * uiScale).sp) },
-                            placeholder = { Text("e.g. 2F855A", fontSize = (12 * uiScale).sp) },
-                            leadingIcon = { Text("#", fontWeight = FontWeight.Bold, fontSize = (14 * uiScale).sp) },
-                            singleLine = true,
-                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
-                            textStyle = TextStyle(fontSize = (13.5 * uiScale).sp, fontWeight = FontWeight.Bold),
-                            modifier = Modifier.weight(1.2f)
-                        )
-
-                        Button(
-                            onClick = {
-                                val cleanHex = customHexInput.trim().removePrefix("#")
-                                if (cleanHex.isNotBlank()) {
-                                    onCustomAccentHexChange(cleanHex)
-                                    onAccentChange(PosAccentOption.CUSTOM)
-                                    prefsManager.saveThemePreferences(PosAccentOption.CUSTOM, selectedMode, uiScale, cleanHex)
-                                    onShowNotification("Custom accent color applied (#$cleanHex)!")
-                                }
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = activeParsedColor),
-                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
-                            modifier = Modifier.weight(1f).height((48 * uiScale).dp)
-                        ) {
-                            Text("Apply Accent", color = Color.White, fontSize = (13 * uiScale).sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -12147,41 +12033,6 @@ fun SettingsTab(
                 }
             }
 
-            // Focus Block Card 5: Live Theme Preview
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
-                shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding((16 * uiScale).dp), verticalArrangement = Arrangement.spacedBy((10 * uiScale).dp)) {
-                    Text("Live Theme Preview", fontSize = (14 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Row(horizontalArrangement = Arrangement.spacedBy((10 * uiScale).dp), verticalAlignment = Alignment.CenterVertically) {
-                        Button(
-                            onClick = {},
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
-                            modifier = Modifier.height((44 * uiScale).dp)
-                        ) {
-                            Text("Confirm & Pay", color = Color.White, fontSize = (13 * uiScale).sp, fontWeight = FontWeight.Bold)
-                        }
-                        Surface(
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
-                        ) {
-                            Text(
-                                text = "Selected Tab",
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                fontSize = (12.5 * uiScale).sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = (12 * uiScale).dp, vertical = (6 * uiScale).dp)
-                            )
-                        }
-                    }
-                }
-            }
-
             // Bottom Primary Action Button: Done
             Button(
                 onClick = { settingsSubScreen = "MAIN" },
@@ -12192,7 +12043,369 @@ fun SettingsTab(
                     .height((48 * uiScale).dp)
                     .shadow(elevation = (2 * uiScale).dp, shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape)
             ) {
-                Text("Done", color = Color.White, fontSize = (15 * uiScale).sp, fontWeight = FontWeight.Bold)
+                Text("Done", color = Color.White, fontSize = (14 * uiScale).sp, fontWeight = FontWeight.Bold)
+            }
+        }
+    } else if (settingsSubScreen == "COLOR_PICKER") {
+        var customHexInput by rememberSaveable(customAccentHex) { mutableStateOf(customAccentHex) }
+        val activeParsedColor = com.example.infusion_pos.ui.theme.parseHexColor(customHexInput)
+
+        var redVal by remember(activeParsedColor) { mutableFloatStateOf(activeParsedColor.red * 255f) }
+        var greenVal by remember(activeParsedColor) { mutableFloatStateOf(activeParsedColor.green * 255f) }
+        var blueVal by remember(activeParsedColor) { mutableFloatStateOf(activeParsedColor.blue * 255f) }
+
+        val quickPalette = remember {
+            listOf(
+                "2F855A" to "Emerald",
+                "2E3B40" to "Slate",
+                "2B6CB0" to "Ocean",
+                "DD6B20" to "Amber",
+                "6B46C1" to "Purple",
+                "E91E63" to "Rose",
+                "9C27B0" to "Violet",
+                "3F51B5" to "Indigo",
+                "00BCD4" to "Cyan",
+                "009688" to "Teal",
+                "4CAF50" to "Green",
+                "8BC34A" to "Lime",
+                "FFC107" to "Gold",
+                "FF5722" to "Orange",
+                "E53935" to "Crimson",
+                "795548" to "Coffee",
+                "FF4081" to "Pink",
+                "7C4DFF" to "Deep Purple"
+            )
+        }
+
+        val applyRgbChange = { r: Float, g: Float, b: Float ->
+            val hex = String.format(Locale.US, "%02X%02X%02X", r.toInt().coerceIn(0, 255), g.toInt().coerceIn(0, 255), b.toInt().coerceIn(0, 255))
+            customHexInput = hex
+            onCustomAccentHexChange(hex)
+            if (selectedAccent != PosAccentOption.CUSTOM) {
+                onAccentChange(PosAccentOption.CUSTOM)
+            }
+            prefsManager.saveThemePreferences(PosAccentOption.CUSTOM, selectedMode, uiScale, hex)
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding((16 * uiScale).dp),
+            verticalArrangement = Arrangement.spacedBy((16 * uiScale).dp)
+        ) {
+            // Card 1: Active Custom Color Header Preview
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding((16 * uiScale).dp),
+                    verticalArrangement = Arrangement.spacedBy((12 * uiScale).dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "🎨 Custom Color Preview",
+                                fontSize = (17 * uiScale).sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(modifier = Modifier.height((2 * uiScale).dp))
+                            Text(
+                                text = "Adjust RGB values, enter a hex code, or choose from preset swatches to personalize system colors.",
+                                fontSize = (12 * uiScale).sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+
+                        Surface(
+                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                            color = activeParsedColor,
+                            border = BorderStroke(2.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.size(width = (72 * uiScale).dp, height = (42 * uiScale).dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = "#${customHexInput.take(6).uppercase(Locale.US)}",
+                                    fontSize = (10 * uiScale).sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Card 2: Quick Palette Swatches
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding((16 * uiScale).dp),
+                    verticalArrangement = Arrangement.spacedBy((12 * uiScale).dp)
+                ) {
+                    Text(
+                        text = "Quick Palette Swatches",
+                        fontSize = (14 * uiScale).sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy((10 * uiScale).dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        quickPalette.forEach { (hexStr, colorLabel) ->
+                            val swatchColor = com.example.infusion_pos.ui.theme.parseHexColor(hexStr)
+                            val isSwatchSelected = customHexInput.equals(hexStr, ignoreCase = true)
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable {
+                                        customHexInput = hexStr
+                                        onCustomAccentHexChange(hexStr)
+                                        onAccentChange(PosAccentOption.CUSTOM)
+                                        prefsManager.saveThemePreferences(PosAccentOption.CUSTOM, selectedMode, uiScale, hexStr)
+                                        onShowNotification("Applied custom accent color ($colorLabel #${hexStr.uppercase(Locale.US)})")
+                                    }
+                                    .padding((4 * uiScale).dp)
+                            ) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = swatchColor,
+                                    modifier = Modifier.size((40 * uiScale).dp),
+                                    border = if (isSwatchSelected) BorderStroke((3 * uiScale).dp, MaterialTheme.colorScheme.primary) else null
+                                ) {
+                                    if (isSwatchSelected) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                painter = painterResource(id = R.drawable.check),
+                                                contentDescription = null,
+                                                tint = Color.White,
+                                                modifier = Modifier.size((18 * uiScale).dp)
+                                            )
+                                        }
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height((4 * uiScale).dp))
+                                Text(
+                                    text = colorLabel,
+                                    fontSize = (10.5 * uiScale).sp,
+                                    fontWeight = if (isSwatchSelected) FontWeight.Bold else FontWeight.Normal,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Card 3: RGB Sliders
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding((16 * uiScale).dp),
+                    verticalArrangement = Arrangement.spacedBy((12 * uiScale).dp)
+                ) {
+                    Text(
+                        text = "RGB Sliders (Red: ${redVal.toInt()}, Green: ${greenVal.toInt()}, Blue: ${blueVal.toInt()})",
+                        fontSize = (14 * uiScale).sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+
+                    Column(verticalArrangement = Arrangement.spacedBy((6 * uiScale).dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp)) {
+                            Text("R", fontSize = (12 * uiScale).sp, fontWeight = FontWeight.Bold, color = PaletteRed, modifier = Modifier.width((16 * uiScale).dp))
+                            Slider(
+                                value = redVal,
+                                onValueChange = {
+                                    redVal = it
+                                    applyRgbChange(it, greenVal, blueVal)
+                                },
+                                valueRange = 0f..255f,
+                                modifier = Modifier.weight(1f),
+                                colors = SliderDefaults.colors(thumbColor = PaletteRed, activeTrackColor = PaletteRed)
+                            )
+                        }
+
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp)) {
+                            Text("G", fontSize = (12 * uiScale).sp, fontWeight = FontWeight.Bold, color = PaletteGreen, modifier = Modifier.width((16 * uiScale).dp))
+                            Slider(
+                                value = greenVal,
+                                onValueChange = {
+                                    greenVal = it
+                                    applyRgbChange(redVal, it, blueVal)
+                                },
+                                valueRange = 0f..255f,
+                                modifier = Modifier.weight(1f),
+                                colors = SliderDefaults.colors(thumbColor = PaletteGreen, activeTrackColor = PaletteGreen)
+                            )
+                        }
+
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp)) {
+                            Text("B", fontSize = (12 * uiScale).sp, fontWeight = FontWeight.Bold, color = Color(0xFF2B6CB0), modifier = Modifier.width((16 * uiScale).dp))
+                            Slider(
+                                value = blueVal,
+                                onValueChange = {
+                                    blueVal = it
+                                    applyRgbChange(redVal, greenVal, it)
+                                },
+                                valueRange = 0f..255f,
+                                modifier = Modifier.weight(1f),
+                                colors = SliderDefaults.colors(thumbColor = Color(0xFF2B6CB0), activeTrackColor = Color(0xFF2B6CB0))
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Card 4: Manual Hex Entry & Apply Accent Button
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding((16 * uiScale).dp),
+                    verticalArrangement = Arrangement.spacedBy((12 * uiScale).dp)
+                ) {
+                    Text(
+                        text = "Hex Code Entry",
+                        fontSize = (14 * uiScale).sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = customHexInput,
+                            onValueChange = { inputStr ->
+                                val clean = inputStr.take(8)
+                                customHexInput = clean
+                                val hex = clean.trim().removePrefix("#")
+                                if (hex.length == 6 || hex.length == 8) {
+                                    onCustomAccentHexChange(hex)
+                                    if (selectedAccent != PosAccentOption.CUSTOM) {
+                                        onAccentChange(PosAccentOption.CUSTOM)
+                                    }
+                                    prefsManager.saveThemePreferences(PosAccentOption.CUSTOM, selectedMode, uiScale, hex)
+                                }
+                            },
+                            label = { Text("Hex Code", fontSize = (12 * uiScale).sp) },
+                            placeholder = { Text("e.g. 2F855A", fontSize = (12 * uiScale).sp) },
+                            leadingIcon = { Text("#", fontWeight = FontWeight.Bold, fontSize = (14 * uiScale).sp) },
+                            singleLine = true,
+                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                            textStyle = TextStyle(fontSize = (13.5 * uiScale).sp, fontWeight = FontWeight.Bold),
+                            modifier = Modifier.weight(1.2f)
+                        )
+
+                        Button(
+                            onClick = {
+                                val cleanHex = customHexInput.trim().removePrefix("#")
+                                if (cleanHex.isNotBlank()) {
+                                    onCustomAccentHexChange(cleanHex)
+                                    onAccentChange(PosAccentOption.CUSTOM)
+                                    prefsManager.saveThemePreferences(PosAccentOption.CUSTOM, selectedMode, uiScale, cleanHex)
+                                    onShowNotification("Custom accent color applied (#${cleanHex.uppercase(Locale.US)})!")
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = activeParsedColor),
+                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                            modifier = Modifier.weight(1f).height((48 * uiScale).dp)
+                        ) {
+                            Text("Apply Color", color = Color.White, fontSize = (13 * uiScale).sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+
+            // Card 5: Live UI Component Preview
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
+                shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding((16 * uiScale).dp),
+                    verticalArrangement = Arrangement.spacedBy((10 * uiScale).dp)
+                ) {
+                    Text("Live System Theme Preview", fontSize = (14 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy((10 * uiScale).dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Button(
+                            onClick = {},
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                            modifier = Modifier.height((42 * uiScale).dp)
+                        ) {
+                            Text("Primary Button", color = Color.White, fontSize = (12.5 * uiScale).sp, fontWeight = FontWeight.Bold)
+                        }
+
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
+                        ) {
+                            Text(
+                                text = "Container Badge",
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                fontSize = (12 * uiScale).sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = (12 * uiScale).dp, vertical = (6 * uiScale).dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Bottom Action Button: Save & Return to Appearance
+            Button(
+                onClick = { settingsSubScreen = "APPEARANCE" },
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height((48 * uiScale).dp)
+                    .shadow(elevation = (2 * uiScale).dp, shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape)
+            ) {
+                Text(
+                    text = "Save & Return to Appearance",
+                    color = Color.White,
+                    fontSize = (14 * uiScale).sp,
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
     } else if (settingsSubScreen == "ABOUT") {
