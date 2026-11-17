@@ -39,6 +39,7 @@ class AppPreferencesManager(context: Context) {
         private const val KEY_BACKUP_TIME_MINUTE = "backup_time_minute"
         private const val KEY_LAST_BACKUP_TIMESTAMP = "last_backup_timestamp"
         private const val KEY_LAST_BACKUP_STATUS = "last_backup_status"
+        private const val KEY_SOUND_EFFECTS_ENABLED = "sound_effects_enabled"
     }
 
     // --- User Session Persistence ---
@@ -118,6 +119,9 @@ class AppPreferencesManager(context: Context) {
     fun getUiScale(): Float {
         return prefs.getFloat(KEY_UI_SCALE, 1.0f)
     }
+
+    fun getSoundEffectsEnabled(): Boolean = prefs.getBoolean(KEY_SOUND_EFFECTS_ENABLED, true)
+    fun setSoundEffectsEnabled(enabled: Boolean) = prefs.edit { putBoolean(KEY_SOUND_EFFECTS_ENABLED, enabled) }
 
     // --- Active Cart / Ongoing Order Persistence ---
     fun saveActiveCart(cartItems: List<CartItem>, customerName: String) {
@@ -309,4 +313,20 @@ class AppPreferencesManager(context: Context) {
             putBoolean("printer_auto_fallback_enabled", autoFallbackEnabled)
         }
     }
+
+    // --- Sound Notification Preferences ---
+    fun getSelectedSoundChoice(): String = prefs.getString("selected_sound_choice", "order_chime") ?: "order_chime"
+    fun setSelectedSoundChoice(choice: String) = prefs.edit { putString("selected_sound_choice", choice) }
+
+    fun getCustomSoundUri(): String? = prefs.getString("custom_sound_uri", null)
+    fun setCustomSoundUri(uri: String?) = prefs.edit { putString("custom_sound_uri", uri) }
+
+    fun getSoundVolume(): Float = prefs.getFloat("sound_volume", 1.0f)
+    fun setSoundVolume(volume: Float) = prefs.edit { putFloat("sound_volume", volume) }
+
+    fun isSoundOnSaveEnabled(): Boolean = prefs.getBoolean("sound_on_save_enabled", true)
+    fun setSoundOnSaveEnabled(enabled: Boolean) = prefs.edit { putBoolean("sound_on_save_enabled", enabled) }
+
+    fun isSoundOnChargeEnabled(): Boolean = prefs.getBoolean("sound_on_charge_enabled", true)
+    fun setSoundOnChargeEnabled(enabled: Boolean) = prefs.edit { putBoolean("sound_on_charge_enabled", enabled) }
 }

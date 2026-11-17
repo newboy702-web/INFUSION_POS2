@@ -79,6 +79,10 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -4024,6 +4028,7 @@ fun InfusionPosApp(
     onModeChange: (PosModeOption) -> Unit
 ) {
     val context = LocalContext.current
+    val ctx = context
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     val tabHistory = rememberSaveable(saver = androidx.compose.runtime.saveable.listSaver(
         save = { it.toList() },
@@ -4058,7 +4063,34 @@ fun InfusionPosApp(
     var customerNameInput by rememberSaveable { mutableStateOf(prefsManager.getActiveCustomerName()) }
     var refreshTrigger by rememberSaveable { mutableIntStateOf(0) }
     var enablePastelTileAccents by rememberSaveable { mutableStateOf(prefsManager.isPastelTileAccentsEnabled()) }
+    val soundManager = remember { SoundManager(context) }
+    var soundEffectsEnabled by rememberSaveable { mutableStateOf(prefsManager.getSoundEffectsEnabled()) }
     var settingsSubScreen by rememberSaveable { mutableStateOf("MAIN") }
+
+    var lastLocalSaveTimestamp by remember { mutableLongStateOf(0L) }
+    var knownPendingOrderIds by remember { mutableStateOf(dbHelper.getPendingOrders().map { it.id }.toSet()) }
+
+    LaunchedEffect(refreshTrigger) {
+        val currentPendingOrders = dbHelper.getPendingOrders()
+        val currentIds = currentPendingOrders.map { it.id }.toSet()
+        val timeSinceLocalSave = System.currentTimeMillis() - lastLocalSaveTimestamp
+
+        if (knownPendingOrderIds.isNotEmpty() && (currentIds - knownPendingOrderIds).isNotEmpty() && timeSinceLocalSave > 3000) {
+            val newOrder = currentPendingOrders.find { it.id in (currentIds - knownPendingOrderIds) }
+            val custName = newOrder?.customerName ?: "Customer"
+            showNotification("🔔 New pending order received for $custName from another device!")
+            if (prefsManager.getSoundEffectsEnabled() && prefsManager.isSoundOnSaveEnabled()) {
+                soundManager.playSound(
+                    prefsManager.getSelectedSoundChoice(),
+                    prefsManager.getCustomSoundUri(),
+                    prefsManager.getSoundVolume(),
+                    true
+                )
+                soundManager.vibrateDevice(300)
+            }
+        }
+        knownPendingOrderIds = currentIds
+    }
 
     LaunchedEffect(cartItems.toList(), customerNameInput) {
         prefsManager.saveActiveCart(cartItems, customerNameInput)
@@ -4238,6 +4270,7 @@ fun InfusionPosApp(
                     "PRINTER" -> "Connections"
                     "APPEARANCE" -> "Appearance"
                     "COLOR_PICKER" -> "Custom Color Picker"
+                    "NOTIFICATION_SOUND" -> "Notification Sound"
                     "ABOUT" -> "About"
                     else -> "Settings"
                 }
@@ -4690,31 +4723,42 @@ fun InfusionPosApp(
                                         onShowNotification = { msg -> showNotification(msg) },
                                         onRequestRefresh = { refreshTrigger++ }
                                     )
-                                    "Settings" -> SettingsTab(
-                                        dbHelper = dbHelper,
-                                        refreshTrigger = refreshTrigger,
-                                        currentUser = currentUser,
-                                        uiScale = uiScale,
-                                        onUiScaleChange = onUiScaleChange,
-                                        selectedAccent = selectedAccent,
-                                        customAccentHex = customAccentHex,
-                                        onCustomAccentHexChange = onCustomAccentHexChange,
-                                        onAccentChange = onAccentChange,
-                                        selectedMode = selectedMode,
-                                        onModeChange = onModeChange,
-                                        enablePastelTileAccents = enablePastelTileAccents,
-                                        onPastelTileAccentsChange = { isChecked ->
-                                            enablePastelTileAccents = isChecked
-                                            prefsManager.setPastelTileAccentsEnabled(isChecked)
-                                        },
-                                        settingsSubScreenState = settingsSubScreen,
-                                        onSettingsSubScreenChange = { settingsSubScreen = it },
-                                        addStaffTrigger = addStaffTriggerCount,
-                                        addCategoryTrigger = addCategoryTriggerCount,
-                                        addProductTrigger = addProductTriggerCount,
-                                        onShowNotification = { msg -> showNotification(msg) },
-                                        onRequestRefresh = { refreshTrigger++ }
-                                    )
+                                    "Settings" -> {
+                                        if (settingsSubScreen == "NOTIFICATION_SOUND") {
+                                            NotificationSoundScreen(
+                                                prefsManager = prefsManager,
+                                                uiScale = uiScale,
+                                                onBack = { settingsSubScreen = "MAIN" },
+                                                onShowNotification = { msg -> showNotification(msg) }
+                                            )
+                                        } else {
+                                            SettingsTab(
+                                                dbHelper = dbHelper,
+                                                refreshTrigger = refreshTrigger,
+                                                currentUser = currentUser,
+                                                uiScale = uiScale,
+                                                onUiScaleChange = onUiScaleChange,
+                                                selectedAccent = selectedAccent,
+                                                customAccentHex = customAccentHex,
+                                                onCustomAccentHexChange = onCustomAccentHexChange,
+                                                onAccentChange = onAccentChange,
+                                                selectedMode = selectedMode,
+                                                onModeChange = onModeChange,
+                                                enablePastelTileAccents = enablePastelTileAccents,
+                                                onPastelTileAccentsChange = { isChecked ->
+                                                    enablePastelTileAccents = isChecked
+                                                    prefsManager.setPastelTileAccentsEnabled(isChecked)
+                                                },
+                                                settingsSubScreenState = settingsSubScreen,
+                                                onSettingsSubScreenChange = { settingsSubScreen = it },
+                                                addStaffTrigger = addStaffTriggerCount,
+                                                addCategoryTrigger = addCategoryTriggerCount,
+                                                addProductTrigger = addProductTriggerCount,
+                                                onShowNotification = { msg -> showNotification(msg) },
+                                                onRequestRefresh = { refreshTrigger++ }
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -4880,6 +4924,15 @@ fun InfusionPosApp(
     }
 
     if (showSaveTabDialog) {
+        val customerNameFocusRequester = remember { FocusRequester() }
+        var customerNameTfv by remember {
+            mutableStateOf(TextFieldValue(customerNameInput, selection = TextRange(0, customerNameInput.length)))
+        }
+        LaunchedEffect(Unit) {
+            customerNameFocusRequester.requestFocus()
+            customerNameTfv = TextFieldValue(customerNameInput, selection = TextRange(0, customerNameInput.length))
+        }
+
         AlertDialog(
             onDismissRequest = { showSaveTabDialog = false },
             containerColor = MaterialTheme.colorScheme.surface,
@@ -4891,12 +4944,15 @@ fun InfusionPosApp(
                     Text("Enter customer name:", fontSize = (13 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface)
                     Spacer(modifier = Modifier.height(8.dp))
                     OutlinedTextField(
-                        value = customerNameInput,
-                        onValueChange = { customerNameInput = it },
+                        value = customerNameTfv,
+                        onValueChange = {
+                            customerNameTfv = it
+                            customerNameInput = it.text
+                        },
                         singleLine = true,
                         shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
                         textStyle = TextStyle(fontSize = (13 * uiScale).sp),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth().focusRequester(customerNameFocusRequester)
                     )
                 }
             },
@@ -4909,6 +4965,16 @@ fun InfusionPosApp(
                         val savedCustomerName = customerNameInput.ifBlank { "Guest" }
                         val activeCashier = currentUser.fullName.ifBlank { currentUser.username }
                         dbHelper.savePendingOrder(savedCustomerName, summary, rawCart, total, activeCashier)
+                        lastLocalSaveTimestamp = System.currentTimeMillis()
+                        knownPendingOrderIds = dbHelper.getPendingOrders().map { it.id }.toSet()
+                        if (prefsManager.getSoundEffectsEnabled() && prefsManager.isSoundOnSaveEnabled()) {
+                            soundManager.playSound(
+                                prefsManager.getSelectedSoundChoice(),
+                                prefsManager.getCustomSoundUri(),
+                                prefsManager.getSoundVolume(),
+                                true
+                            )
+                        }
                         cartItems.clear()
                         customerNameInput = ""
                         showSaveTabDialog = false
@@ -4940,6 +5006,15 @@ fun InfusionPosApp(
         var cashTenderedInput by rememberSaveable { mutableStateOf("") }
         var selectedPaymentMethod by rememberSaveable { mutableStateOf("Cash") }
         var orderType by rememberSaveable { mutableStateOf("Dine-in") }
+
+        val customerNameFocusRequester = remember { FocusRequester() }
+        var customerNameTfv by remember {
+            mutableStateOf(TextFieldValue(customerNameInput, selection = TextRange(0, customerNameInput.length)))
+        }
+        LaunchedEffect(Unit) {
+            customerNameFocusRequester.requestFocus()
+            customerNameTfv = TextFieldValue(customerNameInput, selection = TextRange(0, customerNameInput.length))
+        }
 
         var isSeniorDiscountApplied by rememberSaveable { mutableStateOf(false) }
         var seniorIdNumber by rememberSaveable { mutableStateOf("") }
@@ -5006,12 +5081,15 @@ fun InfusionPosApp(
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Customer Name:", fontSize = (11.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                     OutlinedTextField(
-                        value = customerNameInput,
-                        onValueChange = { customerNameInput = it },
+                        value = customerNameTfv,
+                        onValueChange = {
+                            customerNameTfv = it
+                            customerNameInput = it.text
+                        },
                         singleLine = true,
                         shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
                         textStyle = TextStyle(fontSize = (13 * uiScale).sp),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth().focusRequester(customerNameFocusRequester)
                     )
 
                     Text("Dining Option:", fontSize = (11.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
@@ -5547,6 +5625,14 @@ fun InfusionPosApp(
                             paymentMethodString,
                             currentUser.fullName
                         )
+                        if (prefsManager.getSoundEffectsEnabled() && prefsManager.isSoundOnChargeEnabled()) {
+                            soundManager.playSound(
+                                prefsManager.getSelectedSoundChoice(),
+                                prefsManager.getCustomSoundUri(),
+                                prefsManager.getSoundVolume(),
+                                true
+                            )
+                        }
                         cartItems.clear()
                         customerNameInput = ""
                         showPayDialog = false
@@ -5584,6 +5670,7 @@ fun InventoryItemsTab(
     @Suppress("UNUSED_PARAMETER") onRequestRefresh: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    val ctx = context
     var rawMaterials by remember { mutableStateOf(dbHelper.getRawMaterials()) }
     LaunchedEffect(refreshTrigger) { rawMaterials = dbHelper.getRawMaterials() }
     var showAddMaterialDialog by rememberSaveable { mutableStateOf(false) }
@@ -6057,7 +6144,7 @@ fun InventoryItemsTab(
                                                             modifier = Modifier.size((18 * uiScale).dp)
                                                         )
                                                     }
-                                                    IconButton(onClick = { pendingDeleteMaterial = mat }, modifier = Modifier.size((30 * uiScale).dp)) {
+                                                    IconButton(onClick = { pendingDeleteMaterial = mat; SoundManager(ctx).vibrateDevice() }, modifier = Modifier.size((30 * uiScale).dp)) {
                                                         Icon(
                                                             painter = painterResource(id = R.drawable.delete),
                                                             contentDescription = "Delete",
@@ -6600,6 +6687,7 @@ fun RecipeBOMTab(
     val expandedCategories = remember { mutableStateMapOf<String, Boolean>() }
 
     val context = LocalContext.current
+    val ctx = context
 
     val importExcelLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
@@ -6905,7 +6993,7 @@ fun RecipeBOMTab(
                                                                     }
                                                                     if (prodIngredients.isNotEmpty()) {
                                                                         IconButton(
-                                                                            onClick = { pendingDeleteProductRecipe = prod },
+                                                                            onClick = { pendingDeleteProductRecipe = prod; SoundManager(ctx).vibrateDevice() },
                                                                             modifier = Modifier.size((28 * uiScale).dp)
                                                                         ) {
                                                                             Icon(
@@ -6963,7 +7051,7 @@ fun RecipeBOMTab(
                                                                                 )
                                                                             }
                                                                             IconButton(
-                                                                                onClick = { pendingRemoveIngredient = item },
+                                                                                onClick = { pendingRemoveIngredient = item; SoundManager(ctx).vibrateDevice() },
                                                                                 modifier = Modifier.size((26 * uiScale).dp)
                                                                             ) {
                                                                                 Icon(
@@ -7478,7 +7566,7 @@ fun PosCheckoutTab(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(currentSheetHeight)
-                            .background(Color.White)
+                            .background(MaterialTheme.colorScheme.surface)
                             .padding(horizontal = (16 * uiScale).dp, vertical = (8 * uiScale).dp)
                     ) {
                         // 1. FIXED HEADER: Drag handle, title, item count badge, chevron
@@ -7645,7 +7733,7 @@ fun PosCheckoutTab(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(Color.White)
+                                .background(MaterialTheme.colorScheme.surface)
                                 .padding(vertical = (4 * uiScale).dp)
                         ) {
                             Text(
@@ -8342,6 +8430,8 @@ fun PendingTabsView(
     onEditPendingOrder: (PendingOrder) -> Unit,
     onShowNotification: (String) -> Unit = {}
 ) {
+    val context = LocalContext.current
+    val ctx = context
     var pendingOrders by remember { mutableStateOf(dbHelper.getPendingOrders()) }
     val productList = remember(refreshTrigger) { dbHelper.getAllProducts() }
     var currentTimeMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -8645,6 +8735,7 @@ fun PendingTabsView(
                                             onClick = {
                                                 val cancelledName = order.customerName
                                                 dbHelper.deletePendingOrder(order.id)
+                                                SoundManager(ctx).vibrateDevice()
                                                 pendingOrders = dbHelper.getPendingOrders()
                                                 onShowNotification("Pending order for $cancelledName cancelled!")
                                             },
@@ -8699,6 +8790,7 @@ fun OrderHistoryView(
     onShowNotification: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
+    val ctx = context
     val coroutineScope = rememberCoroutineScope()
     val prefsManager = remember { AppPreferencesManager(context) }
     var historyItems by remember { mutableStateOf(dbHelper.getOrderHistory()) }
@@ -9361,6 +9453,7 @@ fun OrderHistoryView(
                                                             pendingVoidItem = record
                                                             adminPasswordInput = ""
                                                             adminPasswordError = null
+                                                            SoundManager(ctx).vibrateDevice()
                                                         },
                                                         colors = ButtonDefaults.buttonColors(containerColor = PaletteRed),
                                                         shape = RoundedCornerShape(4.dp),
@@ -9439,6 +9532,7 @@ fun OrderHistoryView(
                                                             pendingVoidItem = record
                                                             adminPasswordInput = ""
                                                             adminPasswordError = null
+                                                            SoundManager(ctx).vibrateDevice()
                                                         },
                                                         colors = ButtonDefaults.buttonColors(containerColor = PaletteRed),
                                                         shape = RoundedCornerShape(4.dp),
@@ -9664,6 +9758,7 @@ fun SettingsTab(
     onRequestRefresh: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    val ctx = context
     val prefsManager = remember(context) { AppPreferencesManager(context) }
     var categories by remember { mutableStateOf(dbHelper.getCategories()) }
     var products by remember { mutableStateOf(dbHelper.getAllProducts()) }
@@ -9746,9 +9841,9 @@ fun SettingsTab(
 
     val versionName = remember(context) {
         try {
-            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "5.1.0"
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "5.2.0"
         } catch (_: Exception) {
-            "5.1.0"
+            "5.2.0"
         }
     }
 
@@ -10557,7 +10652,7 @@ fun SettingsTab(
                                         }
 
                                         IconButton(
-                                            onClick = { pendingDeleteCategory = cat },
+                                            onClick = { pendingDeleteCategory = cat; SoundManager(ctx).vibrateDevice() },
                                             modifier = Modifier.size((28 * uiScale).dp)
                                         ) {
                                             Icon(
@@ -10841,7 +10936,7 @@ fun SettingsTab(
                                     )
                                 }
                                 IconButton(
-                                    onClick = { pendingDeleteProduct = prod },
+                                    onClick = { pendingDeleteProduct = prod; SoundManager(ctx).vibrateDevice() },
                                     modifier = Modifier.size((28 * uiScale).dp)
                                 ) {
                                     Icon(
@@ -12682,7 +12777,7 @@ fun SettingsTab(
                                 }
                                 if (user.username != "admin") {
                                     IconButton(
-                                        onClick = { pendingDeleteUser = user },
+                                        onClick = { pendingDeleteUser = user; SoundManager(ctx).vibrateDevice() },
                                         modifier = Modifier.size((34 * uiScale).dp)
                                     ) {
                                         Icon(
@@ -13533,6 +13628,100 @@ fun SettingsTab(
                                 }
                             }
                         }
+                    }
+                }
+            }
+
+            // Sound Effects & Notification Sound Card
+            Card(
+                shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
+            ) {
+                Column(modifier = Modifier.fillMaxWidth().padding((14 * uiScale).dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.payments_24),
+                                contentDescription = "Sound Effects",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size((22 * uiScale).dp)
+                            )
+                            Spacer(modifier = Modifier.width((12 * uiScale).dp))
+                            Column {
+                                Text("Sound Effects", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                Spacer(modifier = Modifier.height((2 * uiScale).dp))
+                                Text("Play chime when orders are received, charged, or saved", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        var soundEffectsEnabled by rememberSaveable { mutableStateOf(prefsManager.getSoundEffectsEnabled()) }
+                        Switch(
+                            checked = soundEffectsEnabled,
+                            onCheckedChange = { isChecked ->
+                                soundEffectsEnabled = isChecked
+                                prefsManager.setSoundEffectsEnabled(isChecked)
+                                if (isChecked) {
+                                    SoundManager(context).playSound(prefsManager.getSelectedSoundChoice(), prefsManager.getCustomSoundUri(), prefsManager.getSoundVolume(), true)
+                                }
+                                onShowNotification(if (isChecked) "Sound effects enabled!" else "Sound effects disabled.")
+                            },
+                            colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = MaterialTheme.colorScheme.primary)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height((12 * uiScale).dp))
+                    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                    Spacer(modifier = Modifier.height((12 * uiScale).dp))
+
+                    // Navigation row for Notification Sound
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { onSettingsSubScreenChange("NOTIFICATION_SOUND") }
+                            .padding(vertical = (4 * uiScale).dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text(
+                                text = "Notification Sound",
+                                fontSize = (14 * uiScale).sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(modifier = Modifier.height((2 * uiScale).dp))
+                            val soundChoice = prefsManager.getSelectedSoundChoice()
+                            val soundDisplayName = when (soundChoice) {
+                                "cash_register" -> "Cash Register"
+                                "soft_chime" -> "Soft Chime"
+                                "pop" -> "Pop"
+                                "silent" -> "Silent"
+                                "system_default" -> "System Default"
+                                "custom" -> "Custom Audio"
+                                else -> "Café Bell (Default)"
+                            }
+                            Text(
+                                text = soundDisplayName,
+                                fontSize = (12.5 * uiScale).sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        Icon(
+                            painter = painterResource(id = R.drawable.expand),
+                            contentDescription = "Open",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size((18 * uiScale).dp)
+                        )
                     }
                 }
             }
