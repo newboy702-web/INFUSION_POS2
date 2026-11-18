@@ -4059,6 +4059,7 @@ fun InfusionPosApp(
     var productList by remember { mutableStateOf(dbHelper.getAllProducts()) }
     var selectedVariantProduct by remember { mutableStateOf<Product?>(null) }
     var showSaveTabDialog by rememberSaveable { mutableStateOf(false) }
+    var showExitAppDialog by rememberSaveable { mutableStateOf(false) }
     var showPayDialog by rememberSaveable { mutableStateOf(false) }
     var customerNameInput by rememberSaveable { mutableStateOf(prefsManager.getActiveCustomerName()) }
     var refreshTrigger by rememberSaveable { mutableIntStateOf(0) }
@@ -4179,6 +4180,7 @@ fun InfusionPosApp(
     }
 
     fun addToCart(product: Product, variant: String, price: Double) {
+        soundManager.vibrateDevice(isTouch = true, prefsManager = prefsManager)
         val existing = cartItems.find { cartItem -> cartItem.id == product.id && cartItem.variant == variant }
         if (existing != null) {
             val index = cartItems.indexOf(existing)
@@ -4189,6 +4191,7 @@ fun InfusionPosApp(
     }
 
     fun loadPendingOrderToCheckout(order: PendingOrder) {
+        soundManager.vibrateDevice(isTouch = true, prefsManager = prefsManager)
         cartItems.clear()
         val parts = order.rawCart.split(",")
         for (part in parts) {
@@ -4270,7 +4273,7 @@ fun InfusionPosApp(
                     "PRINTER" -> "Connections"
                     "APPEARANCE" -> "Appearance"
                     "COLOR_PICKER" -> "Custom Color Picker"
-                    "NOTIFICATION_SOUND" -> "Notification Sound"
+                    "NOTIFICATION_SOUND" -> "Sound and Vibrations"
                     "ABOUT" -> "About"
                     else -> "Settings"
                 }
@@ -4334,8 +4337,14 @@ fun InfusionPosApp(
     var addCategoryTriggerCount by remember { mutableIntStateOf(0) }
     var addProductTriggerCount by remember { mutableIntStateOf(0) }
 
-    BackHandler(enabled = canGoBack) {
-        popBackNavigation()
+    BackHandler(enabled = true) {
+        if (showExitAppDialog) {
+            showExitAppDialog = false
+        } else if (canGoBack) {
+            popBackNavigation()
+        } else {
+            showExitAppDialog = true
+        }
     }
 
     InfusionCafe_POSTheme(accentOption = selectedAccent, modeOption = selectedMode, customAccentHex = customAccentHex) {
@@ -4658,16 +4667,19 @@ fun InfusionPosApp(
                                     }
                                 },
                                 onClearCart = {
+                                    soundManager.vibrateDevice(isTouch = true, prefsManager = prefsManager)
                                     cartItems.clear()
                                     customerNameInput = ""
                                 },
                                 onSaveTabClick = {
+                                    soundManager.vibrateDevice(isTouch = true, prefsManager = prefsManager)
                                     if (cartItems.isNotEmpty()) {
                                         customerNameInput = getNextDailyCustomerNumber(dbHelper)
                                         showSaveTabDialog = true
                                     }
                                 },
                                 onPayClick = {
+                                    soundManager.vibrateDevice(isTouch = true, prefsManager = prefsManager)
                                     if (cartItems.isNotEmpty()) {
                                         customerNameInput = getNextDailyCustomerNumber(dbHelper)
                                         showPayDialog = true
@@ -4923,6 +4935,65 @@ fun InfusionPosApp(
         }
     }
 
+    if (showExitAppDialog) {
+        AlertDialog(
+            onDismissRequest = { showExitAppDialog = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(24.dp),
+            modifier = Modifier
+                .widthIn(max = (400 * uiScale).dp)
+                .fillMaxWidth(0.92f)
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(24.dp))
+                .clip(RoundedCornerShape(24.dp)),
+            icon = {
+                Icon(
+                    painter = painterResource(id = R.drawable.warning),
+                    contentDescription = "Exit Alert",
+                    tint = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.size((28 * uiScale).dp)
+                )
+            },
+            title = {
+                Text(
+                    text = "Exit Infusion POS?",
+                    fontSize = (18 * uiScale).sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            },
+            text = {
+                Text(
+                    text = "Are you sure you want to close the app? Any unsaved changes on current orders will be preserved.",
+                    fontSize = (13.5 * uiScale).sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showExitAppDialog = false
+                        (context as? android.app.Activity)?.finish()
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    ),
+                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
+                ) {
+                    Text("Exit", fontSize = (13 * uiScale).sp, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                OutlinedButton(
+                    onClick = { showExitAppDialog = false },
+                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
+                ) {
+                    Text("Cancel", fontSize = (13 * uiScale).sp, fontWeight = FontWeight.Medium)
+                }
+            }
+        )
+    }
+
     if (showSaveTabDialog) {
         val customerNameFocusRequester = remember { FocusRequester() }
         var customerNameTfv by remember {
@@ -4974,6 +5045,9 @@ fun InfusionPosApp(
                                 prefsManager.getSoundVolume(),
                                 true
                             )
+                        }
+                        if (prefsManager.isVibrationEnabled() && (prefsManager.isVibrateOnSaveEnabled() || prefsManager.isVibrateOnTouchEnabled())) {
+                            soundManager.vibrateDevice(isAction = true, prefsManager = prefsManager)
                         }
                         cartItems.clear()
                         customerNameInput = ""
@@ -5632,6 +5706,9 @@ fun InfusionPosApp(
                                 prefsManager.getSoundVolume(),
                                 true
                             )
+                        }
+                        if (prefsManager.isVibrationEnabled() && (prefsManager.isVibrateOnChargeEnabled() || prefsManager.isVibrateOnTouchEnabled())) {
+                            soundManager.vibrateDevice(isAction = true, prefsManager = prefsManager)
                         }
                         cartItems.clear()
                         customerNameInput = ""
@@ -7523,6 +7600,7 @@ fun PosCheckoutTab(
             .fillMaxSize()
             .padding((8 * uiScale).dp)
     ) {
+        val context = LocalContext.current
         val screenWidthDp = maxWidth.value
         val isPortrait = screenWidthDp < 800f
 
@@ -7691,6 +7769,7 @@ fun PosCheckoutTab(
                                     ) {
                                         Button(
                                             onClick = {
+                                                SoundManager(context).vibrateDevice(isTouch = true)
                                                 val idx = cartItems.indexOf(item)
                                                 if (idx >= 0) {
                                                     if (item.qty > 1) {
@@ -7710,6 +7789,7 @@ fun PosCheckoutTab(
 
                                         Button(
                                             onClick = {
+                                                SoundManager(context).vibrateDevice(isTouch = true)
                                                 val idx = cartItems.indexOf(item)
                                                 if (idx >= 0) {
                                                     cartItems[idx] = item.copy(qty = item.qty + 1)
@@ -13632,7 +13712,7 @@ fun SettingsTab(
                 }
             }
 
-            // Sound Effects & Notification Sound Card
+            // Sound and Vibrations
             Card(
                 shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -13641,63 +13721,25 @@ fun SettingsTab(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
+                    .clickable { onSettingsSubScreenChange("NOTIFICATION_SOUND") }
             ) {
-                Column(modifier = Modifier.fillMaxWidth().padding((14 * uiScale).dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.payments_24),
-                                contentDescription = "Sound Effects",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size((22 * uiScale).dp)
-                            )
-                            Spacer(modifier = Modifier.width((12 * uiScale).dp))
-                            Column {
-                                Text("Sound Effects", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                                Spacer(modifier = Modifier.height((2 * uiScale).dp))
-                                Text("Play chime when orders are received, charged, or saved", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                        var soundEffectsEnabled by rememberSaveable { mutableStateOf(prefsManager.getSoundEffectsEnabled()) }
-                        Switch(
-                            checked = soundEffectsEnabled,
-                            onCheckedChange = { isChecked ->
-                                soundEffectsEnabled = isChecked
-                                prefsManager.setSoundEffectsEnabled(isChecked)
-                                if (isChecked) {
-                                    SoundManager(context).playSound(prefsManager.getSelectedSoundChoice(), prefsManager.getCustomSoundUri(), prefsManager.getSoundVolume(), true)
-                                }
-                                onShowNotification(if (isChecked) "Sound effects enabled!" else "Sound effects disabled.")
-                            },
-                            colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = MaterialTheme.colorScheme.primary)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding((14 * uiScale).dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.payments_24),
+                            contentDescription = "Sound and Vibrations",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size((22 * uiScale).dp)
                         )
-                    }
-
-                    Spacer(modifier = Modifier.height((12 * uiScale).dp))
-                    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                    Spacer(modifier = Modifier.height((12 * uiScale).dp))
-
-                    // Navigation row for Notification Sound
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable { onSettingsSubScreenChange("NOTIFICATION_SOUND") }
-                            .padding(vertical = (4 * uiScale).dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                        Spacer(modifier = Modifier.width((12 * uiScale).dp))
                         Column {
-                            Text(
-                                text = "Notification Sound",
-                                fontSize = (14 * uiScale).sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
+                            Text("Sound and Vibrations", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                             Spacer(modifier = Modifier.height((2 * uiScale).dp))
                             val soundChoice = prefsManager.getSelectedSoundChoice()
                             val soundDisplayName = when (soundChoice) {
@@ -13709,20 +13751,17 @@ fun SettingsTab(
                                 "custom" -> "Custom Audio"
                                 else -> "Café Bell (Default)"
                             }
-                            Text(
-                                text = soundDisplayName,
-                                fontSize = (12.5 * uiScale).sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
+                            val soundEnabledText = if (prefsManager.getSoundEffectsEnabled()) "Sound ON" else "Sound OFF"
+                            val vibEnabledText = if (prefsManager.isVibrationEnabled()) "Vibration ON" else "Vibration OFF"
+                            Text("Configure alert sounds, volume & haptics ($soundDisplayName • $soundEnabledText • $vibEnabledText)", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Icon(
-                            painter = painterResource(id = R.drawable.expand),
-                            contentDescription = "Open",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size((18 * uiScale).dp)
-                        )
                     }
+                    Icon(
+                        painter = painterResource(id = R.drawable.expand),
+                        contentDescription = "Open",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size((18 * uiScale).dp)
+                    )
                 }
             }
 

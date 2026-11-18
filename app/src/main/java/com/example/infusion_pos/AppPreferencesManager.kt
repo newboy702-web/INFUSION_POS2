@@ -329,4 +329,20 @@ class AppPreferencesManager(context: Context) {
 
     fun isSoundOnChargeEnabled(): Boolean = prefs.getBoolean("sound_on_charge_enabled", true)
     fun setSoundOnChargeEnabled(enabled: Boolean) = prefs.edit { putBoolean("sound_on_charge_enabled", enabled) }
+
+    // --- Vibration & Haptics Preferences ---
+    fun isVibrationEnabled(): Boolean = prefs.getBoolean("vibration_enabled", true)
+    fun setVibrationEnabled(enabled: Boolean) = prefs.edit { putBoolean("vibration_enabled", enabled) }
+
+    fun getVibrationIntensity(): String = prefs.getString("vibration_intensity", "MEDIUM") ?: "MEDIUM"
+    fun setVibrationIntensity(intensity: String) = prefs.edit { putString("vibration_intensity", intensity) }
+
+    fun isVibrateOnTouchEnabled(): Boolean = prefs.getBoolean("vibrate_on_touch_enabled", true)
+    fun setVibrateOnTouchEnabled(enabled: Boolean) = prefs.edit { putBoolean("vibrate_on_touch_enabled", enabled) }
+
+    fun isVibrateOnSaveEnabled(): Boolean = prefs.getBoolean("vibrate_on_save_enabled", true)
+    fun setVibrateOnSaveEnabled(enabled: Boolean) = prefs.edit { putBoolean("vibrate_on_save_enabled", enabled) }
+
+    fun isVibrateOnChargeEnabled(): Boolean = prefs.getBoolean("vibrate_on_charge_enabled", true)
+    fun setVibrateOnChargeEnabled(enabled: Boolean) = prefs.edit { putBoolean("vibrate_on_charge_enabled", enabled) }
 }
