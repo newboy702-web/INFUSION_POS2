@@ -1873,21 +1873,31 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
             if (it.moveToFirst()) insertedId = it.getInt(0)
         }
 
+        val storeId = prefsManager.getStoreId().ifBlank { "STORE_MAIN_01" }
+        val pendingId = if (insertedId > 0) insertedId else System.currentTimeMillis().toInt()
+        val currentDeviceId = prefsManager.getDeviceId()
+        val stationName = prefsManager.getStationName()
+
+        val dto = com.example.infusion_pos.sync.FirestorePendingOrder(
+            id = pendingId,
+            docId = "PENDING_$pendingId",
+            customerName = customerName,
+            cartData = cartData,
+            rawCart = rawCart,
+            total = total,
+            timestamp = currentFormattedTimestamp,
+            storeId = storeId,
+            cashierName = cashierName,
+            createdByDeviceId = currentDeviceId,
+            stationName = stationName
+        )
+
         if (prefsManager.isCloudSyncEnabled()) {
-            val storeId = prefsManager.getStoreId().ifBlank { "STORE_MAIN_01" }
-            val pendingId = if (insertedId > 0) insertedId else System.currentTimeMillis().toInt()
-            val dto = com.example.infusion_pos.sync.FirestorePendingOrder(
-                id = pendingId,
-                docId = "PENDING_$pendingId",
-                customerName = customerName,
-                cartData = cartData,
-                rawCart = rawCart,
-                total = total,
-                timestamp = currentFormattedTimestamp,
-                storeId = storeId,
-                cashierName = cashierName
-            )
             com.example.infusion_pos.sync.FirestoreSyncManager.savePendingOrderToCloud(dto, storeId)
+        }
+
+        if (prefsManager.isUdpBroadcastEnabled()) {
+            com.example.infusion_pos.sync.OrderBroadcastManager.sendOrderBroadcast(context, dto, currentDeviceId, stationName)
         }
     }
 
@@ -2322,6 +2332,18 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
                     }
                 }
             }
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+    }
+
+    fun insertOrUpdatePendingOrder(po: com.example.infusion_pos.sync.FirestorePendingOrder) {
+        try {
+            val cashier = if (po.cashierName.isNotBlank()) po.cashierName else "Admin"
+            writableDatabase.execSQL(
+                "INSERT OR REPLACE INTO pending_orders (id, customer_name, cart_data, raw_cart, total, timestamp, cashier_name) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                arrayOf<Any>(po.id, po.customerName, po.cartData, po.rawCart, po.total, po.timestamp, cashier)
+            )
         } catch (e: Exception) {
             e.printStackTrace()
         }
@@ -4103,6 +4125,121 @@ fun InfusionPosApp(
     val currentOnModeChange by rememberUpdatedState(onModeChange)
     val currentActiveUser by rememberUpdatedState(currentUser)
 
+    data class IncomingOrderAlertData(
+        val orderId: Int,
+        val customerName: String,
+        val cashierName: String,
+        val stationName: String,
+        val total: Double
+    )
+
+    var activeOrderBanner by remember { mutableStateOf<IncomingOrderAlertData?>(null) }
+    val alertedOrderKeys = remember { mutableSetOf<String>() }
+    val currentDeviceId = remember { prefsManager.getDeviceId() }
+
+    fun triggerIncomingOrderAlert(
+        orderId: Int,
+        customerName: String,
+        cashierName: String,
+        stationName: String,
+        total: Double,
+        createdByDeviceId: String
+    ) {
+        if (createdByDeviceId.isNotBlank() && createdByDeviceId == currentDeviceId) {
+            return
+        }
+
+        val alertKey = if (orderId > 0) "ORDER_$orderId" else "ORDER_${customerName}_${total}"
+        if (alertedOrderKeys.contains(alertKey)) {
+            return
+        }
+        alertedOrderKeys.add(alertKey)
+
+        if (prefsManager.isMultiDeviceOrderAlertsEnabled()) {
+            if (prefsManager.getSoundEffectsEnabled()) {
+                soundManager.playSound(
+                    prefsManager.getSelectedSoundChoice(),
+                    prefsManager.getCustomSoundUri(),
+                    prefsManager.getSoundVolume(),
+                    true
+                )
+            }
+            soundManager.vibrateDevice(
+                durationMs = 250,
+                isAction = true,
+                prefsManager = prefsManager
+            )
+
+            activeOrderBanner = IncomingOrderAlertData(
+                orderId = orderId,
+                customerName = customerName,
+                cashierName = cashierName,
+                stationName = stationName,
+                total = total
+            )
+
+            OrderNotificationHelper.showPendingOrderNotification(
+                context = context,
+                orderId = orderId,
+                customerName = customerName,
+                cashierName = cashierName,
+                stationName = stationName,
+                total = total
+            )
+        }
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { _ -> }
+
+    LaunchedEffect(Unit) {
+        OrderNotificationHelper.createNotificationChannel(context)
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            if (androidx.core.content.ContextCompat.checkSelfPermission(
+                    context,
+                    android.Manifest.permission.POST_NOTIFICATIONS
+                ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+            ) {
+                notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
+
+    val activity = context as? android.app.Activity
+    LaunchedEffect(activity?.intent) {
+        val target = activity?.intent?.getStringExtra("TARGET_SCREEN")
+        if (target == "PENDING") {
+            selectedTab = 1 // Pending tab index
+            activity?.intent?.removeExtra("TARGET_SCREEN")
+        }
+    }
+
+    val isUdpEnabled = prefsManager.isUdpBroadcastEnabled()
+    DisposableEffect(isUdpEnabled, currentDeviceId) {
+        if (!isUdpEnabled) return@DisposableEffect onDispose {}
+
+        com.example.infusion_pos.sync.OrderBroadcastManager.startListening(
+            context = context,
+            currentDeviceId = currentDeviceId
+        ) { order ->
+            dbHelper.insertOrUpdatePendingOrder(order)
+            refreshTrigger++
+            triggerIncomingOrderAlert(
+                orderId = order.id,
+                customerName = order.customerName,
+                cashierName = order.cashierName,
+                stationName = order.stationName,
+                total = order.total,
+                createdByDeviceId = order.createdByDeviceId
+            )
+        }
+
+        onDispose {
+            com.example.infusion_pos.sync.OrderBroadcastManager.stopListening()
+        }
+    }
+
     val isCloudSyncEnabled = prefsManager.isCloudSyncEnabled()
     val storeId = prefsManager.getStoreId().ifBlank { "STORE_MAIN_01" }
 
@@ -4128,6 +4265,18 @@ fun InfusionPosApp(
         val poReg = com.example.infusion_pos.sync.FirestoreSyncManager.listenToPendingOrdersRealtime(storeId) { cloudPendingOrders ->
             dbHelper.syncPendingOrdersFromCloud(cloudPendingOrders)
             refreshTrigger++
+            for (po in cloudPendingOrders) {
+                if (po.createdByDeviceId.isNotBlank() && po.createdByDeviceId != currentDeviceId) {
+                    triggerIncomingOrderAlert(
+                        orderId = po.id,
+                        customerName = po.customerName,
+                        cashierName = po.cashierName,
+                        stationName = po.stationName,
+                        total = po.total,
+                        createdByDeviceId = po.createdByDeviceId
+                    )
+                }
+            }
         }
         val bReg = com.example.infusion_pos.sync.FirestoreSyncManager.listenToRecipeBOMRealtime(storeId) { cloudRecipeBOM ->
             dbHelper.syncRecipeBOMFromCloud(cloudRecipeBOM)
@@ -4274,6 +4423,9 @@ fun InfusionPosApp(
                     "APPEARANCE" -> "Appearance"
                     "COLOR_PICKER" -> "Custom Color Picker"
                     "NOTIFICATION_SOUND" -> "Sound and Vibrations"
+                    "SOUND_SELECTION" -> "Notification Sound"
+                    "HAPTIC_TRIGGERS" -> "Haptics & Event Triggers"
+                    "MULTI_DEVICE_ALERTS" -> "Multi-Device Order Alerts"
                     "ABOUT" -> "About"
                     else -> "Settings"
                 }
@@ -4306,6 +4458,7 @@ fun InfusionPosApp(
                 settingsSubScreen = when (settingsSubScreen) {
                     "ADD_USER", "EDIT_USER" -> "USERS"
                     "COLOR_PICKER" -> "APPEARANCE"
+                    "SOUND_SELECTION", "HAPTIC_TRIGGERS", "MULTI_DEVICE_ALERTS" -> "NOTIFICATION_SOUND"
                     else -> "MAIN"
                 }
                 true
@@ -4736,11 +4889,21 @@ fun InfusionPosApp(
                                         onRequestRefresh = { refreshTrigger++ }
                                     )
                                     "Settings" -> {
-                                        if (settingsSubScreen == "NOTIFICATION_SOUND") {
+                                        if (settingsSubScreen == "NOTIFICATION_SOUND" ||
+                                            settingsSubScreen == "SOUND_SELECTION" ||
+                                            settingsSubScreen == "HAPTIC_TRIGGERS" ||
+                                            settingsSubScreen == "MULTI_DEVICE_ALERTS") {
                                             NotificationSoundScreen(
                                                 prefsManager = prefsManager,
                                                 uiScale = uiScale,
-                                                onBack = { settingsSubScreen = "MAIN" },
+                                                subScreen = settingsSubScreen,
+                                                onNavigateSubScreen = { newSub -> settingsSubScreen = newSub },
+                                                onBack = {
+                                                    settingsSubScreen = when (settingsSubScreen) {
+                                                        "SOUND_SELECTION", "HAPTIC_TRIGGERS", "MULTI_DEVICE_ALERTS" -> "NOTIFICATION_SOUND"
+                                                        else -> "MAIN"
+                                                    }
+                                                },
                                                 onShowNotification = { msg -> showNotification(msg) }
                                             )
                                         } else {
@@ -4768,6 +4931,108 @@ fun InfusionPosApp(
                                                 addProductTrigger = addProductTriggerCount,
                                                 onShowNotification = { msg -> showNotification(msg) },
                                                 onRequestRefresh = { refreshTrigger++ }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Multi-Device Incoming Order Alert Floating Top Banner
+                    AnimatedVisibility(
+                        visible = activeOrderBanner != null,
+                        enter = slideInVertically(initialOffsetY = { -it }) + fadeIn(),
+                        exit = slideOutVertically(targetOffsetY = { -it }) + fadeOut(),
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = (16 * uiScale).dp, start = (16 * uiScale).dp, end = (16 * uiScale).dp)
+                            .zIndex(200f)
+                    ) {
+                        activeOrderBanner?.let { banner ->
+                            Surface(
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                shape = RoundedCornerShape(20.dp),
+                                shadowElevation = 10.dp,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .clickable {
+                                        activeOrderBanner = null
+                                        selectedTab = 1
+                                    }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = (14 * uiScale).dp, vertical = (10 * uiScale).dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(
+                                        modifier = Modifier.weight(1f).padding(end = (8 * uiScale).dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy((10 * uiScale).dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size((36 * uiScale).dp)
+                                                .background(MaterialTheme.colorScheme.primary, CircleShape),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(id = R.drawable.payments_24),
+                                                contentDescription = "New Order Alert",
+                                                tint = Color.White,
+                                                modifier = Modifier.size((20 * uiScale).dp)
+                                            )
+                                        }
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            val stationInfo = if (banner.stationName.isNotBlank()) " (${banner.stationName})" else ""
+                                            Text(
+                                                text = "New Order from ${banner.cashierName}$stationInfo",
+                                                fontSize = (13 * uiScale).sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = "${banner.customerName.ifBlank { "Order #${banner.orderId}" }} • ₱${String.format(Locale.US, "%.2f", banner.total)}",
+                                                fontSize = (11.5 * uiScale).sp,
+                                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy((4 * uiScale).dp)
+                                    ) {
+                                        TextButton(
+                                            onClick = { activeOrderBanner = null },
+                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                                        ) {
+                                            Text(
+                                                text = "Dismiss",
+                                                fontSize = (11.5 * uiScale).sp,
+                                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                                            )
+                                        }
+                                        Button(
+                                            onClick = {
+                                                activeOrderBanner = null
+                                                selectedTab = 1
+                                            },
+                                            shape = RoundedCornerShape(12.dp),
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                        ) {
+                                            Text(
+                                                text = "View",
+                                                fontSize = (11.5 * uiScale).sp,
+                                                fontWeight = FontWeight.Bold
                                             )
                                         }
                                     }

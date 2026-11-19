@@ -345,4 +345,23 @@ class AppPreferencesManager(context: Context) {
 
     fun isVibrateOnChargeEnabled(): Boolean = prefs.getBoolean("vibrate_on_charge_enabled", true)
     fun setVibrateOnChargeEnabled(enabled: Boolean) = prefs.edit { putBoolean("vibrate_on_charge_enabled", enabled) }
+
+    // --- Multi-Device Order Sync & Alert Preferences ---
+    fun getDeviceId(): String {
+        var id = prefs.getString("device_id", null)
+        if (id.isNullOrBlank()) {
+            id = "DEV-" + java.util.UUID.randomUUID().toString().take(8).uppercase(java.util.Locale.US)
+            prefs.edit { putString("device_id", id) }
+        }
+        return id
+    }
+
+    fun getStationName(): String = prefs.getString("station_name", "Cashier 1") ?: "Cashier 1"
+    fun setStationName(name: String) = prefs.edit { putString("station_name", name) }
+
+    fun isMultiDeviceOrderAlertsEnabled(): Boolean = prefs.getBoolean("multi_device_alerts_enabled", true)
+    fun setMultiDeviceOrderAlertsEnabled(enabled: Boolean) = prefs.edit { putBoolean("multi_device_alerts_enabled", enabled) }
+
+    fun isUdpBroadcastEnabled(): Boolean = prefs.getBoolean("udp_broadcast_enabled", true)
+    fun setUdpBroadcastEnabled(enabled: Boolean) = prefs.edit { putBoolean("udp_broadcast_enabled", enabled) }
 }
