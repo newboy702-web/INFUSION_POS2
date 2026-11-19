@@ -4089,6 +4089,8 @@ fun InfusionPosApp(
     val soundManager = remember { SoundManager(context) }
     var soundEffectsEnabled by rememberSaveable { mutableStateOf(prefsManager.getSoundEffectsEnabled()) }
     var settingsSubScreen by rememberSaveable { mutableStateOf("MAIN") }
+    var testSoundTriggerCount by remember { mutableIntStateOf(0) }
+    var testVibrationTriggerCount by remember { mutableIntStateOf(0) }
 
     var lastLocalSaveTimestamp by remember { mutableLongStateOf(0L) }
     var knownPendingOrderIds by remember { mutableStateOf(dbHelper.getPendingOrders().map { it.id }.toSet()) }
@@ -4424,7 +4426,8 @@ fun InfusionPosApp(
                     "COLOR_PICKER" -> "Custom Color Picker"
                     "NOTIFICATION_SOUND" -> "Sound and Vibrations"
                     "SOUND_SELECTION" -> "Notification Sound"
-                    "HAPTIC_TRIGGERS" -> "Haptics & Event Triggers"
+                    "NOTIFICATION_VIBRATION" -> "Notification Vibration"
+                    "SYSTEM_VIBRATION", "HAPTIC_TRIGGERS" -> "System Vibration"
                     "MULTI_DEVICE_ALERTS" -> "Multi-Device Order Alerts"
                     "ABOUT" -> "About"
                     else -> "Settings"
@@ -4458,7 +4461,7 @@ fun InfusionPosApp(
                 settingsSubScreen = when (settingsSubScreen) {
                     "ADD_USER", "EDIT_USER" -> "USERS"
                     "COLOR_PICKER" -> "APPEARANCE"
-                    "SOUND_SELECTION", "HAPTIC_TRIGGERS", "MULTI_DEVICE_ALERTS" -> "NOTIFICATION_SOUND"
+                    "SOUND_SELECTION", "NOTIFICATION_VIBRATION", "SYSTEM_VIBRATION", "HAPTIC_TRIGGERS", "MULTI_DEVICE_ALERTS" -> "NOTIFICATION_SOUND"
                     else -> "MAIN"
                 }
                 true
@@ -4772,6 +4775,38 @@ fun InfusionPosApp(
                                         maxLines = 1
                                     )
                                 }
+                            } else if (activeTabName == "Settings" && settingsSubScreen == "SOUND_SELECTION") {
+                                OutlinedButton(
+                                    onClick = { testSoundTriggerCount++ },
+                                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                                    contentPadding = PaddingValues(horizontal = (12 * uiScale).dp, vertical = (4 * uiScale).dp),
+                                    modifier = Modifier
+                                        .padding(end = (8 * uiScale).dp)
+                                        .height((34 * uiScale).dp)
+                                ) {
+                                    Text(
+                                        text = "Test Sound",
+                                        fontSize = (12 * uiScale).sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1
+                                    )
+                                }
+                            } else if (activeTabName == "Settings" && (settingsSubScreen == "NOTIFICATION_VIBRATION" || settingsSubScreen == "SYSTEM_VIBRATION" || settingsSubScreen == "HAPTIC_TRIGGERS")) {
+                                OutlinedButton(
+                                    onClick = { testVibrationTriggerCount++ },
+                                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                                    contentPadding = PaddingValues(horizontal = (12 * uiScale).dp, vertical = (4 * uiScale).dp),
+                                    modifier = Modifier
+                                        .padding(end = (8 * uiScale).dp)
+                                        .height((34 * uiScale).dp)
+                                ) {
+                                    Text(
+                                        text = "Test Vibration",
+                                        fontSize = (12 * uiScale).sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1
+                                    )
+                                }
                             } else if (activeTabName == "Pending" || activeTabName == "Pending Orders") {
                                 val pendingCount = remember(refreshTrigger) { dbHelper.getPendingOrders().size }
                                 if (pendingCount > 0) {
@@ -4891,6 +4926,8 @@ fun InfusionPosApp(
                                     "Settings" -> {
                                         if (settingsSubScreen == "NOTIFICATION_SOUND" ||
                                             settingsSubScreen == "SOUND_SELECTION" ||
+                                            settingsSubScreen == "NOTIFICATION_VIBRATION" ||
+                                            settingsSubScreen == "SYSTEM_VIBRATION" ||
                                             settingsSubScreen == "HAPTIC_TRIGGERS" ||
                                             settingsSubScreen == "MULTI_DEVICE_ALERTS") {
                                             NotificationSoundScreen(
@@ -4900,11 +4937,13 @@ fun InfusionPosApp(
                                                 onNavigateSubScreen = { newSub -> settingsSubScreen = newSub },
                                                 onBack = {
                                                     settingsSubScreen = when (settingsSubScreen) {
-                                                        "SOUND_SELECTION", "HAPTIC_TRIGGERS", "MULTI_DEVICE_ALERTS" -> "NOTIFICATION_SOUND"
+                                                        "SOUND_SELECTION", "NOTIFICATION_VIBRATION", "SYSTEM_VIBRATION", "HAPTIC_TRIGGERS", "MULTI_DEVICE_ALERTS" -> "NOTIFICATION_SOUND"
                                                         else -> "MAIN"
                                                     }
                                                 },
-                                                onShowNotification = { msg -> showNotification(msg) }
+                                                onShowNotification = { msg -> showNotification(msg) },
+                                                testSoundTrigger = testSoundTriggerCount,
+                                                testVibrationTrigger = testVibrationTriggerCount
                                             )
                                         } else {
                                             SettingsTab(
@@ -12247,7 +12286,7 @@ fun SettingsTab(
                             fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
-                        Slider(
+                        OneUiSlider(
                             value = currentStepIndex.toFloat(),
                             onValueChange = { floatVal ->
                                 val idx = floatVal.roundToInt().coerceIn(0, scaleSteps.lastIndex)
@@ -12256,14 +12295,7 @@ fun SettingsTab(
                             },
                             valueRange = 0f..scaleSteps.lastIndex.toFloat(),
                             steps = scaleSteps.size - 2,
-                            modifier = Modifier.weight(1f),
-                            colors = SliderDefaults.colors(
-                                thumbColor = MaterialTheme.colorScheme.primary,
-                                activeTrackColor = MaterialTheme.colorScheme.primary,
-                                inactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant,
-                                activeTickColor = MaterialTheme.colorScheme.onPrimary,
-                                inactiveTickColor = MaterialTheme.colorScheme.outline
-                            )
+                            modifier = Modifier.weight(1f)
                         )
                         Text(
                             text = "A",
@@ -13997,7 +14029,7 @@ fun SettingsTab(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                         Icon(
-                            painter = painterResource(id = R.drawable.payments_24),
+                            painter = painterResource(id = R.drawable.volume_up),
                             contentDescription = "Sound and Vibrations",
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size((22 * uiScale).dp)

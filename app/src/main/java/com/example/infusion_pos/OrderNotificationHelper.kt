@@ -66,7 +66,7 @@ object OrderNotificationHelper {
             val bodyText = "$customerText • Total: $formattedTotal"
 
             val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-                .setSmallIcon(R.drawable.payments_24)
+                .setSmallIcon(R.drawable.notifications)
                 .setContentTitle(titleText)
                 .setContentText(bodyText)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)

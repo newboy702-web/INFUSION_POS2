@@ -337,14 +337,23 @@ class AppPreferencesManager(context: Context) {
     fun getVibrationIntensity(): String = prefs.getString("vibration_intensity", "MEDIUM") ?: "MEDIUM"
     fun setVibrationIntensity(intensity: String) = prefs.edit { putString("vibration_intensity", intensity) }
 
+    fun getSystemVibrationIntensity(): Float = prefs.getFloat("system_vibration_intensity", 0.7f)
+    fun setSystemVibrationIntensity(intensity: Float) = prefs.edit { putFloat("system_vibration_intensity", intensity) }
+
     fun isVibrateOnTouchEnabled(): Boolean = prefs.getBoolean("vibrate_on_touch_enabled", true)
     fun setVibrateOnTouchEnabled(enabled: Boolean) = prefs.edit { putBoolean("vibrate_on_touch_enabled", enabled) }
+
+    fun isVibrateOnKeypadEnabled(): Boolean = prefs.getBoolean("vibrate_on_keypad_enabled", true)
+    fun setVibrateOnKeypadEnabled(enabled: Boolean) = prefs.edit { putBoolean("vibrate_on_keypad_enabled", enabled) }
 
     fun isVibrateOnSaveEnabled(): Boolean = prefs.getBoolean("vibrate_on_save_enabled", true)
     fun setVibrateOnSaveEnabled(enabled: Boolean) = prefs.edit { putBoolean("vibrate_on_save_enabled", enabled) }
 
     fun isVibrateOnChargeEnabled(): Boolean = prefs.getBoolean("vibrate_on_charge_enabled", true)
     fun setVibrateOnChargeEnabled(enabled: Boolean) = prefs.edit { putBoolean("vibrate_on_charge_enabled", enabled) }
+
+    fun isVibrateOnDeleteEnabled(): Boolean = prefs.getBoolean("vibrate_on_delete_enabled", true)
+    fun setVibrateOnDeleteEnabled(enabled: Boolean) = prefs.edit { putBoolean("vibrate_on_delete_enabled", enabled) }
 
     // --- Multi-Device Order Sync & Alert Preferences ---
     fun getDeviceId(): String {

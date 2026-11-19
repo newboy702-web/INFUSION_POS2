@@ -8,6 +8,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -20,13 +21,87 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun OneUiSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
+    steps: Int = 0,
+    onValueChangeFinished: (() -> Unit)? = null,
+    leadingIcon: @Composable (() -> Unit)? = null,
+    activeTrackColor: Color = MaterialTheme.colorScheme.primary,
+    inactiveTrackColor: Color = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
+    thumbColor: Color = MaterialTheme.colorScheme.surface,
+    borderColor: Color = MaterialTheme.colorScheme.primary
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        if (leadingIcon != null) {
+            leadingIcon()
+        }
+        Slider(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = Modifier.weight(1f),
+            enabled = enabled,
+            valueRange = valueRange,
+            steps = steps,
+            onValueChangeFinished = onValueChangeFinished,
+            thumb = {
+                Box(
+                    modifier = Modifier
+                        .size(22.dp)
+                        .shadow(elevation = 2.dp, shape = CircleShape)
+                        .clip(CircleShape)
+                        .background(if (enabled) thumbColor else MaterialTheme.colorScheme.surfaceVariant)
+                        .border(
+                            width = 3.dp,
+                            color = if (enabled) borderColor else MaterialTheme.colorScheme.outlineVariant,
+                            shape = CircleShape
+                        )
+                )
+            },
+            track = { _ ->
+                val rangeSpan = (valueRange.endInclusive - valueRange.start).coerceAtLeast(0.0001f)
+                val fraction = ((value - valueRange.start) / rangeSpan).coerceIn(0f, 1f)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(14.dp)
+                        .clip(CircleShape)
+                        .background(if (enabled) inactiveTrackColor else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .fillMaxWidth(fraction)
+                            .clip(CircleShape)
+                            .background(if (enabled) activeTrackColor else MaterialTheme.colorScheme.outlineVariant)
+                    )
+                }
+            }
+        )
+    }
+}
 
 @Composable
 fun NotificationSoundScreen(
@@ -35,20 +110,32 @@ fun NotificationSoundScreen(
     subScreen: String = "NOTIFICATION_SOUND",
     onNavigateSubScreen: (String) -> Unit = {},
     onBack: () -> Unit,
-    onShowNotification: (String) -> Unit
+    onShowNotification: (String) -> Unit,
+    testSoundTrigger: Int = 0,
+    testVibrationTrigger: Int = 0
 ) {
     when (subScreen) {
         "SOUND_SELECTION" -> NotificationSoundSelectionSubpage(
             prefsManager = prefsManager,
             uiScale = uiScale,
             onBack = onBack,
-            onShowNotification = onShowNotification
+            onShowNotification = onShowNotification,
+            testSoundTrigger = testSoundTrigger
         )
-        "HAPTIC_TRIGGERS" -> HapticAndEventTriggersSubpage(
+        "NOTIFICATION_VIBRATION" -> NotificationVibrationScreen(
             prefsManager = prefsManager,
             uiScale = uiScale,
             onBack = onBack,
-            onShowNotification = onShowNotification
+            onShowNotification = onShowNotification,
+            testVibrationTrigger = testVibrationTrigger
+        )
+        "SYSTEM_VIBRATION", "HAPTIC_TRIGGERS" -> SystemVibrationScreen(
+            prefsManager = prefsManager,
+            uiScale = uiScale,
+            onNavigateSubScreen = onNavigateSubScreen,
+            onBack = onBack,
+            onShowNotification = onShowNotification,
+            testVibrationTrigger = testVibrationTrigger
         )
         "MULTI_DEVICE_ALERTS" -> MultiDeviceOrderAlertsSubpage(
             prefsManager = prefsManager,
@@ -99,12 +186,11 @@ fun SoundAndVibrationMainScreen(
         "LIGHT" -> "Subtle Pulse"
         "STRONG" -> "Strong Pulse"
         "DOUBLE_PULSE" -> "Double Pulse"
-        else -> "Standard"
+        else -> "Standard (Default)"
     }
 
     val stationName = prefsManager.getStationName()
     val isMultiAlerts = prefsManager.isMultiDeviceOrderAlertsEnabled()
-    val isUdp = prefsManager.isUdpBroadcastEnabled()
 
     Column(
         modifier = Modifier
@@ -113,7 +199,7 @@ fun SoundAndVibrationMainScreen(
             .padding(start = (16 * uiScale).dp, end = (16 * uiScale).dp, top = (4 * uiScale).dp, bottom = (16 * uiScale).dp),
         verticalArrangement = Arrangement.spacedBy((14 * uiScale).dp)
     ) {
-        // Card 1: Master Switches
+        // Card 1: General Controls
         Card(
             shape = RoundedCornerShape(24.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -238,8 +324,13 @@ fun SoundAndVibrationMainScreen(
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
-                    Spacer(modifier = Modifier.height((4 * uiScale).dp))
-                    Slider(
+                    Spacer(modifier = Modifier.height((6 * uiScale).dp))
+                    val volumeIconRes = when {
+                        soundVolume == 0f -> R.drawable.volume_off
+                        soundVolume < 0.5f -> R.drawable.volume_down
+                        else -> R.drawable.volume_up
+                    }
+                    OneUiSlider(
                         value = soundVolume,
                         onValueChange = { newVol ->
                             soundVolume = newVol
@@ -249,10 +340,14 @@ fun SoundAndVibrationMainScreen(
                             soundManager.playSound(selectedSoundChoice, customSoundUri, soundVolume, soundEffectsEnabled)
                         },
                         valueRange = 0f..1f,
-                        colors = SliderDefaults.colors(
-                            thumbColor = MaterialTheme.colorScheme.primary,
-                            activeTrackColor = MaterialTheme.colorScheme.primary
-                        )
+                        leadingIcon = {
+                            Icon(
+                                painter = painterResource(id = volumeIconRes),
+                                contentDescription = "Alert & Chime Volume",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size((22 * uiScale).dp)
+                            )
+                        }
                     )
                 }
 
@@ -303,7 +398,7 @@ fun SoundAndVibrationMainScreen(
             }
         }
 
-        // Subpages Navigation Menu Card
+        // Card 3: Audio & Alerts Navigation Hub
         Card(
             shape = RoundedCornerShape(24.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -313,14 +408,14 @@ fun SoundAndVibrationMainScreen(
         ) {
             Column(modifier = Modifier.padding((16 * uiScale).dp)) {
                 Text(
-                    text = "Detailed Sound, Haptics & Sync Subpages",
+                    text = "Audio & Alerts Navigation",
                     fontSize = (15 * uiScale).sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Spacer(modifier = Modifier.height((12 * uiScale).dp))
 
-                // Subpage 1: Notification Sound Selection
+                // Navigation Item 1: Notification sound
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -342,24 +437,25 @@ fun SoundAndVibrationMainScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                painter = painterResource(id = R.drawable.payments_24),
-                                contentDescription = "Sound Selection",
+                                painter = painterResource(id = R.drawable.notifications),
+                                contentDescription = "Notification Sound",
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size((22 * uiScale).dp)
                             )
                         }
                         Column {
                             Text(
-                                text = "Notification Sound Selection",
+                                text = "Notification sound",
                                 fontSize = (14 * uiScale).sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Spacer(modifier = Modifier.height((2 * uiScale).dp))
                             Text(
-                                text = "Tone: $soundDisplayName • Custom audio & ringtones",
-                                fontSize = (12 * uiScale).sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                text = soundDisplayName,
+                                fontSize = (12.5 * uiScale).sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.primary
                             )
                         }
                     }
@@ -368,55 +464,7 @@ fun SoundAndVibrationMainScreen(
 
                 HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
 
-                // Subpage 2: Haptics & Event Triggers
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .clickable { onNavigateSubScreen("HAPTIC_TRIGGERS") }
-                        .padding(vertical = (10 * uiScale).dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        modifier = Modifier.weight(1f).padding(end = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy((12 * uiScale).dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size((40 * uiScale).dp)
-                                .background(MaterialTheme.colorScheme.secondaryContainer, CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.bolt),
-                                contentDescription = "Haptics & Triggers",
-                                tint = MaterialTheme.colorScheme.secondary,
-                                modifier = Modifier.size((22 * uiScale).dp)
-                            )
-                        }
-                        Column {
-                            Text(
-                                text = "Haptic & Event Triggers",
-                                fontSize = (14 * uiScale).sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Spacer(modifier = Modifier.height((2 * uiScale).dp))
-                            Text(
-                                text = "Intensity: $vibIntensityName • Save & Charge haptics",
-                                fontSize = (12 * uiScale).sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                    Text("›", fontSize = (22 * uiScale).sp, fontWeight = FontWeight.Light, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-
-                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-
-                // Subpage 3: Multi-Device Order Alerts & Station Identity
+                // Navigation Item 2: Multi-Device Order Alerts
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -438,26 +486,141 @@ fun SoundAndVibrationMainScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                painter = painterResource(id = R.drawable.cloud_sync),
-                                contentDescription = "Multi-Device Alerts",
+                                painter = painterResource(id = R.drawable.devices),
+                                contentDescription = "Multi-Device Order Alerts",
                                 tint = MaterialTheme.colorScheme.tertiary,
                                 modifier = Modifier.size((22 * uiScale).dp)
                             )
                         }
                         Column {
                             Text(
-                                text = "Multi-Device Order Alerts & Station Identity",
+                                text = "Multi-Device Order Alerts",
                                 fontSize = (14 * uiScale).sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Spacer(modifier = Modifier.height((2 * uiScale).dp))
                             val alertStatusText = if (isMultiAlerts) "Alerts ON" else "Alerts Muted"
-                            val udpStatusText = if (isUdp) "LAN UDP Active" else "UDP Muted"
                             Text(
-                                text = "$stationName • $alertStatusText • $udpStatusText",
-                                fontSize = (12 * uiScale).sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                text = "$stationName • $alertStatusText",
+                                fontSize = (12.5 * uiScale).sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                    Text("›", fontSize = (22 * uiScale).sp, fontWeight = FontWeight.Light, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+
+        // Card 4: Vibration & Haptics Navigation Hub
+        Card(
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+        ) {
+            Column(modifier = Modifier.padding((16 * uiScale).dp)) {
+                Text(
+                    text = "Vibration & Haptics Navigation",
+                    fontSize = (15 * uiScale).sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(modifier = Modifier.height((12 * uiScale).dp))
+
+                // Navigation Item 1: Notification vibration
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable { onNavigateSubScreen("NOTIFICATION_VIBRATION") }
+                        .padding(vertical = (10 * uiScale).dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f).padding(end = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy((12 * uiScale).dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size((40 * uiScale).dp)
+                                .background(MaterialTheme.colorScheme.secondaryContainer, CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.mobile_vibrate),
+                                contentDescription = "Notification Vibration",
+                                tint = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.size((22 * uiScale).dp)
+                            )
+                        }
+                        Column {
+                            Text(
+                                text = "Notification vibration",
+                                fontSize = (14 * uiScale).sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(modifier = Modifier.height((2 * uiScale).dp))
+                            Text(
+                                text = vibIntensityName,
+                                fontSize = (12.5 * uiScale).sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                    Text("›", fontSize = (22 * uiScale).sp, fontWeight = FontWeight.Light, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+
+                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+
+                // Navigation Item 2: System vibration
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable { onNavigateSubScreen("SYSTEM_VIBRATION") }
+                        .padding(vertical = (10 * uiScale).dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f).padding(end = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy((12 * uiScale).dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size((40 * uiScale).dp)
+                                .background(MaterialTheme.colorScheme.surfaceVariant, CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.notification_settings),
+                                contentDescription = "System Vibration",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size((22 * uiScale).dp)
+                            )
+                        }
+                        Column {
+                            Text(
+                                text = "System vibration",
+                                fontSize = (14 * uiScale).sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(modifier = Modifier.height((2 * uiScale).dp))
+                            Text(
+                                text = "Touch & POS action haptics",
+                                fontSize = (12.5 * uiScale).sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.primary
                             )
                         }
                     }
@@ -473,7 +636,8 @@ fun NotificationSoundSelectionSubpage(
     prefsManager: AppPreferencesManager,
     uiScale: Float,
     onBack: () -> Unit,
-    onShowNotification: (String) -> Unit
+    onShowNotification: (String) -> Unit,
+    testSoundTrigger: Int = 0
 ) {
     val context = LocalContext.current
     val soundManager = remember { SoundManager(context) }
@@ -482,6 +646,12 @@ fun NotificationSoundSelectionSubpage(
     var customSoundUri by rememberSaveable { mutableStateOf(prefsManager.getCustomSoundUri()) }
     val soundVolume = prefsManager.getSoundVolume()
     val soundEffectsEnabled = prefsManager.getSoundEffectsEnabled()
+
+    LaunchedEffect(testSoundTrigger) {
+        if (testSoundTrigger > 0) {
+            soundManager.playSound(selectedSoundChoice, customSoundUri, soundVolume, soundEffectsEnabled)
+        }
+    }
 
     val filePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
@@ -549,30 +719,6 @@ fun NotificationSoundSelectionSubpage(
             .padding(start = (16 * uiScale).dp, end = (16 * uiScale).dp, top = (4 * uiScale).dp, bottom = (16 * uiScale).dp),
         verticalArrangement = Arrangement.spacedBy((14 * uiScale).dp)
     ) {
-        // Back Button Header
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            OutlinedButton(
-                onClick = onBack,
-                shape = RoundedCornerShape(12.dp),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-            ) {
-                Text("← Back to Sound and Vibrations", fontSize = (12 * uiScale).sp, fontWeight = FontWeight.SemiBold)
-            }
-            OutlinedButton(
-                onClick = {
-                    soundManager.playSound(selectedSoundChoice, customSoundUri, soundVolume, soundEffectsEnabled)
-                },
-                shape = RoundedCornerShape(12.dp),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-            ) {
-                Text("Test Sound", fontSize = (12 * uiScale).sp, fontWeight = FontWeight.Bold)
-            }
-        }
-
         // Notification Sound Selection Card
         Card(
             shape = RoundedCornerShape(24.dp),
@@ -666,7 +812,7 @@ fun NotificationSoundSelectionSubpage(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Icon(
-                            painter = painterResource(id = R.drawable.payments_24),
+                            painter = painterResource(id = R.drawable.notifications),
                             contentDescription = "System Sounds",
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size((20 * uiScale).dp)
@@ -752,23 +898,26 @@ fun NotificationSoundSelectionSubpage(
 }
 
 @Composable
-fun HapticAndEventTriggersSubpage(
+fun NotificationVibrationScreen(
     prefsManager: AppPreferencesManager,
     uiScale: Float,
     onBack: () -> Unit,
-    onShowNotification: (String) -> Unit
+    onShowNotification: (String) -> Unit,
+    testVibrationTrigger: Int = 0
 ) {
     val context = LocalContext.current
     val soundManager = remember { SoundManager(context) }
 
     var vibrationEnabled by rememberSaveable { mutableStateOf(prefsManager.isVibrationEnabled()) }
     var vibrationIntensity by rememberSaveable { mutableStateOf(prefsManager.getVibrationIntensity()) }
-    var vibrateOnTouch by rememberSaveable { mutableStateOf(prefsManager.isVibrateOnTouchEnabled()) }
-    var vibrateOnSave by rememberSaveable { mutableStateOf(prefsManager.isVibrateOnSaveEnabled()) }
-    var soundOnSave by rememberSaveable { mutableStateOf(prefsManager.isSoundOnSaveEnabled()) }
-    var soundOnCharge by rememberSaveable { mutableStateOf(prefsManager.isSoundOnChargeEnabled()) }
 
-    val vibrationIntensityOptions = listOf(
+    LaunchedEffect(testVibrationTrigger) {
+        if (testVibrationTrigger > 0) {
+            soundManager.vibrateDevice(intensityOverride = vibrationIntensity, prefsManager = prefsManager)
+        }
+    }
+
+    val vibrationPatternOptions = listOf(
         Triple("LIGHT", "Subtle Pulse", "Short gentle feedback (50ms)"),
         Triple("MEDIUM", "Standard (Default)", "Normal tactile vibration (120ms)"),
         Triple("STRONG", "Strong Pulse", "Pronounced firm vibration (250ms)"),
@@ -782,35 +931,7 @@ fun HapticAndEventTriggersSubpage(
             .padding(start = (16 * uiScale).dp, end = (16 * uiScale).dp, top = (4 * uiScale).dp, bottom = (16 * uiScale).dp),
         verticalArrangement = Arrangement.spacedBy((14 * uiScale).dp)
     ) {
-        // Back Button Header
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            OutlinedButton(
-                onClick = onBack,
-                shape = RoundedCornerShape(12.dp),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-            ) {
-                Text("← Back to Sound and Vibrations", fontSize = (12 * uiScale).sp, fontWeight = FontWeight.SemiBold)
-            }
-            OutlinedButton(
-                onClick = {
-                    soundManager.vibrateDevice(
-                        intensityOverride = vibrationIntensity,
-                        prefsManager = prefsManager
-                    )
-                },
-                enabled = vibrationEnabled,
-                shape = RoundedCornerShape(12.dp),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-            ) {
-                Text("Test Vibration", fontSize = (12 * uiScale).sp, fontWeight = FontWeight.Bold)
-            }
-        }
-
-        // Haptics & Triggers Card
+        // Notification Vibration Pattern Selection Card
         Card(
             shape = RoundedCornerShape(24.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -823,13 +944,13 @@ fun HapticAndEventTriggersSubpage(
                 verticalArrangement = Arrangement.spacedBy((12 * uiScale).dp)
             ) {
                 Text(
-                    text = "Vibration Intensity & Pattern",
+                    text = "Notification Vibration Pattern",
                     fontSize = (15 * uiScale).sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
 
-                vibrationIntensityOptions.forEachIndexed { index, (id, title, subtitle) ->
+                vibrationPatternOptions.forEachIndexed { index, (id, title, subtitle) ->
                     val isSelected = vibrationIntensity == id
                     Row(
                         modifier = Modifier
@@ -867,28 +988,137 @@ fun HapticAndEventTriggersSubpage(
                             }
                         )
                     }
-                    if (index < vibrationIntensityOptions.lastIndex) {
+                    if (index < vibrationPatternOptions.lastIndex) {
                         HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                     }
                 }
+            }
+        }
+    }
+}
 
-                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+@Composable
+fun SystemVibrationScreen(
+    prefsManager: AppPreferencesManager,
+    uiScale: Float,
+    onNavigateSubScreen: (String) -> Unit,
+    onBack: () -> Unit,
+    onShowNotification: (String) -> Unit,
+    testVibrationTrigger: Int = 0
+) {
+    val context = LocalContext.current
+    val soundManager = remember { SoundManager(context) }
 
-                // Vibrate on Touch
+    var sysVibIntensity by rememberSaveable { mutableFloatStateOf(prefsManager.getSystemVibrationIntensity()) }
+    var vibrateOnTouch by rememberSaveable { mutableStateOf(prefsManager.isVibrateOnTouchEnabled()) }
+    var vibrateOnKeypad by rememberSaveable { mutableStateOf(prefsManager.isVibrateOnKeypadEnabled()) }
+    var vibrateOnSave by rememberSaveable { mutableStateOf(prefsManager.isVibrateOnSaveEnabled()) }
+    var vibrateOnCharge by rememberSaveable { mutableStateOf(prefsManager.isVibrateOnChargeEnabled()) }
+    var vibrateOnDelete by rememberSaveable { mutableStateOf(prefsManager.isVibrateOnDeleteEnabled()) }
+
+    val vibrationEnabled = prefsManager.isVibrationEnabled()
+
+    LaunchedEffect(testVibrationTrigger) {
+        if (testVibrationTrigger > 0) {
+            soundManager.vibrateDeviceWithFloatIntensity(sysVibIntensity)
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(start = (16 * uiScale).dp, end = (16 * uiScale).dp, top = (4 * uiScale).dp, bottom = (16 * uiScale).dp),
+        verticalArrangement = Arrangement.spacedBy((14 * uiScale).dp)
+    ) {
+        // Card 1: System Vibration Intensity Slider
+        Card(
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+        ) {
+            Column(
+                modifier = Modifier.padding((16 * uiScale).dp),
+                verticalArrangement = Arrangement.spacedBy((10 * uiScale).dp)
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    Text(
+                        text = "System vibration intensity",
+                        fontSize = (15 * uiScale).sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "${(sysVibIntensity * 100).toInt()}%",
+                        fontSize = (13.5 * uiScale).sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+
+                Spacer(modifier = Modifier.height((2 * uiScale).dp))
+
+                OneUiSlider(
+                    value = sysVibIntensity,
+                    onValueChange = { newVal ->
+                        sysVibIntensity = newVal
+                        prefsManager.setSystemVibrationIntensity(newVal)
+                        soundManager.vibrateDeviceWithFloatIntensity(newVal)
+                    },
+                    valueRange = 0f..1f,
+                    leadingIcon = {
+                        Icon(
+                            painter = painterResource(id = R.drawable.mobile_vibrate),
+                            contentDescription = "System Vibration Intensity",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size((22 * uiScale).dp)
+                        )
+                    }
+                )
+            }
+        }
+
+        // Section Label: Vibration feedback
+        Text(
+            text = "Vibration feedback",
+            fontSize = (13 * uiScale).sp,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = (8 * uiScale).dp, top = (4 * uiScale).dp)
+        )
+
+        // Card 2: Grouped POS Vibration Toggles
+        Card(
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+        ) {
+            Column(modifier = Modifier.padding(vertical = (6 * uiScale).dp)) {
+                // Toggle 1: Touch interactions
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = (16 * uiScale).dp, vertical = (10 * uiScale).dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                         Text(
-                            text = "Vibrate on Screen Touch",
+                            text = "Touch interactions",
                             fontSize = (13.5 * uiScale).sp,
-                            fontWeight = FontWeight.Medium,
+                            fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "Haptic pulse when tapping buttons, cards, and tables",
+                            text = "Haptic pulse when tapping menu tiles & buttons",
                             fontSize = (11.5 * uiScale).sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -906,21 +1136,57 @@ fun HapticAndEventTriggersSubpage(
 
                 HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
 
-                // Vibrate on POS Actions
+                // Toggle 2: Numeric keypad
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = (16 * uiScale).dp, vertical = (10 * uiScale).dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                         Text(
-                            text = "Vibrate on POS Actions",
+                            text = "Numeric keypad",
                             fontSize = (13.5 * uiScale).sp,
-                            fontWeight = FontWeight.Medium,
+                            fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "Vibrate on key POS actions such as save, charge, or delete",
+                            text = "Vibrate when entering cash tendered or PIN",
+                            fontSize = (11.5 * uiScale).sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = vibrateOnKeypad && vibrationEnabled,
+                        enabled = vibrationEnabled,
+                        onCheckedChange = { isChecked ->
+                            vibrateOnKeypad = isChecked
+                            prefsManager.setVibrateOnKeypadEnabled(isChecked)
+                        },
+                        colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = MaterialTheme.colorScheme.primary)
+                    )
+                }
+
+                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+
+                // Toggle 3: Save Order
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = (16 * uiScale).dp, vertical = (10 * uiScale).dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text(
+                            text = "Save Order",
+                            fontSize = (13.5 * uiScale).sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Vibrate when a pending order or tab is saved",
                             fontSize = (11.5 * uiScale).sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -931,6 +1197,39 @@ fun HapticAndEventTriggersSubpage(
                         onCheckedChange = { isChecked ->
                             vibrateOnSave = isChecked
                             prefsManager.setVibrateOnSaveEnabled(isChecked)
+                        },
+                        colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = MaterialTheme.colorScheme.primary)
+                    )
+                }
+
+                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+
+                // Toggle 4: Checkout & Charge
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = (16 * uiScale).dp, vertical = (10 * uiScale).dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text(
+                            text = "Checkout & Charge",
+                            fontSize = (13.5 * uiScale).sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Vibrate when payment is completed",
+                            fontSize = (11.5 * uiScale).sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = vibrateOnCharge && vibrationEnabled,
+                        enabled = vibrationEnabled,
+                        onCheckedChange = { isChecked ->
+                            vibrateOnCharge = isChecked
                             prefsManager.setVibrateOnChargeEnabled(isChecked)
                         },
                         colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = MaterialTheme.colorScheme.primary)
@@ -939,67 +1238,63 @@ fun HapticAndEventTriggersSubpage(
 
                 HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
 
-                // Save Order Event
+                // Toggle 5: Delete / Void actions
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = (16 * uiScale).dp, vertical = (10 * uiScale).dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                         Text(
-                            text = "Sound & Vibrate on Save Order",
+                            text = "Delete / Void actions",
                             fontSize = (13.5 * uiScale).sp,
-                            fontWeight = FontWeight.Medium,
+                            fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "Trigger chime & vibration when a pending order or tab is saved",
+                            text = "Vibrate when removing items or voiding orders",
                             fontSize = (11.5 * uiScale).sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     Switch(
-                        checked = soundOnSave,
+                        checked = vibrateOnDelete && vibrationEnabled,
+                        enabled = vibrationEnabled,
                         onCheckedChange = { isChecked ->
-                            soundOnSave = isChecked
-                            prefsManager.setSoundOnSaveEnabled(isChecked)
-                        },
-                        colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = MaterialTheme.colorScheme.primary)
-                    )
-                }
-
-                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-
-                // Charge Order Event
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                        Text(
-                            text = "Sound & Vibrate on Charge",
-                            fontSize = (13.5 * uiScale).sp,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = "Trigger chime & vibration when checkout is completed",
-                            fontSize = (11.5 * uiScale).sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(
-                        checked = soundOnCharge,
-                        onCheckedChange = { isChecked ->
-                            soundOnCharge = isChecked
-                            prefsManager.setSoundOnChargeEnabled(isChecked)
+                            vibrateOnDelete = isChecked
+                            prefsManager.setVibrateOnDeleteEnabled(isChecked)
                         },
                         colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = MaterialTheme.colorScheme.primary)
                     )
                 }
             }
         }
+
+        // Footer Cross-Link to NotificationSoundScreen
+        val crossLinkText = buildAnnotatedString {
+            append("You can also change ")
+            withStyle(
+                style = SpanStyle(
+                    color = MaterialTheme.colorScheme.primary,
+                    textDecoration = TextDecoration.Underline,
+                    fontWeight = FontWeight.Bold
+                )
+            ) {
+                append("sounds")
+            }
+            append(" for POS events.")
+        }
+
+        Text(
+            text = crossLinkText,
+            fontSize = (12.5 * uiScale).sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier
+                .clickable { onNavigateSubScreen("SOUND_SELECTION") }
+                .padding(start = (8 * uiScale).dp, top = (4 * uiScale).dp, bottom = (16 * uiScale).dp)
+        )
     }
 }
 
@@ -1021,20 +1316,6 @@ fun MultiDeviceOrderAlertsSubpage(
             .padding(start = (16 * uiScale).dp, end = (16 * uiScale).dp, top = (4 * uiScale).dp, bottom = (16 * uiScale).dp),
         verticalArrangement = Arrangement.spacedBy((14 * uiScale).dp)
     ) {
-        // Back Button Header
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            OutlinedButton(
-                onClick = onBack,
-                shape = RoundedCornerShape(12.dp),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-            ) {
-                Text("← Back to Sound and Vibrations", fontSize = (12 * uiScale).sp, fontWeight = FontWeight.SemiBold)
-            }
-        }
-
         // Multi-Device Order Alerts & Station Identity Card
         Card(
             shape = RoundedCornerShape(24.dp),

@@ -103,4 +103,29 @@ class SoundManager(private val context: Context) {
             e.printStackTrace()
         }
     }
+
+    fun vibrateDeviceWithFloatIntensity(intensityFloat: Float) {
+        try {
+            val duration = (40L + (intensityFloat * 160L)).toLong()
+            val amplitude = (50 + (intensityFloat * 205)).toInt().coerceIn(1, 255)
+            val vibrator = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                val vibratorManager = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as android.os.VibratorManager
+                vibratorManager.defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                context.getSystemService(Context.VIBRATOR_SERVICE) as android.os.Vibrator
+            }
+
+            if (!vibrator.hasVibrator()) return
+
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                vibrator.vibrate(android.os.VibrationEffect.createOneShot(duration, amplitude))
+            } else {
+                @Suppress("DEPRECATION")
+                vibrator.vibrate(duration)
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+    }
 }
