@@ -10225,9 +10225,9 @@ fun SettingsTab(
 
     val versionName = remember(context) {
         try {
-            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "5.2.0"
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "5.3.0"
         } catch (_: Exception) {
-            "5.2.0"
+            "5.3.0"
         }
     }
 

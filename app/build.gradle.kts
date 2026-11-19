@@ -14,8 +14,8 @@ android {
         applicationId = "com.example.infusion_pos"
         minSdk = 26
         targetSdk = 37
-        versionCode = 10
-        versionName = "5.2.0"
+        versionCode = 11
+        versionName = "5.3.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
