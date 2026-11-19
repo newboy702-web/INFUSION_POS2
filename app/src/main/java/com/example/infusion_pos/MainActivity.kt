@@ -72,6 +72,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
@@ -10116,6 +10117,28 @@ fun OrderHistoryView(
     }
 }
 
+@Composable
+fun SettingsIconBadge(
+    painter: Painter,
+    contentDescription: String?,
+    iconColor: Color,
+    uiScale: Float = 1.0f
+) {
+    Box(
+        modifier = Modifier
+            .size((42 * uiScale).dp)
+            .background(iconColor.copy(alpha = 0.14f), CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            painter = painter,
+            contentDescription = contentDescription,
+            tint = iconColor,
+            modifier = Modifier.size((22 * uiScale).dp)
+        )
+    }
+}
+
 // 10. SETTINGS TAB
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -13751,13 +13774,13 @@ fun SettingsTab(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                            Icon(
+                            SettingsIconBadge(
                                 painter = painterResource(id = R.drawable.user_management),
                                 contentDescription = "User Management",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size((22 * uiScale).dp)
+                                iconColor = Color(0xFF00897B),
+                                uiScale = uiScale
                             )
-                            Spacer(modifier = Modifier.width((12 * uiScale).dp))
+                            Spacer(modifier = Modifier.width((16 * uiScale).dp))
                             Column {
                                 Text("User Management", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                                 Spacer(modifier = Modifier.height((2 * uiScale).dp))
@@ -13793,13 +13816,13 @@ fun SettingsTab(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                        Icon(
+                        SettingsIconBadge(
                             painter = painterResource(id = R.drawable.wifi),
                             contentDescription = "Connections",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size((22 * uiScale).dp)
+                            iconColor = Color(0xFF1E88E5),
+                            uiScale = uiScale
                         )
-                        Spacer(modifier = Modifier.width((12 * uiScale).dp))
+                        Spacer(modifier = Modifier.width((16 * uiScale).dp))
                         Column {
                             Text("Connections", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                             Spacer(modifier = Modifier.height((2 * uiScale).dp))
@@ -13841,13 +13864,13 @@ fun SettingsTab(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                        Icon(
+                        SettingsIconBadge(
                             painter = painterResource(id = R.drawable.file_export),
                             contentDescription = "Export Data",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size((22 * uiScale).dp)
+                            iconColor = Color(0xFF5E35B1),
+                            uiScale = uiScale
                         )
-                        Spacer(modifier = Modifier.width((12 * uiScale).dp))
+                        Spacer(modifier = Modifier.width((16 * uiScale).dp))
                         Column {
                             Text("Export Data", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                             Spacer(modifier = Modifier.height((2 * uiScale).dp))
@@ -13882,13 +13905,13 @@ fun SettingsTab(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                        Icon(
+                        SettingsIconBadge(
                             painter = painterResource(id = R.drawable.mobile_24dp),
                             contentDescription = "Cloud Database & Network Sync",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size((22 * uiScale).dp)
+                            iconColor = Color(0xFF039BE5),
+                            uiScale = uiScale
                         )
-                        Spacer(modifier = Modifier.width((12 * uiScale).dp))
+                        Spacer(modifier = Modifier.width((16 * uiScale).dp))
                         Column {
                             Text("Cloud Sync", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                             Spacer(modifier = Modifier.height((2 * uiScale).dp))
@@ -13925,13 +13948,13 @@ fun SettingsTab(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                            Icon(
+                            SettingsIconBadge(
                                 painter = painterResource(id = R.drawable.product_management),
                                 contentDescription = "Product Management",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size((22 * uiScale).dp)
+                                iconColor = Color(0xFFFB8C00),
+                                uiScale = uiScale
                             )
-                            Spacer(modifier = Modifier.width((12 * uiScale).dp))
+                            Spacer(modifier = Modifier.width((16 * uiScale).dp))
                             Column {
                                 Text("Product Management", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                                 Spacer(modifier = Modifier.height((2 * uiScale).dp))
@@ -14028,13 +14051,13 @@ fun SettingsTab(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                        Icon(
+                        SettingsIconBadge(
                             painter = painterResource(id = R.drawable.volume_up),
                             contentDescription = "Sound and Vibrations",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size((22 * uiScale).dp)
+                            iconColor = Color(0xFF2E7D32),
+                            uiScale = uiScale
                         )
-                        Spacer(modifier = Modifier.width((12 * uiScale).dp))
+                        Spacer(modifier = Modifier.width((16 * uiScale).dp))
                         Column {
                             Text("Sound and Vibrations", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                             Spacer(modifier = Modifier.height((2 * uiScale).dp))
@@ -14081,13 +14104,13 @@ fun SettingsTab(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                        Icon(
+                        SettingsIconBadge(
                             painter = painterResource(id = R.drawable.appearance),
                             contentDescription = "Appearance",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size((22 * uiScale).dp)
+                            iconColor = Color(0xFFE91E63),
+                            uiScale = uiScale
                         )
-                        Spacer(modifier = Modifier.width((12 * uiScale).dp))
+                        Spacer(modifier = Modifier.width((16 * uiScale).dp))
                         Column {
                             Text("Appearance", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                             Spacer(modifier = Modifier.height((2 * uiScale).dp))
@@ -14122,13 +14145,13 @@ fun SettingsTab(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                        Icon(
+                        SettingsIconBadge(
                             painter = painterResource(id = R.drawable.about),
                             contentDescription = "About",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size((22 * uiScale).dp)
+                            iconColor = Color(0xFF546E7A),
+                            uiScale = uiScale
                         )
-                        Spacer(modifier = Modifier.width((12 * uiScale).dp))
+                        Spacer(modifier = Modifier.width((16 * uiScale).dp))
                         Column {
                             Text("About", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                             Spacer(modifier = Modifier.height((2 * uiScale).dp))
