@@ -4510,7 +4510,8 @@ fun InfusionPosApp(
                     "PRODUCTS" -> "Product Management"
                     "EXPORT" -> "Export Data"
                     "CLOUD_SYNC" -> "Cloud Sync"
-                    "PRINTER" -> "Connections"
+                    "PRINTER" -> "Receipt Thermal Printer"
+                    "CONNECTIONS" -> "Connections"
                     "APPEARANCE" -> "Appearance"
                     "COLOR_PICKER" -> "Custom Color Picker"
                     "NOTIFICATION_SOUND" -> "Sound and Vibrations"
@@ -4550,6 +4551,8 @@ fun InfusionPosApp(
                 settingsSubScreen = when (settingsSubScreen) {
                     "ADD_USER", "EDIT_USER" -> "USERS"
                     "COLOR_PICKER" -> "APPEARANCE"
+                    "PRINTER", "CLOUD_SYNC" -> "CONNECTIONS"
+                    "CONNECTIONS" -> "MAIN"
                     "SOUND_SELECTION", "NOTIFICATION_VIBRATION", "SYSTEM_VIBRATION", "HAPTIC_TRIGGERS", "MULTI_DEVICE_ALERTS" -> "NOTIFICATION_SOUND"
                     else -> "MAIN"
                 }
@@ -10996,7 +10999,7 @@ fun SettingsTab(
                             autoFallbackEnabled = printerAutoFallback
                         )
                         onShowNotification("✅ Thermal printer settings saved!")
-                        settingsSubScreen = "MAIN"
+                        settingsSubScreen = "CONNECTIONS"
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                     shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
@@ -11636,6 +11639,106 @@ fun SettingsTab(
                     }
                 }
             )
+        }
+    } else if (settingsSubScreen == "CONNECTIONS") {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding((16 * uiScale).dp),
+            verticalArrangement = Arrangement.spacedBy((12 * uiScale).dp)
+        ) {
+            // Card 1: Receipt Thermal Printer
+            Card(
+                shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
+                    .clickable { settingsSubScreen = "PRINTER" }
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding((14 * uiScale).dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        SettingsIconBadge(
+                            painter = painterResource(id = R.drawable.wifi),
+                            contentDescription = "Receipt Thermal Printer",
+                            iconColor = Color(0xFF1E88E5),
+                            uiScale = uiScale
+                        )
+                        Spacer(modifier = Modifier.width((16 * uiScale).dp))
+                        Column {
+                            Text("Receipt Thermal Printer", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                            Spacer(modifier = Modifier.height((2 * uiScale).dp))
+                            val connType = prefsManager.getPrinterConnectionType()
+                            val connSummary = if (connType == "BLUETOOTH") {
+                                val btName = prefsManager.getPrinterBluetoothName()
+                                "Bluetooth ($btName) • ${prefsManager.getPrinterPaperWidth()}"
+                            } else {
+                                "Wi-Fi (${prefsManager.getPrinterIpAddress()}:${prefsManager.getPrinterPort()}) • ${prefsManager.getPrinterPaperWidth()}"
+                            }
+                            Text(connSummary, fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    Icon(
+                        painter = painterResource(id = R.drawable.expand),
+                        contentDescription = "Open",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size((18 * uiScale).dp)
+                    )
+                }
+            }
+
+            // Card 2: Cloud Sync
+            Card(
+                shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
+                    .clickable { settingsSubScreen = "CLOUD_SYNC" }
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding((14 * uiScale).dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        SettingsIconBadge(
+                            painter = painterResource(id = R.drawable.mobile_24dp),
+                            contentDescription = "Cloud Sync",
+                            iconColor = Color(0xFF039BE5),
+                            uiScale = uiScale
+                        )
+                        Spacer(modifier = Modifier.width((16 * uiScale).dp))
+                        Column {
+                            Text("Cloud Sync", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                            Spacer(modifier = Modifier.height((2 * uiScale).dp))
+                            val isCloudOn = prefsManager.isCloudSyncEnabled()
+                            val termId = prefsManager.getTerminalId().ifBlank { "TERMINAL_01" }
+                            val cloudSummary = if (isCloudOn) "Enabled • $termId" else "Disabled"
+                            Text("Configure API server URL, terminal ID & background sync ($cloudSummary)", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    Icon(
+                        painter = painterResource(id = R.drawable.expand),
+                        contentDescription = "Open",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size((18 * uiScale).dp)
+                    )
+                }
+            }
         }
     } else if (settingsSubScreen == "EXPORT") {
         var showMainExportMenu by remember { mutableStateOf(false) }
@@ -13848,7 +13951,7 @@ fun SettingsTab(
                         onShowNotification("Cloud Sync disabled.")
                     }
 
-                    settingsSubScreen = "MAIN"
+                    settingsSubScreen = "CONNECTIONS"
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                 shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
@@ -13911,7 +14014,7 @@ fun SettingsTab(
                 }
             }
 
-            // Receipt Thermal Printer
+            // Connections (Thermal Printer & Cloud Sync Hub)
             Card(
                 shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -13920,7 +14023,7 @@ fun SettingsTab(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
-                    .clickable { settingsSubScreen = "PRINTER" }
+                    .clickable { settingsSubScreen = "CONNECTIONS" }
             ) {
                 Row(
                     modifier = Modifier
@@ -13947,7 +14050,10 @@ fun SettingsTab(
                             } else {
                                 "Wi-Fi (${prefsManager.getPrinterIpAddress()}:${prefsManager.getPrinterPort()}) • ${prefsManager.getPrinterPaperWidth()}"
                             }
-                            Text("Wi-Fi & Bluetooth Printer ($connSummary)", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            val isCloudOn = prefsManager.isCloudSyncEnabled()
+                            val termId = prefsManager.getTerminalId().ifBlank { "TERMINAL_01" }
+                            val cloudSummary = if (isCloudOn) "Enabled • $termId" else "Disabled"
+                            Text("Thermal Printer ($connSummary) • Cloud Sync ($cloudSummary)", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                     Icon(
@@ -13989,48 +14095,6 @@ fun SettingsTab(
                             Text("Export Data", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                             Spacer(modifier = Modifier.height((2 * uiScale).dp))
                             Text("Backup database or export Excel / PDF reports", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                    Icon(
-                        painter = painterResource(id = R.drawable.expand),
-                        contentDescription = "Open",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size((18 * uiScale).dp)
-                    )
-                }
-            }
-
-            // 3. Cloud Sync
-            Card(
-                shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
-                    .clickable { settingsSubScreen = "CLOUD_SYNC" }
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding((14 * uiScale).dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                        SettingsIconBadge(
-                            painter = painterResource(id = R.drawable.mobile_24dp),
-                            contentDescription = "Cloud Database & Network Sync",
-                            iconColor = Color(0xFF039BE5),
-                            uiScale = uiScale
-                        )
-                        Spacer(modifier = Modifier.width((16 * uiScale).dp))
-                        Column {
-                            Text("Cloud Sync", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                            Spacer(modifier = Modifier.height((2 * uiScale).dp))
-                            val syncStatusText = if (cloudSyncEnabled) "Enabled (${terminalIdInput})" else "Disabled"
-                            Text("Configure API server URL, terminal ID & background sync ($syncStatusText)", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                     Icon(
