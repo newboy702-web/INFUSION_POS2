@@ -6206,39 +6206,11 @@ fun InventoryItemsTab(
     }
 
     val tableListState = rememberLazyListState()
-    var isTopHeaderVisible by remember { mutableStateOf(true) }
-
-    val nestedScrollConnection = remember {
-        object : NestedScrollConnection {
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                val delta = available.y
-                if (delta < -8f) {
-                    // User is dragging finger UP (scrolling down into table) -> hide top header
-                    isTopHeaderVisible = false
-                } else if (delta > 8f) {
-                    // User is dragging finger DOWN (scrolling up towards top) -> reveal top header
-                    isTopHeaderVisible = true
-                }
-                return Offset.Zero
-            }
-        }
-    }
-
-    LaunchedEffect(tableListState) {
-        snapshotFlow {
-            tableListState.firstVisibleItemIndex == 0 && tableListState.firstVisibleItemScrollOffset == 0
-        }.collect { isAtTop ->
-            if (isAtTop) {
-                isTopHeaderVisible = true
-            }
-        }
-    }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(start = (12 * uiScale).dp, end = (12 * uiScale).dp, top = (4 * uiScale).dp, bottom = (12 * uiScale).dp)
-            .nestedScroll(nestedScrollConnection)
+            .padding(horizontal = (12 * uiScale).dp, vertical = (8 * uiScale).dp)
     ) {
         Card(
             shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
@@ -6249,39 +6221,26 @@ fun InventoryItemsTab(
         ) {
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 val isWidescreen = maxWidth >= 940.dp
-                val isMobilePortrait = maxWidth < 600.dp
                 val contentWidth = if (isWidescreen) maxWidth else (1020 * uiScale).dp
 
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(start = (10 * uiScale).dp, end = (10 * uiScale).dp, top = (4 * uiScale).dp, bottom = (10 * uiScale).dp)
+                        .padding(horizontal = (12 * uiScale).dp, vertical = (10 * uiScale).dp),
+                    verticalArrangement = Arrangement.spacedBy((10 * uiScale).dp)
                 ) {
-                    // 1. COLLAPSIBLE TOP PORTION (Alert Banner, Search Bar)
-                    AnimatedVisibility(
-                        visible = isTopHeaderVisible,
-                        enter = expandVertically() + fadeIn(),
-                        exit = shrinkVertically() + fadeOut()
-                    ) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            // Search Input Bar
-                            PosSearchBar(
-                                query = inventorySearchQuery,
-                                onQueryChange = { inventorySearchQuery = it },
-                                placeholderText = "Search SKU, item name, or category...",
-                                uiScale = uiScale,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(bottom = (8 * uiScale).dp)
-                            )
-                        }
-                    }
+                    // Search Input Bar
+                    PosSearchBar(
+                        query = inventorySearchQuery,
+                        onQueryChange = { inventorySearchQuery = it },
+                        placeholderText = "Search SKU, item name, or category...",
+                        uiScale = uiScale,
+                        modifier = Modifier.fillMaxWidth()
+                    )
 
                     // Category Filter Pills + Inline "+ Add Item" Button
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = (8 * uiScale).dp),
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -6350,15 +6309,15 @@ fun InventoryItemsTab(
                                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    val m01 = if (isWidescreen) Modifier.weight(0.12f) else Modifier.width((100 * uiScale).dp)
+                                    val m01 = if (isWidescreen) Modifier.weight(0.11f) else Modifier.width((100 * uiScale).dp)
                                     val m02 = if (isWidescreen) Modifier.weight(0.20f) else Modifier.width((170 * uiScale).dp)
                                     val m03 = if (isWidescreen) Modifier.weight(0.18f) else Modifier.width((150 * uiScale).dp)
-                                    val m04 = if (isWidescreen) Modifier.weight(0.07f) else Modifier.width((60 * uiScale).dp)
+                                    val m04 = if (isWidescreen) Modifier.weight(0.06f) else Modifier.width((60 * uiScale).dp)
                                     val m05 = if (isWidescreen) Modifier.weight(0.10f) else Modifier.width((95 * uiScale).dp)
                                     val m06 = if (isWidescreen) Modifier.weight(0.11f) else Modifier.width((100 * uiScale).dp)
                                     val m07 = if (isWidescreen) Modifier.weight(0.08f) else Modifier.width((80 * uiScale).dp)
-                                    val m08 = if (isWidescreen) Modifier.weight(0.11f) else Modifier.width((90 * uiScale).dp)
-                                    val m09 = if (isWidescreen) Modifier.weight(0.12f) else Modifier.width((135 * uiScale).dp)
+                                    val m08 = if (isWidescreen) Modifier.weight(0.10f) else Modifier.width((90 * uiScale).dp)
+                                    val m09 = if (isWidescreen) Modifier.weight(0.06f) else Modifier.width((125 * uiScale).dp)
 
                                     Text("SKU / Item ID", fontSize = (12.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer, modifier = m01)
                                     Text("Item Name", fontSize = (12.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer, modifier = m02)
@@ -6407,15 +6366,15 @@ fun InventoryItemsTab(
                                                     .padding(horizontal = 12.dp, vertical = 8.dp),
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
-                                                val m01 = if (isWidescreen) Modifier.weight(0.12f) else Modifier.width((100 * uiScale).dp)
+                                                val m01 = if (isWidescreen) Modifier.weight(0.11f) else Modifier.width((100 * uiScale).dp)
                                                 val m02 = if (isWidescreen) Modifier.weight(0.20f) else Modifier.width((170 * uiScale).dp)
                                                 val m03 = if (isWidescreen) Modifier.weight(0.18f) else Modifier.width((150 * uiScale).dp)
-                                                val m04 = if (isWidescreen) Modifier.weight(0.07f) else Modifier.width((60 * uiScale).dp)
+                                                val m04 = if (isWidescreen) Modifier.weight(0.06f) else Modifier.width((60 * uiScale).dp)
                                                 val m05 = if (isWidescreen) Modifier.weight(0.10f) else Modifier.width((95 * uiScale).dp)
                                                 val m06 = if (isWidescreen) Modifier.weight(0.11f) else Modifier.width((100 * uiScale).dp)
                                                 val m07 = if (isWidescreen) Modifier.weight(0.08f) else Modifier.width((80 * uiScale).dp)
-                                                val m08 = if (isWidescreen) Modifier.weight(0.11f) else Modifier.width((90 * uiScale).dp)
-                                                val m09 = if (isWidescreen) Modifier.weight(0.12f) else Modifier.width((135 * uiScale).dp)
+                                                val m08 = if (isWidescreen) Modifier.weight(0.10f) else Modifier.width((90 * uiScale).dp)
+                                                val m09 = if (isWidescreen) Modifier.weight(0.06f) else Modifier.width((125 * uiScale).dp)
 
                                                 // 1. SKU
                                                 Text(mat.sku, fontSize = (12.5 * uiScale).sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, modifier = m01)
