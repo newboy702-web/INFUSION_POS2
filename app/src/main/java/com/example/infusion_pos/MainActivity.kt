@@ -5,6 +5,7 @@ import android.app.AlarmManager
 import android.app.DatePickerDialog
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.TimePickerDialog
 import android.content.Context
 import android.content.Intent
@@ -505,16 +506,26 @@ fun getSmartQuickCashAmounts(finalDue: Double): List<Double> {
     return result.take(8)
 }
 
-fun sendLowStockNotification(context: Context, itemName: String, stockRemaining: Double, unit: String) {
-    val channel = NotificationChannel(
-        "low_stock_channel",
-        "Low Stock Inventory Alerts",
-        NotificationManager.IMPORTANCE_HIGH
-    ).apply {
-        description = "Notifications for critically low inventory items"
+const val LOW_STOCK_NOTIFICATION_ID = 8888
+
+fun sendLowStockNotification(context: Context, lowStockItems: List<RawMaterialItem>) {
+    val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+
+    if (lowStockItems.isEmpty()) {
+        manager.cancel(LOW_STOCK_NOTIFICATION_ID)
+        return
     }
-    val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-    manager?.createNotificationChannel(channel)
+
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        val channel = NotificationChannel(
+            "low_stock_channel",
+            "Low Stock Inventory Alerts",
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = "Notifications for critically low inventory items"
+        }
+        manager.createNotificationChannel(channel)
+    }
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         if (androidx.core.content.ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -522,21 +533,71 @@ fun sendLowStockNotification(context: Context, itemName: String, stockRemaining:
         }
     }
 
-    val notification = NotificationCompat.Builder(context, "low_stock_channel")
+    val count = lowStockItems.size
+    val titleText = if (count == 1) "⚠️ Low Stock Alert" else "⚠️ Low Stock Alert ($count items)"
+    val contentText = if (count == 1) {
+        val item = lowStockItems.first()
+        "'${item.name}' is critically low (${item.stock} ${item.unit} remaining)!"
+    } else {
+        "$count items are running critically low on stock!"
+    }
+
+    val intent = Intent(context, MainActivity::class.java).apply {
+        flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        putExtra("TARGET_SCREEN", "INVENTORY")
+    }
+
+    val pendingIntentFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    } else {
+        PendingIntent.FLAG_UPDATE_CURRENT
+    }
+
+    val pendingIntent = PendingIntent.getActivity(
+        context,
+        LOW_STOCK_NOTIFICATION_ID,
+        intent,
+        pendingIntentFlags
+    )
+
+    val builder = NotificationCompat.Builder(context, "low_stock_channel")
         .setSmallIcon(R.drawable.inventory)
-        .setContentTitle("⚠️ Low Stock Alert")
-        .setContentText("'$itemName' is critically low ($stockRemaining $unit remaining)!")
-        .setStyle(NotificationCompat.BigTextStyle().bigText("Item '$itemName' is running critically low ($stockRemaining $unit remaining). Please reorder soon!"))
+        .setContentTitle(titleText)
+        .setContentText(contentText)
         .setPriority(NotificationCompat.PRIORITY_HIGH)
         .setAutoCancel(true)
-        .build()
+        .setContentIntent(pendingIntent)
+
+    if (count == 1) {
+        val item = lowStockItems.first()
+        builder.setStyle(
+            NotificationCompat.BigTextStyle()
+                .bigText("Item '${item.name}' is running critically low (${item.stock} ${item.unit} remaining). Please reorder soon!")
+        )
+    } else {
+        val inboxStyle = NotificationCompat.InboxStyle()
+            .setBigContentTitle("⚠️ Low Stock Alert ($count items)")
+            .setSummaryText("Low stock inventory")
+
+        lowStockItems.take(6).forEach { item ->
+            inboxStyle.addLine("• ${item.name}: ${item.stock} ${item.unit} remaining")
+        }
+        if (count > 6) {
+            inboxStyle.addLine("...and ${count - 6} more item(s)")
+        }
+        builder.setStyle(inboxStyle)
+    }
 
     val notificationManager = NotificationManagerCompat.from(context)
     try {
-        notificationManager.notify(itemName.hashCode(), notification)
+        notificationManager.notify(LOW_STOCK_NOTIFICATION_ID, builder.build())
     } catch (e: Exception) {
         e.printStackTrace()
     }
+}
+
+fun sendLowStockNotification(context: Context, itemName: String, stockRemaining: Double, unit: String) {
+    sendLowStockNotification(context, listOf(RawMaterialItem(0, itemName, stockRemaining, unit)))
 }
 
 fun showDatePicker(context: Context, initialDateStr: String, onDateSelected: (String) -> Unit) {
@@ -2565,10 +2626,16 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
 
     fun checkAndTriggerLowStockNotifications(context: Context) {
         try {
-            val lowStockItems = getRawMaterials().filter { it.stock <= it.minStockAlert }
-            for (item in lowStockItems) {
-                sendLowStockNotification(context, item.name, item.stock, item.unit)
+            val allMaterials = getRawMaterials()
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            manager?.let { mgr ->
+                for (mat in allMaterials) {
+                    mgr.cancel(mat.name.hashCode())
+                }
             }
+
+            val lowStockItems = allMaterials.filter { it.stock <= it.minStockAlert }
+            sendLowStockNotification(context, lowStockItems)
         } catch (e: Exception) {
             e.printStackTrace()
         }
@@ -3934,6 +4001,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+    }
+
     override fun onDestroy() {
         super.onDestroy()
         try {
@@ -4210,13 +4282,6 @@ fun InfusionPosApp(
     }
 
     val activity = context as? android.app.Activity
-    LaunchedEffect(activity?.intent) {
-        val target = activity?.intent?.getStringExtra("TARGET_SCREEN")
-        if (target == "PENDING") {
-            selectedTab = 1 // Pending tab index
-            activity?.intent?.removeExtra("TARGET_SCREEN")
-        }
-    }
 
     val isUdpEnabled = prefsManager.isUdpBroadcastEnabled()
     DisposableEffect(isUdpEnabled, currentDeviceId) {
@@ -4402,6 +4467,28 @@ fun InfusionPosApp(
         listOf("Checkout", "Pending", "Order History")
     } else {
         allTabs
+    }
+
+    LaunchedEffect(activity?.intent, activity?.intent?.getStringExtra("TARGET_SCREEN")) {
+        val currentIntent = activity?.intent
+        val target = currentIntent?.getStringExtra("TARGET_SCREEN")
+        if (target != null) {
+            val targetTabName = when (target) {
+                "PENDING" -> "Pending"
+                "INVENTORY" -> "Inventory"
+                else -> null
+            }
+            if (targetTabName != null) {
+                val targetIndex = visibleTabs.indexOf(targetTabName)
+                if (targetIndex >= 0) {
+                    selectedTab = targetIndex
+                    if (tabHistory.isEmpty() || tabHistory.last() != targetIndex) {
+                        tabHistory.add(targetIndex)
+                    }
+                }
+            }
+            currentIntent.removeExtra("TARGET_SCREEN")
+        }
     }
 
     val activeTabName = visibleTabs.getOrElse(selectedTab) { visibleTabs.first() }
@@ -6070,11 +6157,6 @@ fun InventoryItemsTab(
     var matCostInput by rememberSaveable { mutableStateOf("") }
     var minAlertInput by rememberSaveable { mutableStateOf("10.0") }
 
-    val lowStockItems = remember(rawMaterials) {
-        rawMaterials.filter { it.stock <= it.minStockAlert }
-    }
-    val lowStockItemsCount = lowStockItems.size
-
     LaunchedEffect(rawMaterials) {
         dbHelper.checkAndTriggerLowStockNotifications(context)
     }
@@ -6182,40 +6264,6 @@ fun InventoryItemsTab(
                         exit = shrinkVertically() + fadeOut()
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
-                            // Low Stock Alert Banner
-                            if (lowStockItemsCount > 0) {
-                                Card(
-                                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
-                                    colors = CardDefaults.cardColors(containerColor = Color(0xFFFFEBEE)),
-                                    border = BorderStroke(1.dp, PaletteRed),
-                                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                                    modifier = Modifier.fillMaxWidth().padding(bottom = (8 * uiScale).dp).clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(
-                                            horizontal = if (isMobilePortrait) (8 * uiScale).dp else (10 * uiScale).dp,
-                                            vertical = if (isMobilePortrait) (3 * uiScale).dp else (6 * uiScale).dp
-                                        ),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(
-                                            painter = painterResource(id = R.drawable.warning),
-                                            contentDescription = "Warning Alert",
-                                            tint = PaletteRed,
-                                            modifier = Modifier.size(if (isMobilePortrait) (14 * uiScale).dp else (18 * uiScale).dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(if (isMobilePortrait) 4.dp else 6.dp))
-                                        Text(
-                                            text = "Attention: $lowStockItemsCount item(s) are running critically low on stock! Please reorder soon.",
-                                            fontSize = if (isMobilePortrait) (10.5 * uiScale).sp else (11.5 * uiScale).sp,
-                                            lineHeight = if (isMobilePortrait) (13 * uiScale).sp else TextUnit.Unspecified,
-                                            color = PaletteRed,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                }
-                            }
-
                             // Search Input Bar
                             PosSearchBar(
                                 query = inventorySearchQuery,
@@ -12733,43 +12781,52 @@ fun SettingsTab(
                     Column(verticalArrangement = Arrangement.spacedBy((6 * uiScale).dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp)) {
                             Text("R", fontSize = (12 * uiScale).sp, fontWeight = FontWeight.Bold, color = PaletteRed, modifier = Modifier.width((16 * uiScale).dp))
-                            Slider(
+                            OneUiSlider(
                                 value = redVal,
                                 onValueChange = {
                                     redVal = it
                                     applyRgbChange(it, greenVal, blueVal)
                                 },
                                 valueRange = 0f..255f,
-                                modifier = Modifier.weight(1f),
-                                colors = SliderDefaults.colors(thumbColor = PaletteRed, activeTrackColor = PaletteRed)
+                                activeTrackColor = PaletteRed,
+                                inactiveTrackColor = PaletteRed.copy(alpha = 0.18f),
+                                thumbColor = MaterialTheme.colorScheme.surface,
+                                borderColor = PaletteRed,
+                                modifier = Modifier.weight(1f)
                             )
                         }
 
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp)) {
                             Text("G", fontSize = (12 * uiScale).sp, fontWeight = FontWeight.Bold, color = PaletteGreen, modifier = Modifier.width((16 * uiScale).dp))
-                            Slider(
+                            OneUiSlider(
                                 value = greenVal,
                                 onValueChange = {
                                     greenVal = it
                                     applyRgbChange(redVal, it, blueVal)
                                 },
                                 valueRange = 0f..255f,
-                                modifier = Modifier.weight(1f),
-                                colors = SliderDefaults.colors(thumbColor = PaletteGreen, activeTrackColor = PaletteGreen)
+                                activeTrackColor = PaletteGreen,
+                                inactiveTrackColor = PaletteGreen.copy(alpha = 0.18f),
+                                thumbColor = MaterialTheme.colorScheme.surface,
+                                borderColor = PaletteGreen,
+                                modifier = Modifier.weight(1f)
                             )
                         }
 
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp)) {
                             Text("B", fontSize = (12 * uiScale).sp, fontWeight = FontWeight.Bold, color = Color(0xFF2B6CB0), modifier = Modifier.width((16 * uiScale).dp))
-                            Slider(
+                            OneUiSlider(
                                 value = blueVal,
                                 onValueChange = {
                                     blueVal = it
                                     applyRgbChange(redVal, greenVal, it)
                                 },
                                 valueRange = 0f..255f,
-                                modifier = Modifier.weight(1f),
-                                colors = SliderDefaults.colors(thumbColor = Color(0xFF2B6CB0), activeTrackColor = Color(0xFF2B6CB0))
+                                activeTrackColor = Color(0xFF2B6CB0),
+                                inactiveTrackColor = Color(0xFF2B6CB0).copy(alpha = 0.18f),
+                                thumbColor = MaterialTheme.colorScheme.surface,
+                                borderColor = Color(0xFF2B6CB0),
+                                modifier = Modifier.weight(1f)
                             )
                         }
                     }
