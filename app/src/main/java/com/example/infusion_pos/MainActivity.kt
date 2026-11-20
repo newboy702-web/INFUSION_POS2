@@ -4581,6 +4581,7 @@ fun InfusionPosApp(
     var addStaffTriggerCount by remember { mutableIntStateOf(0) }
     var addCategoryTriggerCount by remember { mutableIntStateOf(0) }
     var addProductTriggerCount by remember { mutableIntStateOf(0) }
+    var addInventoryItemTriggerCount by remember { mutableIntStateOf(0) }
 
     BackHandler(enabled = true) {
         if (showExitAppDialog) {
@@ -4864,6 +4865,36 @@ fun InfusionPosApp(
                                         maxLines = 1
                                     )
                                 }
+                            } else if (activeTabName == "Inventory") {
+                                Button(
+                                    onClick = { addInventoryItemTriggerCount++ },
+                                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                                    shape = CircleShape,
+                                    contentPadding = PaddingValues(horizontal = (12 * uiScale).dp, vertical = (4 * uiScale).dp),
+                                    modifier = Modifier
+                                        .padding(end = (8 * uiScale).dp)
+                                        .height((36 * uiScale).dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy((4 * uiScale).dp)
+                                    ) {
+                                        Text(
+                                            text = "+",
+                                            fontSize = (14 * uiScale).sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color.White
+                                        )
+                                        Text(
+                                            text = "Add Item",
+                                            fontSize = (12 * uiScale).sp,
+                                            color = Color.White,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+                                }
                             } else if (activeTabName == "Settings" && settingsSubScreen == "SOUND_SELECTION") {
                                 OutlinedButton(
                                     onClick = { testSoundTriggerCount++ },
@@ -5001,6 +5032,7 @@ fun InfusionPosApp(
                                         dbHelper = dbHelper,
                                         refreshTrigger = refreshTrigger,
                                         uiScale = uiScale,
+                                        addInventoryItemTrigger = addInventoryItemTriggerCount,
                                         onShowNotification = { msg -> showNotification(msg) },
                                         onRequestRefresh = { refreshTrigger++ }
                                     )
@@ -6135,6 +6167,7 @@ fun InventoryItemsTab(
     dbHelper: DatabaseHelper,
     refreshTrigger: Int = 0,
     uiScale: Float,
+    addInventoryItemTrigger: Int = 0,
     onShowNotification: (String) -> Unit = {},
     @Suppress("UNUSED_PARAMETER") onRequestRefresh: () -> Unit = {}
 ) {
@@ -6156,6 +6189,18 @@ fun InventoryItemsTab(
     var matSkuInput by rememberSaveable { mutableStateOf("") }
     var matCostInput by rememberSaveable { mutableStateOf("") }
     var minAlertInput by rememberSaveable { mutableStateOf("10.0") }
+
+    LaunchedEffect(addInventoryItemTrigger) {
+        if (addInventoryItemTrigger > 0) {
+            matNameInput = ""
+            matSkuInput = getNextSequentialSku(rawMaterials)
+            matCategoryInput = "Raw Ingredients"
+            matCostInput = ""
+            minAlertInput = "10.0"
+            matUnitInput = "pcs"
+            showAddMaterialDialog = true
+        }
+    }
 
     LaunchedEffect(rawMaterials) {
         dbHelper.checkAndTriggerLowStockNotifications(context)
@@ -6238,53 +6283,36 @@ fun InventoryItemsTab(
                         modifier = Modifier.fillMaxWidth()
                     )
 
-                    // Category Filter Pills + Inline "+ Add Item" Button
+                    // Full-Width Category Filter Pill Row
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .weight(1f)
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy((6 * uiScale).dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            filterPillOptions.forEach { filterOpt ->
-                                val isSelected = selectedInventoryFilter.equals(filterOpt, ignoreCase = true)
-                                FilterChip(
-                                    selected = isSelected,
-                                    onClick = { selectedInventoryFilter = filterOpt },
-                                    label = { Text(filterOpt, fontSize = (11.5 * uiScale).sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium) },
-                                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                        selectedLabelColor = Color.White,
-                                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                        labelColor = MaterialTheme.colorScheme.onSurface
+                        filterPillOptions.forEach { filterOpt ->
+                            val isSelected = selectedInventoryFilter.equals(filterOpt, ignoreCase = true)
+                            FilterChip(
+                                selected = isSelected,
+                                onClick = { selectedInventoryFilter = filterOpt },
+                                label = {
+                                    Text(
+                                        text = filterOpt,
+                                        fontSize = (11.5 * uiScale).sp,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        maxLines = 1,
+                                        softWrap = false
                                     )
+                                },
+                                shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                    selectedLabelColor = Color.White,
+                                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                    labelColor = MaterialTheme.colorScheme.onSurface
                                 )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.width(8.dp))
-
-                        Button(
-                            onClick = {
-                                matNameInput = ""
-                                matSkuInput = getNextSequentialSku(rawMaterials)
-                                matCategoryInput = "Raw Ingredients"
-                                matCostInput = ""
-                                minAlertInput = "10.0"
-                                matUnitInput = "pcs"
-                                showAddMaterialDialog = true
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                        ) {
-                            Text("+ Add Item", fontSize = (11.5 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1)
+                            )
                         }
                     }
 
