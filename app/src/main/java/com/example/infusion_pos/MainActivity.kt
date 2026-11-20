@@ -12635,9 +12635,9 @@ fun SettingsTab(
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding((16 * uiScale).dp),
-            verticalArrangement = Arrangement.spacedBy((16 * uiScale).dp)
+            verticalArrangement = Arrangement.spacedBy((12 * uiScale).dp)
         ) {
-            // Card 1: Active Custom Color Header Preview
+            // Card 1: Active Custom Color & Live System Theme Preview
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
@@ -12656,33 +12656,90 @@ fun SettingsTab(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "🎨 Custom Color Preview",
-                                fontSize = (17 * uiScale).sp,
+                                text = "Custom Color Preview",
+                                fontSize = (16 * uiScale).sp,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                softWrap = false
                             )
                             Spacer(modifier = Modifier.height((2 * uiScale).dp))
                             Text(
-                                text = "Adjust RGB values, enter a hex code, or choose from preset swatches to personalize system colors.",
+                                text = "Live swatch & hex preview",
                                 fontSize = (12 * uiScale).sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
 
-                        Surface(
-                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
-                            color = activeParsedColor,
-                            border = BorderStroke(2.dp, MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier.size(width = (72 * uiScale).dp, height = (42 * uiScale).dp)
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text(
-                                    text = "#${customHexInput.take(6).uppercase(Locale.US)}",
-                                    fontSize = (10 * uiScale).sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White
-                                )
+                            // Circular Color Swatch
+                            Surface(
+                                shape = CircleShape,
+                                color = activeParsedColor,
+                                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outlineVariant),
+                                modifier = Modifier.size((36 * uiScale).dp)
+                            ) {}
+
+                            // Hex Badge Pill
+                            Surface(
+                                shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                                color = activeParsedColor,
+                                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f)),
+                                modifier = Modifier.height((36 * uiScale).dp)
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.padding(horizontal = (12 * uiScale).dp)
+                                ) {
+                                    Text(
+                                        text = "#${customHexInput.take(6).uppercase(Locale.US)}",
+                                        fontSize = (11.5 * uiScale).sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
                             }
+                        }
+                    }
+
+                    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+
+                    // Live System Theme Preview Row
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy((10 * uiScale).dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Button(
+                            onClick = {},
+                            colors = ButtonDefaults.buttonColors(containerColor = activeParsedColor),
+                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                            modifier = Modifier.height((38 * uiScale).dp)
+                        ) {
+                            Text("Primary Theme Action", color = Color.White, fontSize = (12 * uiScale).sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                        }
+
+                        Surface(
+                            color = activeParsedColor.copy(alpha = 0.16f),
+                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                            border = BorderStroke(1.dp, activeParsedColor.copy(alpha = 0.4f))
+                        ) {
+                            Text(
+                                text = "POS Container Badge",
+                                color = activeParsedColor,
+                                fontSize = (12 * uiScale).sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = (12 * uiScale).dp, vertical = (6 * uiScale).dp)
+                            )
                         }
                     }
                 }
@@ -12900,47 +12957,7 @@ fun SettingsTab(
                 }
             }
 
-            // Card 5: Live UI Component Preview
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
-                shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding((16 * uiScale).dp),
-                    verticalArrangement = Arrangement.spacedBy((10 * uiScale).dp)
-                ) {
-                    Text("Live System Theme Preview", fontSize = (14 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy((10 * uiScale).dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Button(
-                            onClick = {},
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
-                            modifier = Modifier.height((42 * uiScale).dp)
-                        ) {
-                            Text("Primary Button", color = Color.White, fontSize = (12.5 * uiScale).sp, fontWeight = FontWeight.Bold)
-                        }
 
-                        Surface(
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
-                        ) {
-                            Text(
-                                text = "Container Badge",
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                fontSize = (12 * uiScale).sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = (12 * uiScale).dp, vertical = (6 * uiScale).dp)
-                            )
-                        }
-                    }
-                }
-            }
 
             // Bottom Action Button: Save & Return to Appearance
             Button(
