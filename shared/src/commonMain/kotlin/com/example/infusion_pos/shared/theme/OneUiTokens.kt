@@ -8,7 +8,7 @@ import androidx.compose.ui.unit.sp
 
 object OneUiTokens {
     // Corner Radii
-    val FocusBlockCornerRadius: Dp = 26.dp
+    val FocusBlockCornerRadius: Dp = 24.dp
     val FocusBlockShape: RoundedCornerShape = RoundedCornerShape(FocusBlockCornerRadius)
 
     val PillCornerPercent: Int = 50

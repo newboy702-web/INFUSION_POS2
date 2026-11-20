@@ -1,8 +1,14 @@
 package com.example.infusion_pos.shared.components
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
@@ -15,10 +21,13 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -157,6 +166,78 @@ fun PosSearchBar(
                     ),
                     shape = shape
                 )
+            }
+        )
+    }
+}
+
+/**
+ * Standard Samsung One UI Pill-Track Slider with Circular Thumb and Accent Border.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun OneUiSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
+    steps: Int = 0,
+    onValueChangeFinished: (() -> Unit)? = null,
+    leadingIcon: @Composable (() -> Unit)? = null,
+    activeTrackColor: Color = MaterialTheme.colorScheme.primary,
+    inactiveTrackColor: Color = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
+    thumbColor: Color = MaterialTheme.colorScheme.surface,
+    borderColor: Color = MaterialTheme.colorScheme.primary
+) {
+    androidx.compose.foundation.layout.Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)
+    ) {
+        if (leadingIcon != null) {
+            leadingIcon()
+        }
+        androidx.compose.material3.Slider(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = Modifier.weight(1f),
+            enabled = enabled,
+            valueRange = valueRange,
+            steps = steps,
+            onValueChangeFinished = onValueChangeFinished,
+            thumb = {
+                Box(
+                    modifier = Modifier
+                        .size(22.dp)
+                        .shadow(elevation = 2.dp, shape = CircleShape)
+                        .clip(CircleShape)
+                        .background(if (enabled) thumbColor else MaterialTheme.colorScheme.surfaceVariant)
+                        .border(
+                            width = 3.dp,
+                            color = if (enabled) borderColor else MaterialTheme.colorScheme.outlineVariant,
+                            shape = CircleShape
+                        )
+                )
+            },
+            track = { _ ->
+                val rangeSpan = (valueRange.endInclusive - valueRange.start).coerceAtLeast(0.0001f)
+                val fraction = ((value - valueRange.start) / rangeSpan).coerceIn(0f, 1f)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(14.dp)
+                        .clip(CircleShape)
+                        .background(if (enabled) inactiveTrackColor else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .fillMaxWidth(fraction)
+                            .clip(CircleShape)
+                            .background(if (enabled) activeTrackColor else MaterialTheme.colorScheme.outlineVariant)
+                    )
+                }
             }
         )
     }
