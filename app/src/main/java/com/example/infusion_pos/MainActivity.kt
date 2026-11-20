@@ -7117,16 +7117,29 @@ fun RecipeBOMTab(
         }
     }
 
-    val filteredProducts = remember(products, recipeBOM, recipeSearchQuery) {
-        if (recipeSearchQuery.isBlank()) {
-            products
-        } else {
-            products.filter { prod ->
+    var selectedBomFilter by rememberSaveable { mutableStateOf("All") }
+
+    val bomCategories = remember(products) {
+        listOf("All") + (products.map { it.category } + listOf(
+            "Classic Coffee", "Non-Coffee", "Signature Infusions", "Botanical Brews",
+            "All-Day Breakfast", "Pasta Specials", "Mains & Sandwiches", "Savory Snacks",
+            "Add-on Extras", "Pastries", "Souvenirs"
+        )).distinct().filter { it.isNotBlank() }
+    }
+
+    val filteredProducts = remember(products, recipeBOM, recipeSearchQuery, selectedBomFilter) {
+        var res = products
+        if (!selectedBomFilter.equals("All", ignoreCase = true)) {
+            res = res.filter { it.category.equals(selectedBomFilter, ignoreCase = true) }
+        }
+        if (recipeSearchQuery.isNotBlank()) {
+            res = res.filter { prod ->
                 prod.name.contains(recipeSearchQuery, ignoreCase = true) ||
                 prod.category.contains(recipeSearchQuery, ignoreCase = true) ||
                 recipeBOM.any { bom -> bom.productId == prod.id && bom.inventoryName.contains(recipeSearchQuery, ignoreCase = true) }
             }
         }
+        res
     }
 
     val groupedProducts = filteredProducts.groupBy { it.category }.toList()
@@ -7254,6 +7267,46 @@ fun RecipeBOMTab(
                         }
                     }
                 }
+            }
+        }
+
+        // Horizontal Pill Filter Row
+        LazyRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = (8 * uiScale).dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            items(bomCategories) { cat ->
+                val isSelected = selectedBomFilter.equals(cat, ignoreCase = true)
+                FilterChip(
+                    selected = isSelected,
+                    onClick = {
+                        selectedBomFilter = cat
+                        if (!cat.equals("All", ignoreCase = true)) {
+                            expandedCategories[cat] = true
+                        }
+                    },
+                    label = {
+                        Text(
+                            text = cat,
+                            fontSize = (11.5 * uiScale).sp,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    },
+                    shape = CircleShape,
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = MaterialTheme.colorScheme.primary,
+                        selectedLabelColor = Color.White,
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        labelColor = MaterialTheme.colorScheme.onSurface
+                    ),
+                    border = null
+                )
             }
         }
 
