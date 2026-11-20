@@ -3900,6 +3900,7 @@ class MainActivity : ComponentActivity() {
         }
 
         setupNetworkConnectivityObserver()
+        dbHelper.checkAndTriggerLowStockNotifications(this)
 
         setContent {
             var currentUser by rememberSaveable(stateSaver = UserSaver) { mutableStateOf(prefsManager.getUserSession()) }
@@ -4972,7 +4973,6 @@ fun InfusionPosApp(
                                         isRefreshing = true
                                         refreshTrigger++
                                         productList = dbHelper.getAllProducts()
-                                        dbHelper.checkAndTriggerLowStockNotifications(context)
                                         com.example.infusion_pos.sync.SyncScheduler.scheduleImmediateSync(context)
                                         delay(500)
                                         isRefreshing = false
