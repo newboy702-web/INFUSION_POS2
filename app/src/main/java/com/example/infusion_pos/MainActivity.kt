@@ -12,6 +12,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import com.example.infusion_pos.shared.theme.OneUiTokens
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -4246,13 +4247,16 @@ fun InfusionPosApp(
                 prefsManager = prefsManager
             )
 
-            activeOrderBanner = IncomingOrderAlertData(
-                orderId = orderId,
-                customerName = customerName,
-                cashierName = cashierName,
-                stationName = stationName,
-                total = total
-            )
+            val isViewingPending = selectedTab == 1
+            if (!isViewingPending) {
+                activeOrderBanner = IncomingOrderAlertData(
+                    orderId = orderId,
+                    customerName = customerName,
+                    cashierName = cashierName,
+                    stationName = stationName,
+                    total = total
+                )
+            }
 
             OrderNotificationHelper.showPendingOrderNotification(
                 context = context,
@@ -5101,101 +5105,148 @@ fun InfusionPosApp(
                         }
                     }
 
-                    // Multi-Device Incoming Order Alert Floating Top Banner
+                    // Multi-Device Incoming Order Alert Floating Top Banner (Samsung One UI Heads-Up Floating Pill)
+                    val dismissState = rememberSwipeToDismissBoxState(
+                        confirmValueChange = { value ->
+                            if (value != SwipeToDismissBoxValue.Settled) {
+                                activeOrderBanner = null
+                                true
+                            } else false
+                        }
+                    )
+
+                    LaunchedEffect(activeOrderBanner) {
+                        if (activeOrderBanner != null) {
+                            kotlinx.coroutines.delay(5000L)
+                            if (activeOrderBanner != null) {
+                                activeOrderBanner = null
+                            }
+                        }
+                    }
+
                     AnimatedVisibility(
                         visible = activeOrderBanner != null,
                         enter = slideInVertically(initialOffsetY = { -it }) + fadeIn(),
                         exit = slideOutVertically(targetOffsetY = { -it }) + fadeOut(),
                         modifier = Modifier
                             .align(Alignment.TopCenter)
-                            .padding(top = (16 * uiScale).dp, start = (16 * uiScale).dp, end = (16 * uiScale).dp)
-                            .zIndex(200f)
+                            .statusBarsPadding()
+                            .padding(horizontal = (16 * uiScale).dp, vertical = (8 * uiScale).dp)
+                            .zIndex(10f)
                     ) {
                         activeOrderBanner?.let { banner ->
-                            Surface(
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                shape = RoundedCornerShape(20.dp),
-                                shadowElevation = 10.dp,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
+                            SwipeToDismissBox(
+                                state = dismissState,
+                                backgroundContent = {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .background(Color.Transparent)
+                                    )
+                                },
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(20.dp))
-                                    .clickable {
-                                        activeOrderBanner = null
-                                        selectedTab = 1
+                                    .pointerInput(Unit) {
+                                        detectVerticalDragGestures { _, dragAmount ->
+                                            if (dragAmount < -10f) {
+                                                activeOrderBanner = null
+                                            }
+                                        }
                                     }
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = (14 * uiScale).dp, vertical = (10 * uiScale).dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
+                                Surface(
+                                    color = MaterialTheme.colorScheme.surface,
+                                    contentColor = MaterialTheme.colorScheme.onSurface,
+                                    shape = RoundedCornerShape(24.dp),
+                                    shadowElevation = 6.dp,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(24.dp))
+                                        .clickable {
+                                            activeOrderBanner = null
+                                            selectedTab = 1
+                                        }
                                 ) {
                                     Row(
-                                        modifier = Modifier.weight(1f).padding(end = (8 * uiScale).dp),
+                                        modifier = Modifier.padding(horizontal = (16 * uiScale).dp, vertical = (12 * uiScale).dp),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy((10 * uiScale).dp)
+                                        horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size((36 * uiScale).dp)
-                                                .background(MaterialTheme.colorScheme.primary, CircleShape),
-                                            contentAlignment = Alignment.Center
+                                        Row(
+                                            modifier = Modifier.weight(1f).padding(end = (8 * uiScale).dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy((12 * uiScale).dp)
                                         ) {
-                                            Icon(
-                                                painter = painterResource(id = R.drawable.payments_24),
-                                                contentDescription = "New Order Alert",
-                                                tint = Color.White,
-                                                modifier = Modifier.size((20 * uiScale).dp)
-                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .size((40 * uiScale).dp)
+                                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f), CircleShape),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    painter = painterResource(id = R.drawable.payments_24),
+                                                    contentDescription = "New Order Alert",
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size((22 * uiScale).dp)
+                                                )
+                                            }
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = "New Pending Order",
+                                                    fontSize = (14 * uiScale).sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                    maxLines = 1
+                                                )
+                                                Spacer(modifier = Modifier.height(2.dp))
+                                                val stationInfo = if (banner.stationName.isNotBlank()) " (${banner.stationName})" else ""
+                                                Text(
+                                                    text = "${banner.customerName.ifBlank { "Order #${banner.orderId}" }} • ₱${String.format(Locale.US, "%.2f", banner.total)} • by ${banner.cashierName}$stationInfo",
+                                                    fontSize = (12 * uiScale).sp,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
                                         }
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            val stationInfo = if (banner.stationName.isNotBlank()) " (${banner.stationName})" else ""
-                                            Text(
-                                                text = "New Order from ${banner.cashierName}$stationInfo",
-                                                fontSize = (13 * uiScale).sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Text(
-                                                text = "${banner.customerName.ifBlank { "Order #${banner.orderId}" }} • ₱${String.format(Locale.US, "%.2f", banner.total)}",
-                                                fontSize = (11.5 * uiScale).sp,
-                                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                    }
 
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy((4 * uiScale).dp)
-                                    ) {
-                                        TextButton(
-                                            onClick = { activeOrderBanner = null },
-                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp)
                                         ) {
-                                            Text(
-                                                text = "Dismiss",
-                                                fontSize = (11.5 * uiScale).sp,
-                                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                                            )
-                                        }
-                                        Button(
-                                            onClick = {
-                                                activeOrderBanner = null
-                                                selectedTab = 1
-                                            },
-                                            shape = RoundedCornerShape(12.dp),
-                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                                        ) {
-                                            Text(
-                                                text = "View",
-                                                fontSize = (11.5 * uiScale).sp,
-                                                fontWeight = FontWeight.Bold
-                                            )
+                                            Button(
+                                                onClick = {
+                                                    activeOrderBanner = null
+                                                    selectedTab = 1
+                                                },
+                                                colors = ButtonDefaults.buttonColors(
+                                                    containerColor = MaterialTheme.colorScheme.primary,
+                                                    contentColor = MaterialTheme.colorScheme.onPrimary
+                                                ),
+                                                shape = OneUiTokens.PillShape,
+                                                contentPadding = PaddingValues(horizontal = (14 * uiScale).dp, vertical = (6 * uiScale).dp),
+                                                modifier = Modifier.height((36 * uiScale).dp)
+                                            ) {
+                                                Text(
+                                                    text = "View",
+                                                    fontSize = (13 * uiScale).sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1
+                                                )
+                                            }
+
+                                            IconButton(
+                                                onClick = { activeOrderBanner = null },
+                                                modifier = Modifier.size((28 * uiScale).dp)
+                                            ) {
+                                                Text(
+                                                    text = "✕",
+                                                    fontSize = (13 * uiScale).sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
                                         }
                                     }
                                 }
