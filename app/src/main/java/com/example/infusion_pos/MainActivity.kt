@@ -21,6 +21,8 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.FileProvider
 import androidx.activity.ComponentActivity
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.withContext
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -798,7 +800,37 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
             if (!userCols.contains("theme_mode")) {
                 try { db.execSQL("ALTER TABLE users ADD COLUMN theme_mode TEXT NOT NULL DEFAULT 'LIGHT'") } catch (_: Exception) {}
             }
+            ensureIndexesExist(db)
         } catch (_: Exception) {}
+    }
+
+    private fun ensureIndexesExist(db: SQLiteDatabase) {
+        try {
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_order_history_timestamp ON order_history(timestamp)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_order_history_is_synced ON order_history(is_synced)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_order_history_cloud_id ON order_history(cloud_id)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_pending_orders_timestamp ON pending_orders(timestamp)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_pending_orders_cloud_id ON pending_orders(cloud_id)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_recipe_bom_product_id ON recipe_bom(product_id)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_recipe_bom_inventory_id ON recipe_bom(inventory_id)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_products_category ON products(category)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_inventory_materials_name ON inventory_materials(name)")
+        } catch (_: Exception) {}
+    }
+
+    fun getPendingOrdersCount(): Int {
+        var count = 0
+        try {
+            val db = readableDatabase
+            db.rawQuery("SELECT COUNT(*) FROM pending_orders", null).use { cursor ->
+                if (cursor.moveToFirst()) {
+                    count = cursor.getInt(0)
+                }
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+        return count
     }
 
     init {
@@ -806,6 +838,7 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
         try {
             val db = writableDatabase
             ensureColumnsExist(db)
+            ensureIndexesExist(db)
             val cursor = db.rawQuery("SELECT COUNT(*) FROM inventory_materials WHERE sku LIKE 'SKU-%' OR sku LIKE '%-101' OR sku = '' OR sku IS NULL", null)
             cursor.use {
                 if (it.moveToFirst() && it.getInt(0) > 0) {
@@ -3895,13 +3928,18 @@ class MainActivity : ComponentActivity() {
             android.util.Log.d("AutoSync", "[Lifecycle] App startup: Cloud sync enabled. Registering periodic & immediate background sync...")
             com.example.infusion_pos.sync.SyncScheduler.schedulePeriodicSync(this)
             com.example.infusion_pos.sync.SyncScheduler.scheduleImmediateSync(this)
-            dbHelper.syncUnsyncedOrdersToCloud(this)
         } else {
             android.util.Log.d("AutoSync", "[Lifecycle] App startup: Cloud sync is disabled in preferences.")
         }
 
         setupNetworkConnectivityObserver()
-        dbHelper.checkAndTriggerLowStockNotifications(this)
+
+        lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            if (prefsManager.isCloudSyncEnabled()) {
+                dbHelper.syncUnsyncedOrdersToCloud(this@MainActivity)
+            }
+            dbHelper.checkAndTriggerLowStockNotifications(this@MainActivity)
+        }
 
         setContent {
             var currentUser by rememberSaveable(stateSaver = UserSaver) { mutableStateOf(prefsManager.getUserSession()) }
@@ -4247,16 +4285,8 @@ fun InfusionPosApp(
                 prefsManager = prefsManager
             )
 
-            val isViewingPending = selectedTab == 1
-            if (!isViewingPending) {
-                activeOrderBanner = IncomingOrderAlertData(
-                    orderId = orderId,
-                    customerName = customerName,
-                    cashierName = cashierName,
-                    stationName = stationName,
-                    total = total
-                )
-            }
+            // In-app floating popup banner disabled per user request.
+            // Alerts are delivered via Android System Notification & Top App Bar Pending Pill badge.
 
             OrderNotificationHelper.showPendingOrderNotification(
                 context = context,
@@ -4275,6 +4305,9 @@ fun InfusionPosApp(
 
     LaunchedEffect(Unit) {
         OrderNotificationHelper.createNotificationChannel(context)
+        if (prefsManager.isBackgroundSyncEnabled()) {
+            com.example.infusion_pos.sync.OrderBackgroundService.startService(context)
+        }
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
             if (androidx.core.content.ContextCompat.checkSelfPermission(
                     context,
@@ -4296,16 +4329,20 @@ fun InfusionPosApp(
             context = context,
             currentDeviceId = currentDeviceId
         ) { order ->
-            dbHelper.insertOrUpdatePendingOrder(order)
-            refreshTrigger++
-            triggerIncomingOrderAlert(
-                orderId = order.id,
-                customerName = order.customerName,
-                cashierName = order.cashierName,
-                stationName = order.stationName,
-                total = order.total,
-                createdByDeviceId = order.createdByDeviceId
-            )
+            scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                dbHelper.insertOrUpdatePendingOrder(order)
+                withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    refreshTrigger++
+                    triggerIncomingOrderAlert(
+                        orderId = order.id,
+                        customerName = order.customerName,
+                        cashierName = order.cashierName,
+                        stationName = order.stationName,
+                        total = order.total,
+                        createdByDeviceId = order.createdByDeviceId
+                    )
+                }
+            }
         }
 
         onDispose {
@@ -4320,60 +4357,88 @@ fun InfusionPosApp(
         if (!isCloudSyncEnabled) return@DisposableEffect onDispose {}
 
         val pReg = com.example.infusion_pos.sync.FirestoreSyncManager.listenToProductsRealtime(storeId) { cloudProducts ->
-            dbHelper.syncProductsFromCloud(cloudProducts)
-            refreshTrigger++
+            scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                dbHelper.syncProductsFromCloud(cloudProducts)
+                withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    refreshTrigger++
+                }
+            }
         }
         val cReg = com.example.infusion_pos.sync.FirestoreSyncManager.listenToCategoriesRealtime(storeId) { cloudCategories ->
-            dbHelper.syncCategoriesFromCloud(cloudCategories)
-            refreshTrigger++
+            scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                dbHelper.syncCategoriesFromCloud(cloudCategories)
+                withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    refreshTrigger++
+                }
+            }
         }
         val iReg = com.example.infusion_pos.sync.FirestoreSyncManager.listenToInventoryRealtime(storeId) { cloudInventory ->
-            dbHelper.syncInventoryFromCloud(cloudInventory)
-            refreshTrigger++
+            scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                dbHelper.syncInventoryFromCloud(cloudInventory)
+                withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    refreshTrigger++
+                }
+            }
         }
         val oReg = com.example.infusion_pos.sync.FirestoreSyncManager.listenToOrdersRealtime(storeId) { cloudOrders ->
-            dbHelper.syncOrdersFromCloud(cloudOrders)
-            refreshTrigger++
+            scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                dbHelper.syncOrdersFromCloud(cloudOrders)
+                withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    refreshTrigger++
+                }
+            }
         }
         val poReg = com.example.infusion_pos.sync.FirestoreSyncManager.listenToPendingOrdersRealtime(storeId) { cloudPendingOrders ->
-            dbHelper.syncPendingOrdersFromCloud(cloudPendingOrders)
-            refreshTrigger++
-            for (po in cloudPendingOrders) {
-                if (po.createdByDeviceId.isNotBlank() && po.createdByDeviceId != currentDeviceId) {
-                    triggerIncomingOrderAlert(
-                        orderId = po.id,
-                        customerName = po.customerName,
-                        cashierName = po.cashierName,
-                        stationName = po.stationName,
-                        total = po.total,
-                        createdByDeviceId = po.createdByDeviceId
-                    )
+            scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                dbHelper.syncPendingOrdersFromCloud(cloudPendingOrders)
+                withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    refreshTrigger++
+                    for (po in cloudPendingOrders) {
+                        if (po.createdByDeviceId.isNotBlank() && po.createdByDeviceId != currentDeviceId) {
+                            triggerIncomingOrderAlert(
+                                orderId = po.id,
+                                customerName = po.customerName,
+                                cashierName = po.cashierName,
+                                stationName = po.stationName,
+                                total = po.total,
+                                createdByDeviceId = po.createdByDeviceId
+                            )
+                        }
+                    }
                 }
             }
         }
         val bReg = com.example.infusion_pos.sync.FirestoreSyncManager.listenToRecipeBOMRealtime(storeId) { cloudRecipeBOM ->
-            dbHelper.syncRecipeBOMFromCloud(cloudRecipeBOM)
-            refreshTrigger++
+            scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                dbHelper.syncRecipeBOMFromCloud(cloudRecipeBOM)
+                withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    refreshTrigger++
+                }
+            }
         }
         val uReg = com.example.infusion_pos.sync.FirestoreSyncManager.listenToUsersRealtime(storeId) { cloudUsers ->
-            dbHelper.syncUsersFromCloud(cloudUsers)
-            if (currentActiveUser.username != "admin") {
-                if (!dbHelper.userExists(currentActiveUser.username)) {
-                    onLogout()
+            scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                dbHelper.syncUsersFromCloud(cloudUsers)
+                withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    if (currentActiveUser.username != "admin") {
+                        if (!dbHelper.userExists(currentActiveUser.username)) {
+                            onLogout()
+                        }
+                    }
+                    val myCloudUser = cloudUsers.find { it.username.equals(currentActiveUser.username, ignoreCase = true) }
+                    if (myCloudUser != null && myCloudUser.themeAccent.isNotBlank()) {
+                        val cloudAccent = parsePosAccentOption(myCloudUser.themeAccent)
+                        val cloudMode = parsePosModeOption(myCloudUser.themeMode)
+                        if (cloudAccent != currentAccentState) {
+                            currentOnAccentChange(cloudAccent)
+                        }
+                        if (cloudMode != currentModeState) {
+                            currentOnModeChange(cloudMode)
+                        }
+                    }
+                    refreshTrigger++
                 }
             }
-            val myCloudUser = cloudUsers.find { it.username.equals(currentActiveUser.username, ignoreCase = true) }
-            if (myCloudUser != null && myCloudUser.themeAccent.isNotBlank()) {
-                val cloudAccent = parsePosAccentOption(myCloudUser.themeAccent)
-                val cloudMode = parsePosModeOption(myCloudUser.themeMode)
-                if (cloudAccent != currentAccentState) {
-                    currentOnAccentChange(cloudAccent)
-                }
-                if (cloudMode != currentModeState) {
-                    currentOnModeChange(cloudMode)
-                }
-            }
-            refreshTrigger++
         }
 
         onDispose {
@@ -4799,6 +4864,42 @@ fun InfusionPosApp(
                                     .padding(end = (8 * uiScale).dp)
                             )
 
+                            val pendingCount = remember(refreshTrigger) { dbHelper.getPendingOrdersCount() }
+                            if (pendingCount > 0) {
+                                Surface(
+                                    onClick = {
+                                        soundManager.vibrateDevice(isTouch = true, prefsManager = prefsManager)
+                                        selectedTab = 1
+                                    },
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                                    shadowElevation = 1.dp,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                                    modifier = Modifier
+                                        .padding(end = (8 * uiScale).dp)
+                                        .height((34 * uiScale).dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy((6 * uiScale).dp),
+                                        modifier = Modifier.padding(horizontal = (10 * uiScale).dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size((8 * uiScale).dp)
+                                                .background(MaterialTheme.colorScheme.primary, CircleShape)
+                                        )
+                                        Text(
+                                            text = "$pendingCount ${if (pendingCount == 1) "Order Pending" else "Orders Pending"}",
+                                            fontSize = (12 * uiScale).sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+
                             if (activeTabName == "Order History") {
                                 OutlinedButton(
                                     onClick = { clearHistoryTriggerCount++ },
@@ -4933,23 +5034,6 @@ fun InfusionPosApp(
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 1
                                     )
-                                }
-                            } else if (activeTabName == "Pending" || activeTabName == "Pending Orders") {
-                                val pendingCount = remember(refreshTrigger) { dbHelper.getPendingOrders().size }
-                                if (pendingCount > 0) {
-                                    Surface(
-                                        color = MaterialTheme.colorScheme.primaryContainer,
-                                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
-                                        modifier = Modifier.padding(end = (8 * uiScale).dp)
-                                    ) {
-                                        Text(
-                                            text = "$pendingCount ${if (pendingCount == 1) "Order" else "Orders"}",
-                                            fontSize = (11.5 * uiScale).sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                            modifier = Modifier.padding(horizontal = (8 * uiScale).dp, vertical = (2 * uiScale).dp)
-                                        )
-                                    }
                                 }
                             }
                         }
@@ -11802,7 +11886,7 @@ fun SettingsTab(
                     .padding((16 * uiScale).dp),
                 verticalArrangement = Arrangement.spacedBy((16 * uiScale).dp)
             ) {
-                // SECTION 1: Manual Data Export (On-Demand) Focus Block Card
+                // SECTION 1: Manual Data Export (On-Demand) Samsung One UI Card
                 val allOrdersPreview = remember(settingsSubScreen) { dbHelper.getOrderHistory() }
                 val filteredPreview = remember(allOrdersPreview, exportDateRangeOption, exportStartDate, exportEndDate) {
                     dbHelper.filterOrdersByDateRange(allOrdersPreview, exportDateRangeOption, exportStartDate, exportEndDate)
@@ -11810,28 +11894,44 @@ fun SettingsTab(
 
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+                    shape = RoundedCornerShape(26.dp),
                     elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-                    modifier = Modifier.fillMaxWidth()
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp))
                 ) {
                     Column(
-                        modifier = Modifier.padding((16 * uiScale).dp),
-                        verticalArrangement = Arrangement.spacedBy((14 * uiScale).dp)
+                        modifier = Modifier.padding((18 * uiScale).dp),
+                        verticalArrangement = Arrangement.spacedBy((16 * uiScale).dp)
                     ) {
+                        // Title Row with Icon & Pill Badge
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp)) {
-                                Icon(
-                                    painter = painterResource(id = R.drawable.file_export),
-                                    contentDescription = "Export Icon",
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size((20 * uiScale).dp)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy((10 * uiScale).dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size((36 * uiScale).dp)
+                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.file_export),
+                                        contentDescription = "Export Icon",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size((20 * uiScale).dp)
+                                    )
+                                }
+                                Text(
+                                    text = "Manual Data Export",
+                                    fontSize = (16 * uiScale).sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
-                                Text("Manual Data Export", fontSize = (16 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                             }
                             Surface(
                                 color = MaterialTheme.colorScheme.primaryContainer,
@@ -11842,16 +11942,24 @@ fun SettingsTab(
                                     fontSize = (12 * uiScale).sp,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    modifier = Modifier.padding(horizontal = (10 * uiScale).dp, vertical = (4 * uiScale).dp)
+                                    modifier = Modifier.padding(horizontal = (12 * uiScale).dp, vertical = (5 * uiScale).dp)
                                 )
                             }
                         }
 
-                        Column(verticalArrangement = Arrangement.spacedBy((6 * uiScale).dp)) {
-                            Text("Date Range Filter:", fontSize = (12 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        // Date Range Filter Chips
+                        Column(verticalArrangement = Arrangement.spacedBy((8 * uiScale).dp)) {
+                            Text(
+                                text = "Date Range Filter:",
+                                fontSize = (12.5 * uiScale).sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
 
                             Row(
-                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
                                 horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -11860,13 +11968,19 @@ fun SettingsTab(
                                     FilterChip(
                                         selected = isSel,
                                         onClick = { exportDateRangeOption = rangeOpt },
-                                        label = { Text(rangeOpt, fontSize = (12 * uiScale).sp, fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium) },
+                                        label = {
+                                            Text(
+                                                text = rangeOpt,
+                                                fontSize = (12 * uiScale).sp,
+                                                fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium
+                                            )
+                                        },
                                         shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
                                         modifier = Modifier.height((38 * uiScale).dp),
                                         colors = FilterChipDefaults.filterChipColors(
                                             selectedContainerColor = MaterialTheme.colorScheme.primary,
                                             selectedLabelColor = Color.White,
-                                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
                                             labelColor = MaterialTheme.colorScheme.onSurface
                                         ),
                                         border = null
@@ -11875,7 +11989,10 @@ fun SettingsTab(
                             }
 
                             if (exportDateRangeOption == "Custom") {
-                                Row(modifier = Modifier.fillMaxWidth().padding(top = (6 * uiScale).dp), horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(top = (6 * uiScale).dp),
+                                    horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp)
+                                ) {
                                     OutlinedTextField(
                                         value = exportStartDate,
                                         onValueChange = { exportStartDate = it },
@@ -11923,8 +12040,9 @@ fun SettingsTab(
                             }
                         }
 
-                        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
 
+                        // Main Export Action Button & Dropdown Menu
                         Box(modifier = Modifier.fillMaxWidth()) {
                             Button(
                                 onClick = { showMainExportMenu = true },
@@ -11932,8 +12050,8 @@ fun SettingsTab(
                                 shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height((48 * uiScale).dp)
-                                    .shadow(elevation = (2 * uiScale).dp, shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape)
+                                    .height((50 * uiScale).dp)
+                                    .shadow(elevation = (3 * uiScale).dp, shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape)
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
@@ -11946,8 +12064,8 @@ fun SettingsTab(
                                         modifier = Modifier.size((18 * uiScale).dp)
                                     )
                                     Spacer(modifier = Modifier.width((8 * uiScale).dp))
-                                    Text("Export Data", fontSize = (14.5 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold)
-                                    Spacer(modifier = Modifier.width((6 * uiScale).dp))
+                                    Text("Export Data", fontSize = (15 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold)
+                                    Spacer(modifier = Modifier.width((8 * uiScale).dp))
                                     Icon(
                                         painter = painterResource(id = R.drawable.expand),
                                         contentDescription = "Options",
@@ -11960,7 +12078,7 @@ fun SettingsTab(
                             DropdownMenu(
                                 expanded = showMainExportMenu,
                                 onDismissRequest = { showMainExportMenu = false },
-                                modifier = Modifier.width((280 * uiScale).dp)
+                                modifier = Modifier.width((290 * uiScale).dp)
                             ) {
                                 DropdownMenuItem(
                                     text = {
@@ -12015,153 +12133,108 @@ fun SettingsTab(
                             }
                         }
 
+                        // Expandable Specific Data Tile
                         Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                            shape = RoundedCornerShape(20.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .clip(RoundedCornerShape(20.dp))
                                 .clickable { isSpecificExportExpanded = !isSpecificExportExpanded }
                         ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = (14 * uiScale).dp, vertical = (10 * uiScale).dp),
+                                    .padding(horizontal = (16 * uiScale).dp, vertical = (12 * uiScale).dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy((10 * uiScale).dp), modifier = Modifier.weight(1f)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy((12 * uiScale).dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
                                     Icon(
                                         painter = painterResource(id = if (isSpecificExportExpanded) R.drawable.hide else R.drawable.expand),
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size((18 * uiScale).dp)
+                                        modifier = Modifier.size((20 * uiScale).dp)
                                     )
                                     Column {
-                                        Text("Export Specific Data Area", fontSize = (13.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                                        Text("Export Menu, Inventory, or Sales History individually", fontSize = (11 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(
+                                            text = "Export Specific Data Area",
+                                            fontSize = (13.5 * uiScale).sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        Text(
+                                            text = "Export Menu, Inventory, or Sales History individually",
+                                            fontSize = (11.5 * uiScale).sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
                                     }
                                 }
                             }
                         }
 
                         AnimatedVisibility(visible = isSpecificExportExpanded) {
-                            Column(verticalArrangement = Arrangement.spacedBy((10 * uiScale).dp), modifier = Modifier.padding(top = (4 * uiScale).dp)) {
-                                Surface(
-                                    shape = RoundedCornerShape(16.dp),
-                                    color = MaterialTheme.colorScheme.surfaceVariant,
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding((12 * uiScale).dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy((10 * uiScale).dp),
+                                modifier = Modifier.padding(top = (4 * uiScale).dp)
+                            ) {
+                                listOf(
+                                    Triple("Menu Products & Prices", "Product list, category, hot & iced prices", "PRODUCTS"),
+                                    Triple("Inventory Materials", "Raw materials, stock counts, and units", "INVENTORY"),
+                                    Triple("Sales & Order History", "Transactions, item summaries, totals", "SALES")
+                                ).forEach { (title, desc, type) ->
+                                    Surface(
+                                        shape = RoundedCornerShape(18.dp),
+                                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+                                        modifier = Modifier.fillMaxWidth()
                                     ) {
-                                        Column(modifier = Modifier.weight(1f).padding(end = (8 * uiScale).dp)) {
-                                            Text("Menu Products & Prices", fontSize = (13 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                                            Text("Product list, category, hot & iced prices", fontSize = (11 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        }
-                                        Row(horizontalArrangement = Arrangement.spacedBy((6 * uiScale).dp)) {
-                                            OutlinedButton(
-                                                onClick = {
-                                                    pendingExportType = "PRODUCTS"
-                                                    val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-                                                    createExcelLauncher.launch("Menu_Products_$timestamp.xlsx")
-                                                },
-                                                shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
-                                                modifier = Modifier.height((34 * uiScale).dp),
-                                                contentPadding = PaddingValues(horizontal = (10 * uiScale).dp, vertical = (2 * uiScale).dp)
-                                            ) { Text("Excel", fontSize = (11 * uiScale).sp, fontWeight = FontWeight.Bold) }
-                                            OutlinedButton(
-                                                onClick = {
-                                                    pendingExportType = "PRODUCTS"
-                                                    val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-                                                    createPdfLauncher.launch("Menu_Products_$timestamp.pdf")
-                                                },
-                                                shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
-                                                modifier = Modifier.height((34 * uiScale).dp),
-                                                contentPadding = PaddingValues(horizontal = (10 * uiScale).dp, vertical = (2 * uiScale).dp)
-                                            ) { Text("PDF", fontSize = (11 * uiScale).sp, fontWeight = FontWeight.Bold) }
-                                        }
-                                    }
-                                }
-
-                                Surface(
-                                    shape = RoundedCornerShape(16.dp),
-                                    color = MaterialTheme.colorScheme.surfaceVariant,
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding((12 * uiScale).dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f).padding(end = (8 * uiScale).dp)) {
-                                            Text("Inventory Materials", fontSize = (13 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                                            Text("Raw materials, stock counts, and units", fontSize = (11 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        }
-                                        Row(horizontalArrangement = Arrangement.spacedBy((6 * uiScale).dp)) {
-                                            OutlinedButton(
-                                                onClick = {
-                                                    pendingExportType = "INVENTORY"
-                                                    val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-                                                    createExcelLauncher.launch("Inventory_Items_$timestamp.xlsx")
-                                                },
-                                                shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
-                                                modifier = Modifier.height((34 * uiScale).dp),
-                                                contentPadding = PaddingValues(horizontal = (10 * uiScale).dp, vertical = (2 * uiScale).dp)
-                                            ) { Text("Excel", fontSize = (11 * uiScale).sp, fontWeight = FontWeight.Bold) }
-                                            OutlinedButton(
-                                                onClick = {
-                                                    pendingExportType = "INVENTORY"
-                                                    val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-                                                    createPdfLauncher.launch("Inventory_Items_$timestamp.pdf")
-                                                },
-                                                shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
-                                                modifier = Modifier.height((34 * uiScale).dp),
-                                                contentPadding = PaddingValues(horizontal = (10 * uiScale).dp, vertical = (2 * uiScale).dp)
-                                            ) { Text("PDF", fontSize = (11 * uiScale).sp, fontWeight = FontWeight.Bold) }
-                                        }
-                                    }
-                                }
-
-                                Surface(
-                                    shape = RoundedCornerShape(16.dp),
-                                    color = MaterialTheme.colorScheme.surfaceVariant,
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding((12 * uiScale).dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f).padding(end = (8 * uiScale).dp)) {
-                                            Text("Sales & Order History", fontSize = (13 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                                            Text("Transactions, item summaries, totals", fontSize = (11 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        }
-                                        Row(horizontalArrangement = Arrangement.spacedBy((6 * uiScale).dp)) {
-                                            OutlinedButton(
-                                                onClick = {
-                                                    pendingExportType = "SALES"
-                                                    val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-                                                    createExcelLauncher.launch("Sales_Order_History_$timestamp.xlsx")
-                                                },
-                                                shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
-                                                modifier = Modifier.height((34 * uiScale).dp),
-                                                contentPadding = PaddingValues(horizontal = (10 * uiScale).dp, vertical = (2 * uiScale).dp)
-                                            ) { Text("Excel", fontSize = (11 * uiScale).sp, fontWeight = FontWeight.Bold) }
-                                            OutlinedButton(
-                                                onClick = {
-                                                    pendingExportType = "SALES"
-                                                    val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-                                                    createPdfLauncher.launch("Sales_Order_History_$timestamp.pdf")
-                                                },
-                                                shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
-                                                modifier = Modifier.height((34 * uiScale).dp),
-                                                contentPadding = PaddingValues(horizontal = (10 * uiScale).dp, vertical = (2 * uiScale).dp)
-                                            ) { Text("PDF", fontSize = (11 * uiScale).sp, fontWeight = FontWeight.Bold) }
+                                        Row(
+                                            modifier = Modifier.padding((14 * uiScale).dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f).padding(end = (8 * uiScale).dp)) {
+                                                Text(title, fontSize = (13 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                                Text(desc, fontSize = (11 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                            Row(horizontalArrangement = Arrangement.spacedBy((6 * uiScale).dp)) {
+                                                OutlinedButton(
+                                                    onClick = {
+                                                        pendingExportType = type
+                                                        val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+                                                        val fileName = when(type) {
+                                                            "PRODUCTS" -> "Menu_Products_$timestamp.xlsx"
+                                                            "INVENTORY" -> "Inventory_Items_$timestamp.xlsx"
+                                                            else -> "Sales_Order_History_$timestamp.xlsx"
+                                                        }
+                                                        createExcelLauncher.launch(fileName)
+                                                    },
+                                                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                                                    modifier = Modifier.height((34 * uiScale).dp),
+                                                    contentPadding = PaddingValues(horizontal = (12 * uiScale).dp, vertical = (2 * uiScale).dp)
+                                                ) { Text("Excel", fontSize = (11.5 * uiScale).sp, fontWeight = FontWeight.Bold) }
+                                                OutlinedButton(
+                                                    onClick = {
+                                                        pendingExportType = type
+                                                        val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+                                                        val fileName = when(type) {
+                                                            "PRODUCTS" -> "Menu_Products_$timestamp.pdf"
+                                                            "INVENTORY" -> "Inventory_Items_$timestamp.pdf"
+                                                            else -> "Sales_Order_History_$timestamp.pdf"
+                                                        }
+                                                        createPdfLauncher.launch(fileName)
+                                                    },
+                                                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                                                    modifier = Modifier.height((34 * uiScale).dp),
+                                                    contentPadding = PaddingValues(horizontal = (12 * uiScale).dp, vertical = (2 * uiScale).dp)
+                                                ) { Text("PDF", fontSize = (11.5 * uiScale).sp, fontWeight = FontWeight.Bold) }
+                                            }
                                         }
                                     }
                                 }
@@ -12170,23 +12243,36 @@ fun SettingsTab(
                     }
                 }
 
-                // SECTION 2: Scheduled Automatic Backup Configuration Focus Block Card
+                // SECTION 2: Scheduled Automatic Backup Configuration Samsung One UI Card
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+                    shape = RoundedCornerShape(26.dp),
                     elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-                    modifier = Modifier.fillMaxWidth()
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp))
                 ) {
-                    Column(modifier = Modifier.padding((16 * uiScale).dp), verticalArrangement = Arrangement.spacedBy((12 * uiScale).dp)) {
+                    Column(
+                        modifier = Modifier.padding((18 * uiScale).dp),
+                        verticalArrangement = Arrangement.spacedBy((14 * uiScale).dp)
+                    ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column(modifier = Modifier.weight(1f).padding(end = (8 * uiScale).dp)) {
-                                Text("Scheduled Automatic Backup", fontSize = (16 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                                Text("Automate full system backups to device folder on schedule", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Column(modifier = Modifier.weight(1f).padding(end = (10 * uiScale).dp)) {
+                                Text(
+                                    text = "Scheduled Automatic Backup",
+                                    fontSize = (16 * uiScale).sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = "Automate full system backups to device folder on schedule",
+                                    fontSize = (12 * uiScale).sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
                             Switch(
                                 checked = autoBackupEnabled,
@@ -12195,36 +12281,78 @@ fun SettingsTab(
                                     prefsManager.setAutoBackupEnabled(it)
                                     syncAndScheduleAutoBackup()
                                 },
-                                colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = MaterialTheme.colorScheme.primary)
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = MaterialTheme.colorScheme.primary
+                                )
                             )
                         }
 
                         AnimatedVisibility(visible = autoBackupEnabled) {
-                            Column(verticalArrangement = Arrangement.spacedBy((14 * uiScale).dp), modifier = Modifier.padding(top = (4 * uiScale).dp)) {
-                                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy((16 * uiScale).dp),
+                                modifier = Modifier.padding(top = (4 * uiScale).dp)
+                            ) {
+                                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
 
-                                Column(verticalArrangement = Arrangement.spacedBy((6 * uiScale).dp)) {
-                                    Text("Target Folder Location", fontSize = (12 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    OutlinedButton(
+                                // Target Folder Location
+                                Column(verticalArrangement = Arrangement.spacedBy((8 * uiScale).dp)) {
+                                    Text(
+                                        text = "Target Folder Location",
+                                        fontSize = (12.5 * uiScale).sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Surface(
                                         onClick = { selectBackupFolderLauncher.launch(null) },
-                                        modifier = Modifier.fillMaxWidth().height((44 * uiScale).dp),
-                                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
-                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                                        shape = RoundedCornerShape(18.dp),
+                                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                                        modifier = Modifier.fillMaxWidth()
                                     ) {
-                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp)) {
-                                            Icon(
-                                                painter = painterResource(id = R.drawable.folder_open),
-                                                contentDescription = "Folder",
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size((18 * uiScale).dp)
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = (14 * uiScale).dp, vertical = (12 * uiScale).dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy((10 * uiScale).dp),
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                Icon(
+                                                    painter = painterResource(id = R.drawable.folder_open),
+                                                    contentDescription = "Folder",
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size((20 * uiScale).dp)
+                                                )
+                                                Text(
+                                                    text = "Folder: $autoBackupFolderName",
+                                                    fontSize = (13 * uiScale).sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                            Text(
+                                                text = "Change",
+                                                fontSize = (12 * uiScale).sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.primary
                                             )
-                                            Text(text = "Folder: $autoBackupFolderName", fontSize = (12 * uiScale).sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         }
                                     }
                                 }
 
-                                Column(verticalArrangement = Arrangement.spacedBy((6 * uiScale).dp)) {
-                                    Text("Schedule Frequency", fontSize = (12 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                // Schedule Frequency Segmented Controls
+                                Column(verticalArrangement = Arrangement.spacedBy((8 * uiScale).dp)) {
+                                    Text(
+                                        text = "Schedule Frequency",
+                                        fontSize = (12.5 * uiScale).sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
 
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
@@ -12233,32 +12361,40 @@ fun SettingsTab(
                                     ) {
                                         listOf("Daily", "Weekly", "Monthly").forEach { freq ->
                                             val isSel = backupFrequency == freq
-                                            FilterChip(
-                                                selected = isSel,
+                                            Surface(
                                                 onClick = {
                                                     backupFrequency = freq
                                                     prefsManager.setBackupFrequency(freq)
                                                     syncAndScheduleAutoBackup()
                                                 },
-                                                label = { Text(freq, fontSize = (12 * uiScale).sp, fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium) },
                                                 shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
-                                                modifier = Modifier.height((38 * uiScale).dp),
-                                                colors = FilterChipDefaults.filterChipColors(
-                                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                                    selectedLabelColor = Color.White,
-                                                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                                    labelColor = MaterialTheme.colorScheme.onSurface
-                                                ),
-                                                border = null
-                                            )
+                                                color = if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .height((40 * uiScale).dp)
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Text(
+                                                        text = freq,
+                                                        fontSize = (13 * uiScale).sp,
+                                                        fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
+                                                        color = if (isSel) Color.White else MaterialTheme.colorScheme.onSurface
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
 
                                 when (backupFrequency) {
                                     "Weekly" -> {
-                                        Column(verticalArrangement = Arrangement.spacedBy((6 * uiScale).dp)) {
-                                            Text("Day of Week", fontSize = (12 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Column(verticalArrangement = Arrangement.spacedBy((8 * uiScale).dp)) {
+                                            Text(
+                                                text = "Day of Week",
+                                                fontSize = (12.5 * uiScale).sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
                                             Row(
                                                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                                                 horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp)
@@ -12278,7 +12414,7 @@ fun SettingsTab(
                                                         colors = FilterChipDefaults.filterChipColors(
                                                             selectedContainerColor = MaterialTheme.colorScheme.primary,
                                                             selectedLabelColor = Color.White,
-                                                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
                                                             labelColor = MaterialTheme.colorScheme.onSurface
                                                         ),
                                                         border = null
@@ -12288,8 +12424,13 @@ fun SettingsTab(
                                         }
                                     }
                                     "Monthly" -> {
-                                        Column(verticalArrangement = Arrangement.spacedBy((6 * uiScale).dp)) {
-                                            Text("Day of Month", fontSize = (12 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Column(verticalArrangement = Arrangement.spacedBy((8 * uiScale).dp)) {
+                                            Text(
+                                                text = "Day of Month",
+                                                fontSize = (12.5 * uiScale).sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
                                             Row(
                                                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                                                 horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp)
@@ -12309,7 +12450,7 @@ fun SettingsTab(
                                                         colors = FilterChipDefaults.filterChipColors(
                                                             selectedContainerColor = MaterialTheme.colorScheme.primary,
                                                             selectedLabelColor = Color.White,
-                                                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
                                                             labelColor = MaterialTheme.colorScheme.onSurface
                                                         ),
                                                         border = null
@@ -12320,69 +12461,90 @@ fun SettingsTab(
                                     }
                                 }
 
-                                Column(verticalArrangement = Arrangement.spacedBy((6 * uiScale).dp)) {
-                                    Text("Execution Time", fontSize = (12 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                // Execution Time One UI Card
+                                Column(verticalArrangement = Arrangement.spacedBy((8 * uiScale).dp)) {
+                                    Text(
+                                        text = "Execution Time",
+                                        fontSize = (12.5 * uiScale).sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
 
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp),
-                                        verticalAlignment = Alignment.CenterVertically
+                                    Surface(
+                                        onClick = {
+                                            showTimePicker(context, backupTimeHour, backupTimeMinute) { hStr, mStr ->
+                                                backupTimeHour = hStr
+                                                backupTimeMinute = mStr
+                                                prefsManager.setBackupTimeHour(hStr)
+                                                prefsManager.setBackupTimeMinute(mStr)
+                                                syncAndScheduleAutoBackup()
+                                            }
+                                        },
+                                        shape = RoundedCornerShape(18.dp),
+                                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                                        modifier = Modifier.fillMaxWidth()
                                     ) {
-                                        OutlinedTextField(
-                                            value = backupTimeHour,
-                                            onValueChange = {
-                                                if (it.length <= 2) {
-                                                    backupTimeHour = it
-                                                    prefsManager.setBackupTimeHour(it)
-                                                    syncAndScheduleAutoBackup()
-                                                }
-                                            },
-                                            label = { Text("Hour", fontSize = (11 * uiScale).sp) },
-                                            singleLine = true,
-                                            shape = RoundedCornerShape(16.dp),
-                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        Text(":", fontSize = (18 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                                        OutlinedTextField(
-                                            value = backupTimeMinute,
-                                            onValueChange = {
-                                                if (it.length <= 2) {
-                                                    backupTimeMinute = it
-                                                    prefsManager.setBackupTimeMinute(it)
-                                                    syncAndScheduleAutoBackup()
-                                                }
-                                            },
-                                            label = { Text("Minute", fontSize = (11 * uiScale).sp) },
-                                            singleLine = true,
-                                            shape = RoundedCornerShape(16.dp),
-                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                            modifier = Modifier.weight(1f)
-                                        )
-
-                                        Button(
-                                            onClick = {
-                                                showTimePicker(context, backupTimeHour, backupTimeMinute) { hStr, mStr ->
-                                                    backupTimeHour = hStr
-                                                    backupTimeMinute = mStr
-                                                    prefsManager.setBackupTimeHour(hStr)
-                                                    prefsManager.setBackupTimeMinute(mStr)
-                                                    syncAndScheduleAutoBackup()
-                                                }
-                                            },
-                                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
-                                            contentPadding = PaddingValues(horizontal = (12 * uiScale).dp, vertical = (8 * uiScale).dp),
-                                            modifier = Modifier.height((48 * uiScale).dp)
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = (16 * uiScale).dp, vertical = (12 * uiScale).dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
-                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy((6 * uiScale).dp)) {
-                                                Icon(
-                                                    painter = painterResource(id = R.drawable.calendar_month),
-                                                    contentDescription = "Pick Time",
-                                                    tint = Color.White,
-                                                    modifier = Modifier.size((16 * uiScale).dp)
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy((12 * uiScale).dp)
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size((36 * uiScale).dp)
+                                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), CircleShape),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Icon(
+                                                        painter = painterResource(id = R.drawable.calendar_month),
+                                                        contentDescription = "Time",
+                                                        tint = MaterialTheme.colorScheme.primary,
+                                                        modifier = Modifier.size((18 * uiScale).dp)
+                                                    )
+                                                }
+                                                Column {
+                                                    val formattedH = backupTimeHour.padStart(2, '0')
+                                                    val formattedM = backupTimeMinute.padStart(2, '0')
+                                                    Text(
+                                                        text = "$formattedH:$formattedM",
+                                                        fontSize = (20 * uiScale).sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = MaterialTheme.colorScheme.onSurface
+                                                    )
+                                                    Text(
+                                                        text = "Scheduled Daily Backup Time",
+                                                        fontSize = (11 * uiScale).sp,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                            }
+
+                                            Button(
+                                                onClick = {
+                                                    showTimePicker(context, backupTimeHour, backupTimeMinute) { hStr, mStr ->
+                                                        backupTimeHour = hStr
+                                                        backupTimeMinute = mStr
+                                                        prefsManager.setBackupTimeHour(hStr)
+                                                        prefsManager.setBackupTimeMinute(mStr)
+                                                        syncAndScheduleAutoBackup()
+                                                    }
+                                                },
+                                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                                                shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                                                contentPadding = PaddingValues(horizontal = (14 * uiScale).dp, vertical = (6 * uiScale).dp),
+                                                modifier = Modifier.height((36 * uiScale).dp)
+                                            ) {
+                                                Text(
+                                                    text = "Pick Time",
+                                                    fontSize = (12.5 * uiScale).sp,
+                                                    color = Color.White,
+                                                    fontWeight = FontWeight.Bold
                                                 )
-                                                Text("Pick Time", fontSize = (12 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1)
                                             }
                                         }
                                     }
@@ -12393,16 +12555,21 @@ fun SettingsTab(
                                     if (!alarmManager.canScheduleExactAlarms()) {
                                         Surface(
                                             color = Color(0xFFFFF3E0),
-                                            shape = RoundedCornerShape(16.dp),
+                                            shape = RoundedCornerShape(18.dp),
                                             border = BorderStroke(1.dp, Color(0xFFE65100).copy(alpha = 0.5f)),
                                             modifier = Modifier.fillMaxWidth()
                                         ) {
                                             Row(
-                                                modifier = Modifier.padding((10 * uiScale).dp),
+                                                modifier = Modifier.padding((12 * uiScale).dp),
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.SpaceBetween
                                             ) {
-                                                Text("⚠️ Exact Alarm permission required for exact time triggers.", fontSize = (11.5 * uiScale).sp, color = Color(0xFFE65100), modifier = Modifier.weight(1f))
+                                                Text(
+                                                    text = "⚠️ Exact Alarm permission required for exact time triggers.",
+                                                    fontSize = (11.5 * uiScale).sp,
+                                                    color = Color(0xFFE65100),
+                                                    modifier = Modifier.weight(1f)
+                                                )
                                                 TextButton(
                                                     onClick = {
                                                         try {
@@ -12425,15 +12592,26 @@ fun SettingsTab(
 
                                 val lastStatus = prefsManager.getLastBackupStatus()
                                 Surface(
-                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
-                                    shape = RoundedCornerShape(16.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                                    shape = RoundedCornerShape(18.dp),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding((12 * uiScale).dp),
+                                        modifier = Modifier.padding(horizontal = (14 * uiScale).dp, vertical = (12 * uiScale).dp),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp)
+                                        horizontalArrangement = Arrangement.spacedBy((10 * uiScale).dp)
                                     ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size((8 * uiScale).dp)
+                                                .background(
+                                                    if (lastStatus.contains("Success", ignoreCase = true)) Color(0xFF2E7D32)
+                                                    else if (lastStatus.contains("Fail", ignoreCase = true)) Color(0xFFD32F2F)
+                                                    else MaterialTheme.colorScheme.primary,
+                                                    CircleShape
+                                                )
+                                        )
                                         Icon(
                                             painter = painterResource(id = R.drawable.calendar_month),
                                             contentDescription = "Status",
@@ -12442,8 +12620,8 @@ fun SettingsTab(
                                         )
                                         Text(
                                             text = "Status: $lastStatus",
-                                            fontSize = (12 * uiScale).sp,
-                                            fontWeight = FontWeight.Medium,
+                                            fontSize = (12.5 * uiScale).sp,
+                                            fontWeight = FontWeight.SemiBold,
                                             color = MaterialTheme.colorScheme.onSurface
                                         )
                                     }

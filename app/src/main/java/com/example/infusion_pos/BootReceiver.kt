@@ -5,6 +5,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import com.example.infusion_pos.sync.OrderBackgroundService
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -18,6 +19,12 @@ class BootReceiver : BroadcastReceiver() {
         ) {
             Log.d(AutoBackupWorker.TAG, "Re-registering auto backup schedule following system boot / app update / permission change.")
             AutoBackupScheduler.scheduleBackup(context)
+
+            val prefsManager = AppPreferencesManager(context)
+            if (prefsManager.isBackgroundSyncEnabled()) {
+                Log.d(AutoBackupWorker.TAG, "Starting OrderBackgroundService after system boot.")
+                OrderBackgroundService.startService(context)
+            }
         }
     }
 }

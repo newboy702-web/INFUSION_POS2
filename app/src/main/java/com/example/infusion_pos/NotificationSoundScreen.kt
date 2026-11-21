@@ -1305,9 +1305,12 @@ fun MultiDeviceOrderAlertsSubpage(
     onBack: () -> Unit,
     onShowNotification: (String) -> Unit
 ) {
+    val context = LocalContext.current
     var multiDeviceAlertsEnabled by rememberSaveable { mutableStateOf(prefsManager.isMultiDeviceOrderAlertsEnabled()) }
     var stationNameInput by rememberSaveable { mutableStateOf(prefsManager.getStationName()) }
     var udpBroadcastEnabled by rememberSaveable { mutableStateOf(prefsManager.isUdpBroadcastEnabled()) }
+    var backgroundSyncEnabled by rememberSaveable { mutableStateOf(prefsManager.isBackgroundSyncEnabled()) }
+    var isBatteryExempt by remember { mutableStateOf(BatteryOptimizationHelper.isIgnoringBatteryOptimizations(context)) }
 
     Column(
         modifier = Modifier
@@ -1316,7 +1319,7 @@ fun MultiDeviceOrderAlertsSubpage(
             .padding(start = (16 * uiScale).dp, end = (16 * uiScale).dp, top = (4 * uiScale).dp, bottom = (16 * uiScale).dp),
         verticalArrangement = Arrangement.spacedBy((14 * uiScale).dp)
     ) {
-        // Multi-Device Order Alerts & Station Identity Card
+        // Card 1: Multi-Device Order Alerts & Station Identity Card
         Card(
             shape = RoundedCornerShape(24.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -1444,6 +1447,105 @@ fun MultiDeviceOrderAlertsSubpage(
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
                     )
+                }
+            }
+        }
+
+        // Card 2: Background Service & Screen-Off Notifications Card
+        Card(
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+        ) {
+            Column(
+                modifier = Modifier.padding((16 * uiScale).dp),
+                verticalArrangement = Arrangement.spacedBy((12 * uiScale).dp)
+            ) {
+                Text(
+                    text = "Background Execution & Screen-Off Alerts",
+                    fontSize = (15 * uiScale).sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text(
+                            text = "Keep Active in Background",
+                            fontSize = (13.5 * uiScale).sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Runs background sync service so notifications pop up instantly even when device screen is turned off or app is closed",
+                            fontSize = (11.5 * uiScale).sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = backgroundSyncEnabled,
+                        onCheckedChange = { isChecked ->
+                            backgroundSyncEnabled = isChecked
+                            prefsManager.setBackgroundSyncEnabled(isChecked)
+                            if (isChecked) {
+                                com.example.infusion_pos.sync.OrderBackgroundService.startService(context)
+                                onShowNotification("Background order sync enabled!")
+                            } else {
+                                com.example.infusion_pos.sync.OrderBackgroundService.stopService(context)
+                                onShowNotification("Background order sync disabled.")
+                            }
+                        },
+                        colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = MaterialTheme.colorScheme.primary)
+                    )
+                }
+
+                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+
+                // Battery Optimization Exemption status & action
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text(
+                            text = "Battery Optimization Exemption",
+                            fontSize = (13.5 * uiScale).sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = if (isBatteryExempt)
+                                "✓ Unrestricted background battery status active (Recommended)"
+                            else
+                                "⚠️ App is currently subject to Android Doze mode. Screen-off order alerts may be delayed.",
+                            fontSize = (11.5 * uiScale).sp,
+                            color = if (isBatteryExempt) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                        )
+                    }
+
+                    if (!isBatteryExempt) {
+                        Button(
+                            onClick = {
+                                BatteryOptimizationHelper.requestIgnoreBatteryOptimizations(context)
+                                isBatteryExempt = BatteryOptimizationHelper.isIgnoringBatteryOptimizations(context)
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = "Exempt App",
+                                fontSize = (12 * uiScale).sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
                 }
             }
         }

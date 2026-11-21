@@ -5,7 +5,10 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.RingtoneManager
 import android.os.Build
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import java.util.Locale
 
@@ -22,7 +25,17 @@ object OrderNotificationHelper {
             ).apply {
                 description = "Real-time alerts when new pending orders or open tabs are saved by other stations"
                 enableVibration(true)
+                vibrationPattern = longArrayOf(0, 300, 150, 400, 150, 500)
                 enableLights(true)
+                lightColor = 0xFF00FF88.toInt()
+                lockscreenVisibility = NotificationCompat.VISIBILITY_PUBLIC
+
+                val defaultSoundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                val audioAttributes = AudioAttributes.Builder()
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .setUsage(AudioAttributes.USAGE_NOTIFICATION_EVENT)
+                    .build()
+                setSound(defaultSoundUri, audioAttributes)
             }
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             manager.createNotificationChannel(channel)
@@ -40,8 +53,25 @@ object OrderNotificationHelper {
         try {
             createNotificationChannel(context)
 
+            // Acquire temporary screen wake lock to turn screen on if device display is off
+            try {
+                val powerManager = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+                if (powerManager != null && !powerManager.isInteractive) {
+                    @Suppress("DEPRECATION")
+                    val wakeLock = powerManager.newWakeLock(
+                        PowerManager.FULL_WAKE_LOCK or
+                                PowerManager.ACQUIRE_CAUSES_WAKEUP or
+                                PowerManager.ON_AFTER_RELEASE,
+                        "INFUSION_POS:ScreenOffNotificationWakeLock"
+                    )
+                    wakeLock.acquire(4000L)
+                }
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+
             val intent = Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NEW_TASK
                 putExtra("TARGET_SCREEN", "PENDING")
             }
 
@@ -69,11 +99,14 @@ object OrderNotificationHelper {
                 .setSmallIcon(R.drawable.notifications)
                 .setContentTitle(titleText)
                 .setContentText(bodyText)
-                .setPriority(NotificationCompat.PRIORITY_HIGH)
-                .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+                .setPriority(NotificationCompat.PRIORITY_MAX)
+                .setCategory(NotificationCompat.CATEGORY_ALARM)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .setDefaults(NotificationCompat.DEFAULT_ALL)
+                .setFullScreenIntent(pendingIntent, true)
                 .setAutoCancel(true)
                 .setContentIntent(pendingIntent)
-                .setVibrate(longArrayOf(0, 150, 100, 200))
+                .setVibrate(longArrayOf(0, 300, 150, 400, 150, 500))
                 .build()
 
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager

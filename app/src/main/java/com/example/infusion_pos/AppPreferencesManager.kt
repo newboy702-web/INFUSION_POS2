@@ -373,4 +373,7 @@ class AppPreferencesManager(context: Context) {
 
     fun isUdpBroadcastEnabled(): Boolean = prefs.getBoolean("udp_broadcast_enabled", true)
     fun setUdpBroadcastEnabled(enabled: Boolean) = prefs.edit { putBoolean("udp_broadcast_enabled", enabled) }
+
+    fun isBackgroundSyncEnabled(): Boolean = prefs.getBoolean("background_sync_enabled", true)
+    fun setBackgroundSyncEnabled(enabled: Boolean) = prefs.edit { putBoolean("background_sync_enabled", enabled) }
 }
