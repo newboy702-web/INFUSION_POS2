@@ -178,7 +178,7 @@ fun SoundAndVibrationMainScreen(
         "silent" -> "Silent"
         "system_default" -> "System Default"
         "custom", "system_picked" -> "Custom / System Picked"
-        else -> "Café Bell (Default)"
+        else -> "Cash Register (Default)"
     }
 
     val vibIntensity = prefsManager.getVibrationIntensity()
@@ -704,9 +704,9 @@ fun NotificationSoundSelectionSubpage(
     }
 
     val chimeOptions = listOf(
-        Triple("order_chime", "Café Bell (Default)", "Standard POS receipt notification"),
+        Triple("cash_register", "Cash Register (Default)", "Classic mechanical register ring"),
+        Triple("order_chime", "Café Bell", "Standard POS receipt notification"),
         Triple("system_default", "System Default", "Default notification sound of your device"),
-        Triple("cash_register", "Cash Register", "Classic mechanical register ring"),
         Triple("soft_chime", "Soft Chime", "Subtle melodic tone"),
         Triple("pop", "Pop", "Quick sharp chime"),
         Triple("silent", "Silent", "Mute all alert sounds")

@@ -603,6 +603,29 @@ fun sendLowStockNotification(context: Context, itemName: String, stockRemaining:
     sendLowStockNotification(context, listOf(RawMaterialItem(0, itemName, stockRemaining, unit)))
 }
 
+fun getPrimaryColorForTheme(context: Context): Int {
+    return try {
+        val prefs = AppPreferencesManager(context)
+        val accent = prefs.getThemeAccent()
+        if (accent == com.example.infusion_pos.ui.theme.PosAccentOption.CUSTOM) {
+            val hex = prefs.getCustomAccentColorHex()
+            android.graphics.Color.parseColor(if (hex.startsWith("#")) hex else "#$hex")
+        } else {
+            when (accent) {
+                com.example.infusion_pos.ui.theme.PosAccentOption.CLASSIC_DARK -> 0xFF2E3B40.toInt()
+                com.example.infusion_pos.ui.theme.PosAccentOption.OCEAN_BLUE -> 0xFF2B6CB0.toInt()
+                com.example.infusion_pos.ui.theme.PosAccentOption.EMERALD_GREEN -> 0xFF2F855A.toInt()
+                com.example.infusion_pos.ui.theme.PosAccentOption.WARM_AMBER -> 0xFFDD6B20.toInt()
+                com.example.infusion_pos.ui.theme.PosAccentOption.KHAKI, com.example.infusion_pos.ui.theme.PosAccentOption.CRIMSON_RED -> 0xFF8C7A6B.toInt()
+                com.example.infusion_pos.ui.theme.PosAccentOption.ROYAL_PURPLE -> 0xFF6B46C1.toInt()
+                else -> 0xFF2E3B40.toInt()
+            }
+        }
+    } catch (_: Exception) {
+        0xFF2E3B40.toInt()
+    }
+}
+
 fun showDatePicker(context: Context, initialDateStr: String, onDateSelected: (String) -> Unit) {
     val cal = Calendar.getInstance()
     if (initialDateStr.isNotBlank()) {
@@ -613,7 +636,8 @@ fun showDatePicker(context: Context, initialDateStr: String, onDateSelected: (St
         } catch (_: Exception) {}
     }
 
-    DatePickerDialog(
+    val primaryColor = getPrimaryColorForTheme(context)
+    val dialog = DatePickerDialog(
         context,
         R.style.Theme_INFUSION_POS_PickerDialog,
         { _, year, month, dayOfMonth ->
@@ -623,14 +647,28 @@ fun showDatePicker(context: Context, initialDateStr: String, onDateSelected: (St
         cal.get(Calendar.YEAR),
         cal.get(Calendar.MONTH),
         cal.get(Calendar.DAY_OF_MONTH)
-    ).show()
+    )
+
+    dialog.setOnShowListener {
+        dialog.getButton(DatePickerDialog.BUTTON_POSITIVE)?.setTextColor(primaryColor)
+        dialog.getButton(DatePickerDialog.BUTTON_NEGATIVE)?.setTextColor(primaryColor)
+        try {
+            val headerId = context.resources.getIdentifier("date_picker_header", "id", "android")
+            if (headerId != 0) {
+                dialog.findViewById<android.view.View>(headerId)?.setBackgroundColor(primaryColor)
+            }
+        } catch (_: Exception) {}
+    }
+
+    dialog.show()
 }
 
 fun showTimePicker(context: Context, currentHourStr: String, currentMinStr: String, onTimeSelected: (String, String) -> Unit) {
     val initialHour = currentHourStr.toIntOrNull() ?: 22
     val initialMin = currentMinStr.toIntOrNull() ?: 0
 
-    TimePickerDialog(
+    val primaryColor = getPrimaryColorForTheme(context)
+    val dialog = TimePickerDialog(
         context,
         R.style.Theme_INFUSION_POS_PickerDialog,
         { _, hourOfDay, minute ->
@@ -641,7 +679,20 @@ fun showTimePicker(context: Context, currentHourStr: String, currentMinStr: Stri
         initialHour,
         initialMin,
         false
-    ).show()
+    )
+
+    dialog.setOnShowListener {
+        dialog.getButton(TimePickerDialog.BUTTON_POSITIVE)?.setTextColor(primaryColor)
+        dialog.getButton(TimePickerDialog.BUTTON_NEGATIVE)?.setTextColor(primaryColor)
+        try {
+            val headerId = context.resources.getIdentifier("time_header", "id", "android")
+            if (headerId != 0) {
+                dialog.findViewById<android.view.View>(headerId)?.setBackgroundColor(primaryColor)
+            }
+        } catch (_: Exception) {}
+    }
+
+    dialog.show()
 }
 
 @Suppress("unused")
@@ -800,6 +851,23 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
             if (!userCols.contains("theme_mode")) {
                 try { db.execSQL("ALTER TABLE users ADD COLUMN theme_mode TEXT NOT NULL DEFAULT 'LIGHT'") } catch (_: Exception) {}
             }
+
+            listOf("products", "categories", "inventory_materials", "order_history").forEach { tableName ->
+                val cols = mutableSetOf<String>()
+                db.rawQuery("PRAGMA table_info($tableName)", null).use { cursor ->
+                    val idx = cursor.getColumnIndex("name")
+                    while (cursor.moveToNext()) {
+                        if (idx >= 0) cols.add(cursor.getString(idx))
+                    }
+                }
+                if (!cols.contains("is_deleted")) {
+                    try { db.execSQL("ALTER TABLE $tableName ADD COLUMN is_deleted INTEGER NOT NULL DEFAULT 0") } catch (_: Exception) {}
+                }
+                if (!cols.contains("deleted_at")) {
+                    try { db.execSQL("ALTER TABLE $tableName ADD COLUMN deleted_at TEXT") } catch (_: Exception) {}
+                }
+            }
+
             ensureIndexesExist(db)
         } catch (_: Exception) {}
     }
@@ -964,6 +1032,85 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
     override fun onOpen(db: SQLiteDatabase) {
         super.onOpen(db)
         ensureColumnsExist(db)
+
+        val corruptedCategories = db.rawQuery("SELECT COUNT(*) FROM categories WHERE name LIKE 'CAT_%' OR name LIKE 'PROD_%'", null)
+        var hasCorruptedCat = false
+        corruptedCategories.use { if (it.moveToFirst()) hasCorruptedCat = it.getInt(0) > 0 }
+        if (hasCorruptedCat) {
+            db.execSQL("DELETE FROM categories WHERE name LIKE 'CAT_%' OR name LIKE 'PROD_%'")
+        }
+
+        val corruptedProducts = db.rawQuery("SELECT COUNT(*) FROM products WHERE name LIKE 'PROD_%' OR category LIKE '%.0'", null)
+        var hasCorrupted = false
+        corruptedProducts.use { if (it.moveToFirst()) hasCorrupted = it.getInt(0) > 0 }
+        if (hasCorrupted) {
+            db.execSQL("DELETE FROM products")
+            val fullMenuProducts = listOf(
+                arrayOf<Any>("Americano", 85.0, 95.0, "Classic Coffee"),
+                arrayOf<Any>("Cappuccino", 100.0, 0.0, "Classic Coffee"),
+                arrayOf<Any>("Latte", 100.0, 115.0, "Classic Coffee"),
+                arrayOf<Any>("Vanilla Latte", 100.0, 120.0, "Classic Coffee"),
+                arrayOf<Any>("Oreo Latte", 0.0, 120.0, "Classic Coffee"),
+                arrayOf<Any>("Biscoff Latte", 110.0, 130.0, "Classic Coffee"),
+                arrayOf<Any>("Almond Latte", 100.0, 120.0, "Classic Coffee"),
+                arrayOf<Any>("Salted Caramel Latte", 110.0, 130.0, "Classic Coffee"),
+                arrayOf<Any>("Caramel Macchiato", 100.0, 120.0, "Classic Coffee"),
+                arrayOf<Any>("Café con Leche", 100.0, 120.0, "Classic Coffee"),
+                arrayOf<Any>("Mocha", 100.0, 120.0, "Classic Coffee"),
+                arrayOf<Any>("Peppermint Mocha", 110.0, 130.0, "Classic Coffee"),
+
+                arrayOf<Any>("Matcha Latte", 110.0, 130.0, "Non-Coffee"),
+                arrayOf<Any>("Strawberry & Matcha", 0.0, 130.0, "Non-Coffee"),
+                arrayOf<Any>("Strawberry Blink", 0.0, 130.0, "Non-Coffee"),
+                arrayOf<Any>("Signature Chocolate", 110.0, 130.0, "Non-Coffee"),
+
+                arrayOf<Any>("Strawberry & Kiwi", 0.0, 80.0, "Signature Infusions"),
+                arrayOf<Any>("Lychee & Cherry", 0.0, 80.0, "Signature Infusions"),
+                arrayOf<Any>("Honey Ginger & Mango", 0.0, 80.0, "Signature Infusions"),
+                arrayOf<Any>("Cucumber & Lime", 0.0, 80.0, "Signature Infusions"),
+                arrayOf<Any>("Lemon & Passion Fruit", 0.0, 80.0, "Signature Infusions"),
+
+                arrayOf<Any>("Summer Blossoms", 60.0, 75.0, "Botanical Brews"),
+                arrayOf<Any>("Lavender Haze", 60.0, 75.0, "Botanical Brews"),
+                arrayOf<Any>("Midnight Meadow", 60.0, 75.0, "Botanical Brews"),
+                arrayOf<Any>("Imperial Leaf", 60.0, 75.0, "Botanical Brews"),
+                arrayOf<Any>("Velvet Petal", 60.0, 75.0, "Botanical Brews"),
+                arrayOf<Any>("Scarlet Sip", 60.0, 75.0, "Botanical Brews"),
+
+                arrayOf<Any>("Pomodoro", 0.0, 140.0, "Pasta Specials"),
+                arrayOf<Any>("Carbonara", 0.0, 150.0, "Pasta Specials"),
+                arrayOf<Any>("Pesto", 0.0, 160.0, "Pasta Specials"),
+                arrayOf<Any>("Chicken Parmigiana", 0.0, 199.0, "Pasta Specials"),
+
+                arrayOf<Any>("Spam", 0.0, 120.0, "All-Day Breakfast"),
+                arrayOf<Any>("Corned Beef", 0.0, 120.0, "All-Day Breakfast"),
+                arrayOf<Any>("Hotdog", 0.0, 120.0, "All-Day Breakfast"),
+                arrayOf<Any>("Burger Steak", 0.0, 130.0, "All-Day Breakfast"),
+                arrayOf<Any>("Honey Soy Chicken", 0.0, 130.0, "All-Day Breakfast"),
+
+                arrayOf<Any>("Solo Classic Ham Pizza", 0.0, 89.0, "Mains & Sandwiches"),
+                arrayOf<Any>("Pita Wrap", 0.0, 129.0, "Mains & Sandwiches"),
+                arrayOf<Any>("Burger", 0.0, 99.0, "Mains & Sandwiches"),
+                arrayOf<Any>("Chicken Fillet Sandwich", 0.0, 109.0, "Mains & Sandwiches"),
+
+                arrayOf<Any>("French Fries", 0.0, 60.0, "Savory Snacks"),
+                arrayOf<Any>("Fries Overload", 0.0, 120.0, "Savory Snacks"),
+                arrayOf<Any>("Loaded Nachos", 0.0, 130.0, "Savory Snacks"),
+                arrayOf<Any>("Siomai", 0.0, 30.0, "Savory Snacks"),
+
+                arrayOf<Any>("Extra Espresso Shot", 0.0, 30.0, "Add-on Extras"),
+                arrayOf<Any>("Flavored Syrup", 0.0, 20.0, "Add-on Extras"),
+                arrayOf<Any>("Whipped Cream", 0.0, 30.0, "Add-on Extras"),
+                arrayOf<Any>("Oat Milk", 0.0, 35.0, "Add-on Extras"),
+                arrayOf<Any>("Plain Rice", 0.0, 20.0, "Add-on Extras"),
+                arrayOf<Any>("Garlic Rice", 0.0, 25.0, "Add-on Extras"),
+                arrayOf<Any>("French Toast", 0.0, 45.0, "Add-on Extras"),
+                arrayOf<Any>("Pancake", 0.0, 60.0, "Add-on Extras")
+            )
+            for (prod in fullMenuProducts) {
+                db.execSQL("INSERT INTO products (name, hot_price, iced_price, category) VALUES (?, ?, ?, ?)", prod)
+            }
+        }
 
         db.execSQL("CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL, role TEXT NOT NULL, full_name TEXT NOT NULL, theme_accent TEXT NOT NULL DEFAULT 'CLASSIC_DARK', theme_mode TEXT NOT NULL DEFAULT 'LIGHT')")
 
@@ -1259,7 +1406,7 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
     fun getAllProducts(): List<Product> {
         val list = mutableListOf<Product>()
         val db = readableDatabase
-        val cursor = db.rawQuery("SELECT p.id, p.name, p.hot_price, p.iced_price, p.category FROM products p LEFT JOIN categories c ON p.category = c.name ORDER BY COALESCE(c.sort_order, 999), p.category, p.name", null)
+        val cursor = db.rawQuery("SELECT p.id, p.name, p.hot_price, p.iced_price, p.category FROM products p LEFT JOIN categories c ON p.category = c.name WHERE (p.is_deleted = 0 OR p.is_deleted IS NULL) AND (c.is_deleted = 0 OR c.is_deleted IS NULL) ORDER BY COALESCE(c.sort_order, 999), p.category, p.name", null)
         cursor.use {
             while (it.moveToNext()) {
                 list.add(Product(it.getInt(0), it.getString(1), it.getDouble(2), it.getDouble(3), it.getString(4)))
@@ -1271,7 +1418,7 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
     fun getCategories(): List<CategoryItem> {
         val list = mutableListOf<CategoryItem>()
         val db = readableDatabase
-        val cursor = db.rawQuery("SELECT id, name, sort_order FROM categories ORDER BY sort_order ASC, name ASC", null)
+        val cursor = db.rawQuery("SELECT id, name, sort_order FROM categories WHERE (is_deleted = 0 OR is_deleted IS NULL) ORDER BY sort_order ASC, name ASC", null)
         cursor.use {
             while (it.moveToNext()) {
                 list.add(CategoryItem(it.getInt(0), it.getString(1), it.getInt(2)))
@@ -1315,18 +1462,12 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
 
     fun deleteCategory(id: Int, categoryName: String) {
         writableDatabase.transaction {
-            execSQL("DELETE FROM categories WHERE id = ?", arrayOf<Any>(id))
+            execSQL("UPDATE categories SET is_deleted = 1, deleted_at = CURRENT_TIMESTAMP WHERE id = ?", arrayOf<Any>(id))
             execSQL("UPDATE products SET category = 'Uncategorized' WHERE category = ?", arrayOf<Any>(categoryName))
         }
         if (prefsManager.isCloudSyncEnabled()) {
             val storeId = prefsManager.getStoreId().ifBlank { "STORE_MAIN_01" }
             com.example.infusion_pos.sync.FirestoreSyncManager.deleteCategoryFromCloud("CAT_$id", storeId)
-            com.example.infusion_pos.sync.FirestoreSyncManager.deleteCategoryByMatchFromCloud(
-                docId = "CAT_$id",
-                id = id,
-                name = categoryName,
-                storeId = storeId
-            )
         }
     }
 
@@ -1368,31 +1509,13 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
     }
 
     fun deleteProduct(id: Int) {
-        var prodName = ""
-        val cursor = readableDatabase.rawQuery("SELECT name FROM products WHERE id = ?", arrayOf(id.toString()))
-        cursor.use {
-            if (it.moveToFirst()) prodName = it.getString(0) ?: ""
-        }
-
         writableDatabase.transaction {
-            execSQL("DELETE FROM products WHERE id = ?", arrayOf<Any>(id))
-            execSQL("DELETE FROM recipe_bom WHERE product_id = ?", arrayOf<Any>(id))
+            execSQL("UPDATE products SET is_deleted = 1, deleted_at = CURRENT_TIMESTAMP WHERE id = ?", arrayOf<Any>(id))
         }
 
         if (prefsManager.isCloudSyncEnabled()) {
             val storeId = prefsManager.getStoreId().ifBlank { "STORE_MAIN_01" }
             com.example.infusion_pos.sync.FirestoreSyncManager.deleteProductFromCloud("PROD_$id", storeId)
-            com.example.infusion_pos.sync.FirestoreSyncManager.deleteProductByMatchFromCloud(
-                docId = "PROD_$id",
-                id = id,
-                name = prodName,
-                storeId = storeId
-            )
-            com.example.infusion_pos.sync.FirestoreSyncManager.deleteRecipeBOMForProductFromCloud(
-                productId = id,
-                productName = prodName,
-                storeId = storeId
-            )
         }
     }
 
@@ -1439,7 +1562,7 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
     fun getRawMaterials(): List<RawMaterialItem> {
         val list = mutableListOf<RawMaterialItem>()
         val db = readableDatabase
-        val cursor = db.rawQuery("SELECT * FROM inventory_materials ORDER BY id ASC", null)
+        val cursor = db.rawQuery("SELECT * FROM inventory_materials WHERE (is_deleted = 0 OR is_deleted IS NULL) ORDER BY id ASC", null)
         cursor.use {
             val idIdx = it.getColumnIndex("id")
             val nameIdx = it.getColumnIndex("name")
@@ -1572,31 +1695,13 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
     }
 
     fun deleteRawMaterial(id: Int) {
-        var matName = ""
-        var matSku = ""
-        val cursor = readableDatabase.rawQuery("SELECT name, sku FROM inventory_materials WHERE id = ?", arrayOf(id.toString()))
-        cursor.use {
-            if (it.moveToFirst()) {
-                matName = it.getString(0) ?: ""
-                matSku = it.getString(1) ?: ""
-            }
-        }
-
         writableDatabase.transaction {
-            execSQL("DELETE FROM inventory_materials WHERE id = ?", arrayOf<Any>(id))
-            execSQL("DELETE FROM recipe_bom WHERE inventory_id = ?", arrayOf<Any>(id))
+            execSQL("UPDATE inventory_materials SET is_deleted = 1, deleted_at = CURRENT_TIMESTAMP WHERE id = ?", arrayOf<Any>(id))
         }
 
         if (prefsManager.isCloudSyncEnabled()) {
             val storeId = prefsManager.getStoreId().ifBlank { "STORE_MAIN_01" }
             com.example.infusion_pos.sync.FirestoreSyncManager.deleteInventoryItemFromCloud("INV_$id", storeId)
-            com.example.infusion_pos.sync.FirestoreSyncManager.deleteInventoryItemByMatchFromCloud(
-                docId = "INV_$id",
-                id = id,
-                name = matName,
-                sku = matSku,
-                storeId = storeId
-            )
         }
     }
 
@@ -1859,48 +1964,100 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
         return BomImportResult(imported, updated, skipped, errors)
     }
 
-    fun exportSampleRecipeBOMExcelTemplate(outputStream: OutputStream) {
+    fun exportSampleRecipeBOMExcelTemplate(outputStream: OutputStream): Pair<Int, Int> {
+        var bomRowCount = 0
+        var unconfiguredProductCount = 0
+
         try {
             Thread.currentThread().contextClassLoader = XSSFWorkbook::class.java.classLoader
             val workbook = XSSFWorkbook()
             val sheet = workbook.createSheet("Recipe BOM Template")
+
+            val headerFont = workbook.createFont().apply {
+                bold = true
+                fontHeightInPoints = 11.toShort()
+            }
+            val headerStyle = workbook.createCellStyle().apply {
+                setFont(headerFont)
+            }
 
             val headerRow = sheet.createRow(0)
             val headers = listOf("Product Name", "Ingredient / Material", "Required Quantity", "Variant Type (All/Hot/Iced)")
             for ((idx, h) in headers.withIndex()) {
                 val cell = headerRow.createCell(idx)
                 cell.setCellValue(h)
+                cell.cellStyle = headerStyle
             }
 
-            val sampleData = listOf(
-                listOf("Latte", "Coffee Beans", "18", "Hot"),
-                listOf("Latte", "Full Cream Milk", "200", "Hot"),
-                listOf("Latte", "Paper Cups", "1", "All"),
-                listOf("Matcha Latte", "Full Cream Milk", "220", "Iced"),
-                listOf("Matcha Latte", "Sugar Syrup", "30", "All")
-            )
+            val allProducts = getAllProducts().sortedWith(compareBy({ it.category }, { it.name }))
+            val allBomItems = getRecipeBOM()
 
-            for ((rIdx, rowValues) in sampleData.withIndex()) {
-                val row = sheet.createRow(rIdx + 1)
-                for ((cIdx, value) in rowValues.withIndex()) {
-                    val cell = row.createCell(cIdx)
-                    if (cIdx == 2) {
-                        cell.setCellValue(value.toDoubleOrNull() ?: 0.0)
+            var currentRowIdx = 1
+
+            if (allProducts.isEmpty() && allBomItems.isEmpty()) {
+                val sampleData = listOf(
+                    listOf("Latte", "Coffee Beans", "18.0", "Hot"),
+                    listOf("Latte", "Full Cream Milk", "200.0", "Hot"),
+                    listOf("Latte", "Paper Cups", "1.0", "All")
+                )
+                for (rowValues in sampleData) {
+                    val row = sheet.createRow(currentRowIdx++)
+                    for ((cIdx, value) in rowValues.withIndex()) {
+                        val cell = row.createCell(cIdx)
+                        if (cIdx == 2) {
+                            cell.setCellValue(value.toDoubleOrNull() ?: 0.0)
+                        } else {
+                            cell.setCellValue(value)
+                        }
+                    }
+                    bomRowCount++
+                }
+            } else {
+                for (prod in allProducts) {
+                    val prodBoms = allBomItems.filter { it.productId == prod.id }
+                    if (prodBoms.isNotEmpty()) {
+                        for (bom in prodBoms) {
+                            val row = sheet.createRow(currentRowIdx++)
+                            row.createCell(0).setCellValue(prod.name)
+                            row.createCell(1).setCellValue(bom.inventoryName)
+                            row.createCell(2).setCellValue(bom.requiredQty)
+                            val variantText = when {
+                                bom.variantType.equals("Hot", ignoreCase = true) -> "Hot"
+                                bom.variantType.equals("Iced", ignoreCase = true) -> "Iced"
+                                else -> "All"
+                            }
+                            row.createCell(3).setCellValue(variantText)
+                            bomRowCount++
+                        }
                     } else {
-                        cell.setCellValue(value)
+                        val row = sheet.createRow(currentRowIdx++)
+                        row.createCell(0).setCellValue(prod.name)
+                        row.createCell(1).setCellValue("")
+                        row.createCell(2).setCellValue(0.0)
+                        val defaultVariant = when {
+                            prod.hotPrice > 0.0 && prod.icedPrice == 0.0 -> "Hot"
+                            prod.icedPrice > 0.0 && prod.hotPrice == 0.0 -> "Iced"
+                            else -> "All"
+                        }
+                        row.createCell(3).setCellValue(defaultVariant)
+                        unconfiguredProductCount++
                     }
                 }
             }
 
-            for (i in 0..3) {
-                sheet.setColumnWidth(i, 25 * 256)
-            }
+            sheet.setColumnWidth(0, 28 * 256)
+            sheet.setColumnWidth(1, 28 * 256)
+            sheet.setColumnWidth(2, 20 * 256)
+            sheet.setColumnWidth(3, 25 * 256)
+            sheet.createFreezePane(0, 1)
 
             workbook.write(outputStream)
             workbook.close()
         } catch (e: Exception) {
             e.printStackTrace()
         }
+
+        return Pair(bomRowCount, unconfiguredProductCount)
     }
 
     fun deductInventoryForSale(rawCart: String) {
@@ -2224,11 +2381,12 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
     }
 
     fun syncProductsFromCloud(cloudProducts: List<com.example.infusion_pos.sync.FirestoreProduct>) {
+        if (cloudProducts.isEmpty()) return
         try {
             writableDatabase.transaction {
                 val validLocalIds = mutableSetOf<Int>()
                 for (cp in cloudProducts) {
-                    if (cp.name.isBlank()) continue
+                    if (cp.name.isBlank() || cp.name.startsWith("PROD_") || cp.name.startsWith("CAT_")) continue
                     try {
                         var existingId = -1
                         if (cp.id > 0) {
@@ -2256,9 +2414,7 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
                 }
                 if (validLocalIds.isNotEmpty()) {
                     val placeholders = validLocalIds.joinToString(",") { "?" }
-                    execSQL("DELETE FROM products WHERE id NOT IN ($placeholders)", validLocalIds.map { it as Any }.toTypedArray())
-                } else {
-                    execSQL("DELETE FROM products")
+                    execSQL("DELETE FROM products WHERE is_deleted = 0 AND id NOT IN ($placeholders)", validLocalIds.map { it as Any }.toTypedArray())
                 }
             }
         } catch (e: Exception) {
@@ -2267,11 +2423,12 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
     }
 
     fun syncCategoriesFromCloud(cloudCategories: List<com.example.infusion_pos.sync.FirestoreCategory>) {
+        if (cloudCategories.isEmpty()) return
         try {
             writableDatabase.transaction {
                 val validLocalIds = mutableSetOf<Int>()
                 for (cc in cloudCategories) {
-                    if (cc.name.isBlank()) continue
+                    if (cc.name.isBlank() || cc.name.startsWith("CAT_") || cc.name.startsWith("PROD_")) continue
                     try {
                         var existingId = -1
                         if (cc.id > 0) {
@@ -2299,9 +2456,7 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
                 }
                 if (validLocalIds.isNotEmpty()) {
                     val placeholders = validLocalIds.joinToString(",") { "?" }
-                    execSQL("DELETE FROM categories WHERE id NOT IN ($placeholders)", validLocalIds.map { it as Any }.toTypedArray())
-                } else {
-                    execSQL("DELETE FROM categories")
+                    execSQL("DELETE FROM categories WHERE is_deleted = 0 AND id NOT IN ($placeholders)", validLocalIds.map { it as Any }.toTypedArray())
                 }
             }
         } catch (e: Exception) {
@@ -2310,6 +2465,7 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
     }
 
     fun syncInventoryFromCloud(cloudInventory: List<com.example.infusion_pos.sync.FirestoreInventoryItem>) {
+        if (cloudInventory.isEmpty()) return
         try {
             writableDatabase.transaction {
                 val validLocalIds = mutableSetOf<Int>()
@@ -2354,9 +2510,7 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
                 }
                 if (validLocalIds.isNotEmpty()) {
                     val placeholders = validLocalIds.joinToString(",") { "?" }
-                    execSQL("DELETE FROM inventory_materials WHERE id NOT IN ($placeholders)", validLocalIds.map { it as Any }.toTypedArray())
-                } else {
-                    execSQL("DELETE FROM inventory_materials")
+                    execSQL("DELETE FROM inventory_materials WHERE is_deleted = 0 AND id NOT IN ($placeholders)", validLocalIds.map { it as Any }.toTypedArray())
                 }
             }
         } catch (e: Exception) {
@@ -2681,7 +2835,7 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
             val db = readableDatabase
             ensureColumnsExist(db)
             val cursor = db.rawQuery(
-                "SELECT id, customer_name, items_summary, total, payment_method, COALESCE(timestamp, CURRENT_TIMESTAMP), COALESCE(is_voided, 0), COALESCE(cashier_name, 'Admin'), COALESCE(is_synced, 0), COALESCE(cloud_id, ''), COALESCE(gross_amount, total), COALESCE(fee_percentage, 0.0), COALESCE(fee_amount, 0.0), COALESCE(net_amount, total) FROM order_history ORDER BY id DESC",
+                "SELECT id, customer_name, items_summary, total, payment_method, COALESCE(timestamp, CURRENT_TIMESTAMP), COALESCE(is_voided, 0), COALESCE(cashier_name, 'Admin'), COALESCE(is_synced, 0), COALESCE(cloud_id, ''), COALESCE(gross_amount, total), COALESCE(fee_percentage, 0.0), COALESCE(fee_amount, 0.0), COALESCE(net_amount, total) FROM order_history WHERE (is_deleted = 0 OR is_deleted IS NULL) ORDER BY id DESC",
                 null
             )
             cursor.use {
@@ -2755,7 +2909,146 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
     }
 
     fun clearOrderHistory() {
-        writableDatabase.execSQL("DELETE FROM order_history")
+        writableDatabase.execSQL("UPDATE order_history SET is_deleted = 1, deleted_at = CURRENT_TIMESTAMP WHERE is_deleted = 0")
+    }
+
+    fun restoreProduct(id: Int) {
+        writableDatabase.execSQL("UPDATE products SET is_deleted = 0, deleted_at = NULL WHERE id = ?", arrayOf<Any>(id))
+        if (prefsManager.isCloudSyncEnabled()) {
+            val storeId = prefsManager.getStoreId().ifBlank { "STORE_MAIN_01" }
+            val prod = getAllProducts().find { it.id == id }
+            if (prod != null) {
+                val dto = com.example.infusion_pos.sync.FirestoreProduct(id = prod.id, docId = "PROD_${prod.id}", name = prod.name, hotPrice = prod.hotPrice, icedPrice = prod.icedPrice, category = prod.category, storeId = storeId)
+                com.example.infusion_pos.sync.FirestoreSyncManager.saveProductToCloud(dto, storeId)
+            }
+        }
+    }
+    fun purgeProduct(id: Int) {
+        writableDatabase.transaction {
+            execSQL("DELETE FROM products WHERE id = ?", arrayOf<Any>(id))
+            execSQL("DELETE FROM recipe_bom WHERE product_id = ?", arrayOf<Any>(id))
+        }
+        if (prefsManager.isCloudSyncEnabled()) {
+            val storeId = prefsManager.getStoreId().ifBlank { "STORE_MAIN_01" }
+            com.example.infusion_pos.sync.FirestoreSyncManager.deleteProductFromCloud("PROD_$id", storeId)
+        }
+    }
+    fun getDeletedProducts(): List<Product> {
+        val list = mutableListOf<Product>()
+        val db = readableDatabase
+        val cursor = db.rawQuery("SELECT id, name, hot_price, iced_price, category FROM products WHERE is_deleted = 1 ORDER BY deleted_at DESC", null)
+        cursor.use { while (it.moveToNext()) list.add(Product(it.getInt(0), it.getString(1), it.getDouble(2), it.getDouble(3), it.getString(4))) }
+        return list
+    }
+
+    fun restoreCategory(id: Int) {
+        writableDatabase.execSQL("UPDATE categories SET is_deleted = 0, deleted_at = NULL WHERE id = ?", arrayOf<Any>(id))
+        if (prefsManager.isCloudSyncEnabled()) {
+            val storeId = prefsManager.getStoreId().ifBlank { "STORE_MAIN_01" }
+            val cat = getCategories().find { it.id == id }
+            if (cat != null) {
+                val dto = com.example.infusion_pos.sync.FirestoreCategory(id = cat.id, docId = "CAT_${cat.id}", name = cat.name, sortOrder = cat.sortOrder, storeId = storeId)
+                com.example.infusion_pos.sync.FirestoreSyncManager.saveCategoryToCloud(dto, storeId)
+            }
+        }
+    }
+    fun purgeCategory(id: Int) {
+        writableDatabase.execSQL("DELETE FROM categories WHERE id = ?", arrayOf<Any>(id))
+        if (prefsManager.isCloudSyncEnabled()) {
+            val storeId = prefsManager.getStoreId().ifBlank { "STORE_MAIN_01" }
+            com.example.infusion_pos.sync.FirestoreSyncManager.deleteCategoryFromCloud("CAT_$id", storeId)
+        }
+    }
+    fun getDeletedCategories(): List<CategoryItem> {
+        val list = mutableListOf<CategoryItem>()
+        val db = readableDatabase
+        val cursor = db.rawQuery("SELECT id, name, sort_order FROM categories WHERE is_deleted = 1 ORDER BY deleted_at DESC", null)
+        cursor.use { while (it.moveToNext()) list.add(CategoryItem(it.getInt(0), it.getString(1), it.getInt(2))) }
+        return list
+    }
+
+    fun restoreRawMaterial(id: Int) {
+        writableDatabase.execSQL("UPDATE inventory_materials SET is_deleted = 0, deleted_at = NULL WHERE id = ?", arrayOf<Any>(id))
+        if (prefsManager.isCloudSyncEnabled()) {
+            val storeId = prefsManager.getStoreId().ifBlank { "STORE_MAIN_01" }
+            val mat = getRawMaterials().find { it.id == id }
+            if (mat != null) {
+                val dto = com.example.infusion_pos.sync.FirestoreInventoryItem(id = mat.id, docId = "INV_${mat.id}", name = mat.name, stock = mat.stock, unit = mat.unit, minStockAlert = mat.minStockAlert, sku = mat.sku, category = mat.category, unitCost = mat.unitCost, storeId = storeId)
+                com.example.infusion_pos.sync.FirestoreSyncManager.saveInventoryItemToCloud(dto, storeId)
+            }
+        }
+    }
+    fun purgeRawMaterial(id: Int) {
+        writableDatabase.transaction {
+            execSQL("DELETE FROM inventory_materials WHERE id = ?", arrayOf<Any>(id))
+            execSQL("DELETE FROM recipe_bom WHERE inventory_id = ?", arrayOf<Any>(id))
+        }
+        if (prefsManager.isCloudSyncEnabled()) {
+            val storeId = prefsManager.getStoreId().ifBlank { "STORE_MAIN_01" }
+            com.example.infusion_pos.sync.FirestoreSyncManager.deleteInventoryItemFromCloud("INV_$id", storeId)
+        }
+    }
+    fun getDeletedRawMaterials(): List<RawMaterialItem> {
+        val list = mutableListOf<RawMaterialItem>()
+        val db = readableDatabase
+        val cursor = db.rawQuery("SELECT * FROM inventory_materials WHERE is_deleted = 1 ORDER BY deleted_at DESC", null)
+        cursor.use {
+            val idIdx = it.getColumnIndex("id")
+            val nameIdx = it.getColumnIndex("name")
+            val stockIdx = it.getColumnIndex("stock")
+            val unitIdx = it.getColumnIndex("unit")
+            val minAlertIdx = it.getColumnIndex("min_stock_alert")
+            val skuIdx = it.getColumnIndex("sku")
+            val catIdx = it.getColumnIndex("category")
+            val costIdx = it.getColumnIndex("unit_cost")
+            while (it.moveToNext()) {
+                val id = if (idIdx >= 0) it.getInt(idIdx) else 0
+                val name = if (nameIdx >= 0) it.getString(nameIdx) else ""
+                val stock = if (stockIdx >= 0) it.getDouble(stockIdx) else 0.0
+                val unit = if (unitIdx >= 0) it.getString(unitIdx) else "pcs"
+                val minAlert = if (minAlertIdx >= 0 && !it.isNull(minAlertIdx)) it.getDouble(minAlertIdx) else 10.0
+                val sku = if (skuIdx >= 0) it.getString(skuIdx) else ""
+                val category = if (catIdx >= 0) it.getString(catIdx) else "Raw Ingredients"
+                val unitCost = if (costIdx >= 0 && !it.isNull(costIdx)) it.getDouble(costIdx) else 0.0
+                list.add(RawMaterialItem(id, name, stock, unit, minAlert, sku, category, unitCost))
+            }
+        }
+        return list
+    }
+
+    fun restoreOrder(id: Int) { writableDatabase.execSQL("UPDATE order_history SET is_deleted = 0, deleted_at = NULL WHERE id = ?", arrayOf<Any>(id)) }
+    fun purgeOrder(id: Int) { writableDatabase.execSQL("DELETE FROM order_history WHERE id = ?", arrayOf<Any>(id)) }
+    fun getDeletedOrders(): List<OrderHistoryItem> {
+        val list = mutableListOf<OrderHistoryItem>()
+        try {
+            val db = readableDatabase
+            ensureColumnsExist(db)
+            val cursor = db.rawQuery(
+                "SELECT id, customer_name, items_summary, total, payment_method, COALESCE(timestamp, CURRENT_TIMESTAMP), COALESCE(is_voided, 0), COALESCE(cashier_name, 'Admin'), COALESCE(is_synced, 0), COALESCE(cloud_id, ''), COALESCE(gross_amount, total), COALESCE(fee_percentage, 0.0), COALESCE(fee_amount, 0.0), COALESCE(net_amount, total) FROM order_history WHERE is_deleted = 1 ORDER BY deleted_at DESC",
+                null
+            )
+            cursor.use {
+                while (it.moveToNext()) {
+                    val id = it.getInt(0)
+                    val custName = it.getString(1) ?: ""
+                    val items = it.getString(2) ?: ""
+                    val totalVal = it.getDouble(3)
+                    val payMethod = it.getString(4) ?: "Cash"
+                    val rawTs = it.getString(5) ?: ""
+                    val isVoid = it.getInt(6) == 1
+                    val cashier = it.getString(7) ?: "Admin"
+                    val isSynced = it.getInt(8) == 1
+                    val cloudId = it.getString(9) ?: ""
+                    val gross = if (it.getDouble(10) > 0) it.getDouble(10) else totalVal
+                    val feeCalc = PaymentFeeCalculator.calculateFee(gross, payMethod)
+                    val feePct = it.getDouble(11)
+                    val feeAmt = it.getDouble(12)
+                    val net = it.getDouble(13)
+                    list.add(OrderHistoryItem(id, custName, items, totalVal, payMethod, rawTs, isVoid, cashier, isSynced, cloudId, gross, feePct, feeAmt, net))
+                }
+            }
+        } catch (_: Exception) {}
+        return list
     }
 
     fun voidOrderTransaction(orderId: Int) {
@@ -4654,6 +4947,8 @@ fun InfusionPosApp(
     var addCategoryTriggerCount by remember { mutableIntStateOf(0) }
     var addProductTriggerCount by remember { mutableIntStateOf(0) }
     var addInventoryItemTriggerCount by remember { mutableIntStateOf(0) }
+    var exportBomTemplateTriggerCount by remember { mutableIntStateOf(0) }
+    var importBomExcelTriggerCount by remember { mutableIntStateOf(0) }
 
     BackHandler(enabled = true) {
         if (showExitAppDialog) {
@@ -5003,6 +5298,58 @@ fun InfusionPosApp(
                                         )
                                     }
                                 }
+                            } else if (activeTabName == "BOM" || activeTabName == "Recipe & Packaging BOM") {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy((6 * uiScale).dp),
+                                    modifier = Modifier.padding(end = (8 * uiScale).dp)
+                                ) {
+                                    OutlinedButton(
+                                        onClick = { exportBomTemplateTriggerCount++ },
+                                        shape = CircleShape,
+                                        contentPadding = PaddingValues(horizontal = (10 * uiScale).dp),
+                                        modifier = Modifier.height((34 * uiScale).dp)
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(id = R.drawable.cloud_sync),
+                                            contentDescription = "Sample Template",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size((16 * uiScale).dp)
+                                        )
+                                        Spacer(modifier = Modifier.width((4 * uiScale).dp))
+                                        Text(
+                                            text = "Template",
+                                            fontSize = (12 * uiScale).sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+
+                                    Button(
+                                        onClick = { importBomExcelTriggerCount++ },
+                                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                                        shape = CircleShape,
+                                        contentPadding = PaddingValues(horizontal = (12 * uiScale).dp),
+                                        modifier = Modifier.height((34 * uiScale).dp)
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(id = R.drawable.folder_open),
+                                            contentDescription = "Import Excel",
+                                            tint = Color.White,
+                                            modifier = Modifier.size((16 * uiScale).dp)
+                                        )
+                                        Spacer(modifier = Modifier.width((4 * uiScale).dp))
+                                        Text(
+                                            text = "Import",
+                                            fontSize = (12 * uiScale).sp,
+                                            color = Color.White,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+                                }
                             } else if (activeTabName == "Settings" && settingsSubScreen == "SOUND_SELECTION") {
                                 OutlinedButton(
                                     onClick = { testSoundTriggerCount++ },
@@ -5131,6 +5478,8 @@ fun InfusionPosApp(
                                         dbHelper = dbHelper,
                                         refreshTrigger = refreshTrigger,
                                         uiScale = uiScale,
+                                        exportTemplateTrigger = exportBomTemplateTriggerCount,
+                                        importExcelTrigger = importBomExcelTriggerCount,
                                         onShowNotification = { msg -> showNotification(msg) },
                                         onRequestRefresh = { refreshTrigger++ }
                                     )
@@ -6774,11 +7123,11 @@ fun InventoryItemsTab(
             shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
             modifier = Modifier.widthIn(min = (280 * uiScale).dp, max = (400 * uiScale).dp).wrapContentHeight().clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape),
             title = {
-                Text("Delete Inventory Item?", fontSize = (16 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
+                Text("Move to Recycle Bin?", fontSize = (16 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
             },
             text = {
                 Text(
-                    text = "Are you sure you want to delete '${mat.name}' (${mat.sku}) from inventory? This action cannot be undone.",
+                    text = "Are you sure you want to move '${mat.name}' (${mat.sku}) to the Recycle Bin? You can restore it later from Settings → Recycle Bin.",
                     fontSize = (13 * uiScale).sp,
                     color = MaterialTheme.colorScheme.onSurface
                 )
@@ -6790,12 +7139,13 @@ fun InventoryItemsTab(
                         dbHelper.deleteRawMaterial(mat.id)
                         rawMaterials = dbHelper.getRawMaterials()
                         pendingDeleteMaterial = null
-                        onShowNotification("Inventory item '$deletedName' deleted!")
+                        onRequestRefresh()
+                        onShowNotification("Inventory item '$deletedName' moved to Recycle Bin!")
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = PaletteRed),
                     shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
                 ) {
-                    Text("Delete", color = Color.White, fontWeight = FontWeight.Bold)
+                    Text("Move to Bin", color = Color.White, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -7218,6 +7568,8 @@ fun RecipeBOMTab(
     dbHelper: DatabaseHelper,
     refreshTrigger: Int = 0,
     uiScale: Float,
+    exportTemplateTrigger: Int = 0,
+    importExcelTrigger: Int = 0,
     onShowNotification: (String) -> Unit = {},
     onRequestRefresh: () -> Unit = {}
 ) {
@@ -7273,12 +7625,29 @@ fun RecipeBOMTab(
         if (uri != null) {
             try {
                 context.contentResolver.openOutputStream(uri)?.use { out ->
-                    dbHelper.exportSampleRecipeBOMExcelTemplate(out)
-                    onShowNotification("Sample Recipe Excel Template downloaded successfully!")
+                    val (bomRows, unconfiguredRows) = dbHelper.exportSampleRecipeBOMExcelTemplate(out)
+                    onShowNotification("Recipe Excel exported! ($bomRows saved BOM rows, $unconfiguredRows product starters)")
                 }
             } catch (e: Exception) {
                 e.printStackTrace()
                 onShowNotification("Failed to save template: ${e.localizedMessage}")
+            }
+        }
+    }
+
+    LaunchedEffect(exportTemplateTrigger) {
+        if (exportTemplateTrigger > 0) {
+            val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+            exportTemplateLauncher.launch("Sample_Recipe_BOM_Template_$timestamp.xlsx")
+        }
+    }
+
+    LaunchedEffect(importExcelTrigger) {
+        if (importExcelTrigger > 0) {
+            try {
+                importExcelLauncher.launch("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+            } catch (_: Exception) {
+                importExcelLauncher.launch("*/*")
             }
         }
     }
@@ -7311,136 +7680,22 @@ fun RecipeBOMTab(
     val groupedProducts = filteredProducts.groupBy { it.category }.toList()
 
     Column(modifier = Modifier.fillMaxSize().padding(start = (12 * uiScale).dp, end = (12 * uiScale).dp, top = (4 * uiScale).dp, bottom = (12 * uiScale).dp)) {
-        // Top Action Bar: Search Bar + Sample Template + Import Excel Buttons
-        BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(bottom = (8 * uiScale).dp)) {
-            val isCompactScreen = maxWidth < 600.dp
-            if (isCompactScreen) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy((8 * uiScale).dp)
-                ) {
-                    PosSearchBar(
-                        query = recipeSearchQuery,
-                        onQueryChange = { recipeSearchQuery = it },
-                        placeholderText = "Search recipe products or ingredients...",
-                        uiScale = uiScale,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        OutlinedButton(
-                            onClick = {
-                                val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-                                exportTemplateLauncher.launch("Sample_Recipe_BOM_Template_$timestamp.xlsx")
-                            },
-                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
-                            contentPadding = PaddingValues(horizontal = (12 * uiScale).dp, vertical = (8 * uiScale).dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.cloud_sync),
-                                contentDescription = "Sample Template",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size((14 * uiScale).dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Sample Template", fontSize = (11.5 * uiScale).sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-
-                        Button(
-                            onClick = {
-                                try {
-                                    importExcelLauncher.launch("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-                                } catch (_: Exception) {
-                                    importExcelLauncher.launch("*/*")
-                                }
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
-                            contentPadding = PaddingValues(horizontal = (12 * uiScale).dp, vertical = (8 * uiScale).dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.folder_open),
-                                contentDescription = "Import Excel",
-                                tint = Color.White,
-                                modifier = Modifier.size((14 * uiScale).dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Import Excel", fontSize = (11.5 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                }
-            } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    PosSearchBar(
-                        query = recipeSearchQuery,
-                        onQueryChange = { recipeSearchQuery = it },
-                        placeholderText = "Search recipe products or ingredients...",
-                        uiScale = uiScale,
-                        modifier = Modifier.weight(1f)
-                    )
-
-                    Spacer(modifier = Modifier.width((10 * uiScale).dp))
-
-                    Row(horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp)) {
-                        OutlinedButton(
-                            onClick = {
-                                val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-                                exportTemplateLauncher.launch("Sample_Recipe_BOM_Template_$timestamp.xlsx")
-                            },
-                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
-                            contentPadding = PaddingValues(horizontal = (12 * uiScale).dp, vertical = (8 * uiScale).dp)
-                        ) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.cloud_sync),
-                                contentDescription = "Sample Template",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size((14 * uiScale).dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Sample Template", fontSize = (11.5 * uiScale).sp, fontWeight = FontWeight.Bold)
-                        }
-
-                        Button(
-                            onClick = {
-                                try {
-                                    importExcelLauncher.launch("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-                                } catch (_: Exception) {
-                                    importExcelLauncher.launch("*/*")
-                                }
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
-                            contentPadding = PaddingValues(horizontal = (12 * uiScale).dp, vertical = (8 * uiScale).dp)
-                        ) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.folder_open),
-                                contentDescription = "Import Excel",
-                                tint = Color.White,
-                                modifier = Modifier.size((14 * uiScale).dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Import Excel", fontSize = (11.5 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-            }
-        }
+        // Search Bar
+        PosSearchBar(
+            query = recipeSearchQuery,
+            onQueryChange = { recipeSearchQuery = it },
+            placeholderText = "Search recipe products or ingredients...",
+            uiScale = uiScale,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = (10 * uiScale).dp)
+        )
 
         // Horizontal Pill Filter Row
         LazyRow(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = (8 * uiScale).dp),
+                .padding(bottom = (10 * uiScale).dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             contentPadding = PaddingValues(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -7491,22 +7746,22 @@ fun RecipeBOMTab(
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy((8 * uiScale).dp)
+                    verticalArrangement = Arrangement.spacedBy((12 * uiScale).dp)
                 ) {
                     items(groupedProducts, key = { it.first }) { (categoryName, catProducts) ->
                         val isCatExpanded = expandedCategories[categoryName] ?: recipeSearchQuery.isNotBlank()
                         val catRecipeCount = catProducts.sumOf { prod -> recipeBOM.count { it.productId == prod.id } }
 
                         Card(
-                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+                            shape = RoundedCornerShape((24 * uiScale).dp),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
                             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
+                                .clip(RoundedCornerShape((24 * uiScale).dp))
                         ) {
-                            Column(modifier = Modifier.padding((10 * uiScale).dp)) {
+                            Column(modifier = Modifier.padding((12 * uiScale).dp)) {
                                 // Category Header Row
                                 Row(
                                     modifier = Modifier
@@ -11471,7 +11726,7 @@ fun SettingsTab(
                 modifier = Modifier.widthIn(min = (280 * uiScale).dp, max = (400 * uiScale).dp).wrapContentHeight().clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape),
                 title = {
                     Text(
-                        "Delete Category?",
+                        "Move to Recycle Bin?",
                         fontSize = (16 * uiScale).sp,
                         color = MaterialTheme.colorScheme.onSurface,
                         fontWeight = FontWeight.Bold
@@ -11479,7 +11734,7 @@ fun SettingsTab(
                 },
                 text = {
                     Text(
-                        "Are you sure you want to delete category \"${cat.name}\"? Products under this category will become 'Uncategorized'.",
+                        "Are you sure you want to move category \"${cat.name}\" to the Recycle Bin? Products under this category will become 'Uncategorized'. You can restore it later from Settings → Recycle Bin.",
                         fontSize = (13 * uiScale).sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -11492,12 +11747,12 @@ fun SettingsTab(
                             categories = dbHelper.getCategories()
                             products = dbHelper.getAllProducts()
                             pendingDeleteCategory = null
-                            onShowNotification("Category '$deletedCat' deleted!")
+                            onShowNotification("Category '$deletedCat' moved to Recycle Bin!")
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = PaletteRed),
                         shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
                     ) {
-                        Text("Delete", color = Color.White, fontWeight = FontWeight.Bold)
+                        Text("Move to Bin", color = Color.White, fontWeight = FontWeight.Bold)
                     }
                 },
                 dismissButton = {
@@ -11740,7 +11995,7 @@ fun SettingsTab(
                 modifier = Modifier.widthIn(min = (280 * uiScale).dp, max = (400 * uiScale).dp).wrapContentHeight().clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape),
                 title = {
                     Text(
-                        "Delete Product?",
+                        "Move to Recycle Bin?",
                         fontSize = (16 * uiScale).sp,
                         color = MaterialTheme.colorScheme.onSurface,
                         fontWeight = FontWeight.Bold
@@ -11748,7 +12003,7 @@ fun SettingsTab(
                 },
                 text = {
                     Text(
-                        "Are you sure you want to delete \"${prod.name}\"? Any recipe and packaging BOM mappings for this product will also be deleted.",
+                        "Are you sure you want to move \"${prod.name}\" to the Recycle Bin? You can restore it later from Settings → Recycle Bin.",
                         fontSize = (13 * uiScale).sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -11760,12 +12015,12 @@ fun SettingsTab(
                             dbHelper.deleteProduct(prod.id)
                             products = dbHelper.getAllProducts()
                             pendingDeleteProduct = null
-                            onShowNotification("Product '$deletedProd' deleted!")
+                            onShowNotification("Product '$deletedProd' moved to Recycle Bin!")
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = PaletteRed),
                         shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
                     ) {
-                        Text("Delete", color = Color.White, fontWeight = FontWeight.Bold)
+                        Text("Move to Bin", color = Color.White, fontWeight = FontWeight.Bold)
                     }
                 },
                 dismissButton = {
@@ -11851,7 +12106,7 @@ fun SettingsTab(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                         SettingsIconBadge(
-                            painter = painterResource(id = R.drawable.mobile_24dp),
+                            painter = painterResource(id = R.drawable.cloud_sync),
                             contentDescription = "Cloud Sync",
                             iconColor = Color(0xFF039BE5),
                             uiScale = uiScale
@@ -13520,6 +13775,382 @@ fun SettingsTab(
                 Text("Done", color = Color.White, fontSize = (15 * uiScale).sp, fontWeight = FontWeight.Bold)
             }
         }
+    } else if (settingsSubScreen == "RECYCLE_BIN") {
+        var deletedProducts by remember { mutableStateOf(dbHelper.getDeletedProducts()) }
+        var deletedCategories by remember { mutableStateOf(dbHelper.getDeletedCategories()) }
+        var deletedMaterials by remember { mutableStateOf(dbHelper.getDeletedRawMaterials()) }
+        var deletedOrders by remember { mutableStateOf(dbHelper.getDeletedOrders()) }
+        var selectedBinTab by rememberSaveable { mutableStateOf("Products") }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding((16 * uiScale).dp),
+            verticalArrangement = Arrangement.spacedBy((14 * uiScale).dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
+                        modifier = Modifier.size((46 * uiScale).dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.restore_from_trash),
+                                contentDescription = "Recycle Bin",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size((24 * uiScale).dp)
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.width((14 * uiScale).dp))
+                    Column {
+                        Text(
+                            text = "Recycle Bin",
+                            fontSize = (20 * uiScale).sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(modifier = Modifier.height((2 * uiScale).dp))
+                        Text(
+                            text = "Items remain here for 30 days before permanent deletion.",
+                            fontSize = (12.5 * uiScale).sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                Button(
+                    onClick = {
+                        dbHelper.writableDatabase.execSQL("DELETE FROM products WHERE is_deleted = 1")
+                        dbHelper.writableDatabase.execSQL("DELETE FROM categories WHERE is_deleted = 1")
+                        dbHelper.writableDatabase.execSQL("DELETE FROM inventory_materials WHERE is_deleted = 1")
+                        dbHelper.writableDatabase.execSQL("DELETE FROM order_history WHERE is_deleted = 1")
+                        deletedProducts = dbHelper.getDeletedProducts()
+                        deletedCategories = dbHelper.getDeletedCategories()
+                        deletedMaterials = dbHelper.getDeletedRawMaterials()
+                        deletedOrders = dbHelper.getDeletedOrders()
+                        onShowNotification("Recycle Bin emptied!")
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = PaletteRed),
+                    shape = OneUiTokens.PillShape,
+                    contentPadding = PaddingValues(horizontal = (12 * uiScale).dp, vertical = (6 * uiScale).dp)
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.clear_all),
+                        contentDescription = "Empty Bin",
+                        tint = Color.White,
+                        modifier = Modifier.size((16 * uiScale).dp)
+                    )
+                    Spacer(modifier = Modifier.width((6 * uiScale).dp))
+                    Text("Empty Bin", fontSize = (12 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold)
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp)
+            ) {
+                val tabs = listOf(
+                    "Products" to R.drawable.product_management,
+                    "Categories" to R.drawable.lists,
+                    "Inventory" to R.drawable.inventory,
+                    "Sales History" to R.drawable.history
+                )
+                tabs.forEach { (tab, iconRes) ->
+                    val isSelected = selectedBinTab == tab
+                    FilterChip(
+                        selected = isSelected,
+                        onClick = { selectedBinTab = tab },
+                        leadingIcon = {
+                            Icon(
+                                painter = painterResource(id = iconRes),
+                                contentDescription = tab,
+                                tint = if (isSelected) Color.White else MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size((16 * uiScale).dp)
+                            )
+                        },
+                        label = { Text(tab, fontSize = (13 * uiScale).sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = Color.White,
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            labelColor = MaterialTheme.colorScheme.onSurface
+                        ),
+                        shape = OneUiTokens.PillShape
+                    )
+                }
+            }
+
+            LazyColumn(
+                modifier = Modifier.fillMaxSize().weight(1f),
+                verticalArrangement = Arrangement.spacedBy((8 * uiScale).dp)
+            ) {
+                when (selectedBinTab) {
+                    "Products" -> {
+                        if (deletedProducts.isEmpty()) {
+                            item {
+                                Box(modifier = Modifier.fillMaxWidth().padding(48.dp), contentAlignment = Alignment.Center) {
+                                    Text("No deleted products in Recycle Bin", color = Color.Gray, fontSize = (13.5 * uiScale).sp)
+                                }
+                            }
+                        } else {
+                            items(deletedProducts) { prod ->
+                                Card(
+                                    shape = OneUiTokens.FocusBlockShape,
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                                    modifier = Modifier.fillMaxWidth().clip(OneUiTokens.FocusBlockShape)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = (16 * uiScale).dp, vertical = (14 * uiScale).dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f).padding(end = (8 * uiScale).dp)) {
+                                            Text(prod.name, fontWeight = FontWeight.Bold, fontSize = (15 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface)
+                                            Spacer(modifier = Modifier.height((2 * uiScale).dp))
+                                            Text("${prod.category} — ₱${if (prod.hotPrice > 0) prod.hotPrice else prod.icedPrice}", fontSize = (13 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        Row(horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp), verticalAlignment = Alignment.CenterVertically) {
+                                            OutlinedButton(
+                                                onClick = {
+                                                    dbHelper.restoreProduct(prod.id)
+                                                    deletedProducts = dbHelper.getDeletedProducts()
+                                                    onRequestRefresh()
+                                                    onShowNotification("Restored '${prod.name}'!")
+                                                },
+                                                shape = OneUiTokens.PillShape,
+                                                contentPadding = PaddingValues(horizontal = (12 * uiScale).dp, vertical = (6 * uiScale).dp),
+                                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
+                                            ) {
+                                                Icon(painter = painterResource(id = R.drawable.restore_from_trash), contentDescription = "Restore", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size((15 * uiScale).dp))
+                                                Spacer(modifier = Modifier.width((4 * uiScale).dp))
+                                                Text("Restore", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                                            }
+                                            Button(
+                                                onClick = {
+                                                    dbHelper.purgeProduct(prod.id)
+                                                    deletedProducts = dbHelper.getDeletedProducts()
+                                                    onShowNotification("Permanently deleted '${prod.name}'!")
+                                                },
+                                                colors = ButtonDefaults.buttonColors(containerColor = PaletteRed),
+                                                shape = OneUiTokens.PillShape,
+                                                contentPadding = PaddingValues(horizontal = (12 * uiScale).dp, vertical = (6 * uiScale).dp)
+                                            ) {
+                                                Icon(painter = painterResource(id = R.drawable.delete_forever), contentDescription = "Delete", tint = Color.White, modifier = Modifier.size((15 * uiScale).dp))
+                                                Spacer(modifier = Modifier.width((4 * uiScale).dp))
+                                                Text("Delete", fontSize = (12 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    "Categories" -> {
+                        if (deletedCategories.isEmpty()) {
+                            item {
+                                Box(modifier = Modifier.fillMaxWidth().padding(48.dp), contentAlignment = Alignment.Center) {
+                                    Text("No deleted categories in Recycle Bin", color = Color.Gray, fontSize = (13.5 * uiScale).sp)
+                                }
+                            }
+                        } else {
+                            items(deletedCategories) { cat ->
+                                Card(
+                                    shape = OneUiTokens.FocusBlockShape,
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                                    modifier = Modifier.fillMaxWidth().clip(OneUiTokens.FocusBlockShape)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = (16 * uiScale).dp, vertical = (14 * uiScale).dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(cat.name, fontWeight = FontWeight.Bold, fontSize = (15 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+                                        Row(horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp), verticalAlignment = Alignment.CenterVertically) {
+                                            OutlinedButton(
+                                                onClick = {
+                                                    dbHelper.restoreCategory(cat.id)
+                                                    deletedCategories = dbHelper.getDeletedCategories()
+                                                    onRequestRefresh()
+                                                    onShowNotification("Restored '${cat.name}'!")
+                                                },
+                                                shape = OneUiTokens.PillShape,
+                                                contentPadding = PaddingValues(horizontal = (12 * uiScale).dp, vertical = (6 * uiScale).dp),
+                                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
+                                            ) {
+                                                Icon(painter = painterResource(id = R.drawable.restore_from_trash), contentDescription = "Restore", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size((15 * uiScale).dp))
+                                                Spacer(modifier = Modifier.width((4 * uiScale).dp))
+                                                Text("Restore", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                                            }
+                                            Button(
+                                                onClick = {
+                                                    dbHelper.purgeCategory(cat.id)
+                                                    deletedCategories = dbHelper.getDeletedCategories()
+                                                    onShowNotification("Permanently deleted '${cat.name}'!")
+                                                },
+                                                colors = ButtonDefaults.buttonColors(containerColor = PaletteRed),
+                                                shape = OneUiTokens.PillShape,
+                                                contentPadding = PaddingValues(horizontal = (12 * uiScale).dp, vertical = (6 * uiScale).dp)
+                                            ) {
+                                                Icon(painter = painterResource(id = R.drawable.delete_forever), contentDescription = "Delete", tint = Color.White, modifier = Modifier.size((15 * uiScale).dp))
+                                                Spacer(modifier = Modifier.width((4 * uiScale).dp))
+                                                Text("Delete", fontSize = (12 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    "Inventory" -> {
+                        if (deletedMaterials.isEmpty()) {
+                            item {
+                                Box(modifier = Modifier.fillMaxWidth().padding(48.dp), contentAlignment = Alignment.Center) {
+                                    Text("No deleted inventory items in Recycle Bin", color = Color.Gray, fontSize = (13.5 * uiScale).sp)
+                                }
+                            }
+                        } else {
+                            items(deletedMaterials) { mat ->
+                                Card(
+                                    shape = OneUiTokens.FocusBlockShape,
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                                    modifier = Modifier.fillMaxWidth().clip(OneUiTokens.FocusBlockShape)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = (16 * uiScale).dp, vertical = (14 * uiScale).dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f).padding(end = (8 * uiScale).dp)) {
+                                            Text(mat.name, fontWeight = FontWeight.Bold, fontSize = (15 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface)
+                                            Spacer(modifier = Modifier.height((2 * uiScale).dp))
+                                            Text("${mat.stock} ${mat.unit} remaining", fontSize = (13 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        Row(horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp), verticalAlignment = Alignment.CenterVertically) {
+                                            OutlinedButton(
+                                                onClick = {
+                                                    dbHelper.restoreRawMaterial(mat.id)
+                                                    deletedMaterials = dbHelper.getDeletedRawMaterials()
+                                                    onRequestRefresh()
+                                                    onShowNotification("Restored '${mat.name}'!")
+                                                },
+                                                shape = OneUiTokens.PillShape,
+                                                contentPadding = PaddingValues(horizontal = (12 * uiScale).dp, vertical = (6 * uiScale).dp),
+                                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
+                                            ) {
+                                                Icon(painter = painterResource(id = R.drawable.restore_from_trash), contentDescription = "Restore", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size((15 * uiScale).dp))
+                                                Spacer(modifier = Modifier.width((4 * uiScale).dp))
+                                                Text("Restore", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                                            }
+                                            Button(
+                                                onClick = {
+                                                    dbHelper.purgeRawMaterial(mat.id)
+                                                    deletedMaterials = dbHelper.getDeletedRawMaterials()
+                                                    onShowNotification("Permanently deleted '${mat.name}'!")
+                                                },
+                                                colors = ButtonDefaults.buttonColors(containerColor = PaletteRed),
+                                                shape = OneUiTokens.PillShape,
+                                                contentPadding = PaddingValues(horizontal = (12 * uiScale).dp, vertical = (6 * uiScale).dp)
+                                            ) {
+                                                Icon(painter = painterResource(id = R.drawable.delete_forever), contentDescription = "Delete", tint = Color.White, modifier = Modifier.size((15 * uiScale).dp))
+                                                Spacer(modifier = Modifier.width((4 * uiScale).dp))
+                                                Text("Delete", fontSize = (12 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    "Sales History" -> {
+                        if (deletedOrders.isEmpty()) {
+                            item {
+                                Box(modifier = Modifier.fillMaxWidth().padding(48.dp), contentAlignment = Alignment.Center) {
+                                    Text("No deleted sales history in Recycle Bin", color = Color.Gray, fontSize = (13.5 * uiScale).sp)
+                                }
+                            }
+                        } else {
+                            items(deletedOrders) { order ->
+                                Card(
+                                    shape = OneUiTokens.FocusBlockShape,
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                                    modifier = Modifier.fillMaxWidth().clip(OneUiTokens.FocusBlockShape)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = (16 * uiScale).dp, vertical = (14 * uiScale).dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f).padding(end = (8 * uiScale).dp)) {
+                                            Text("${order.customerName} — ₱${order.total}", fontWeight = FontWeight.Bold, fontSize = (15 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface)
+                                            Spacer(modifier = Modifier.height((2 * uiScale).dp))
+                                            Text("${order.itemsSummary} (${order.timestamp})", fontSize = (13 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                        Row(horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp), verticalAlignment = Alignment.CenterVertically) {
+                                            OutlinedButton(
+                                                onClick = {
+                                                    dbHelper.restoreOrder(order.id)
+                                                    deletedOrders = dbHelper.getDeletedOrders()
+                                                    onRequestRefresh()
+                                                    onShowNotification("Restored order for ${order.customerName}!")
+                                                },
+                                                shape = OneUiTokens.PillShape,
+                                                contentPadding = PaddingValues(horizontal = (12 * uiScale).dp, vertical = (6 * uiScale).dp),
+                                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
+                                            ) {
+                                                Icon(painter = painterResource(id = R.drawable.restore_from_trash), contentDescription = "Restore", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size((15 * uiScale).dp))
+                                                Spacer(modifier = Modifier.width((4 * uiScale).dp))
+                                                Text("Restore", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                                            }
+                                            Button(
+                                                onClick = {
+                                                    dbHelper.purgeOrder(order.id)
+                                                    deletedOrders = dbHelper.getDeletedOrders()
+                                                    onShowNotification("Permanently deleted order!")
+                                                },
+                                                colors = ButtonDefaults.buttonColors(containerColor = PaletteRed),
+                                                shape = OneUiTokens.PillShape,
+                                                contentPadding = PaddingValues(horizontal = (12 * uiScale).dp, vertical = (6 * uiScale).dp)
+                                            ) {
+                                                Icon(painter = painterResource(id = R.drawable.delete_forever), contentDescription = "Delete", tint = Color.White, modifier = Modifier.size((15 * uiScale).dp))
+                                                Spacer(modifier = Modifier.width((4 * uiScale).dp))
+                                                Text("Delete", fontSize = (12 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Button(
+                onClick = { settingsSubScreen = "MAIN" },
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                shape = OneUiTokens.PillShape,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height((48 * uiScale).dp)
+                    .shadow(elevation = (2 * uiScale).dp, shape = OneUiTokens.PillShape)
+            ) {
+                Text("Done", color = Color.White, fontSize = (15 * uiScale).sp, fontWeight = FontWeight.Bold)
+            }
+        }
     } else if (settingsSubScreen == "USERS") {
         Column(
             modifier = Modifier
@@ -13529,11 +14160,19 @@ fun SettingsTab(
             verticalArrangement = Arrangement.spacedBy((16 * uiScale).dp)
         ) {
             // Samsung One UI Focus Block Cards for Individual Users
+            val userAvatars = listOf(
+                R.drawable.person,
+                R.drawable.person_2,
+                R.drawable.person_3,
+                R.drawable.person_4
+            )
+
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy((8 * uiScale).dp)
             ) {
-                usersList.forEach { user ->
+                usersList.forEachIndexed { index, user ->
+                    val userAvatarRes = userAvatars[index % userAvatars.size]
                     Card(
                         shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -13561,7 +14200,7 @@ fun SettingsTab(
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(
-                                            painter = painterResource(id = R.drawable.person),
+                                            painter = painterResource(id = userAvatarRes),
                                             contentDescription = "User Avatar",
                                             tint = MaterialTheme.colorScheme.primary,
                                             modifier = Modifier.size((22 * uiScale).dp)
@@ -14230,7 +14869,7 @@ fun SettingsTab(
                             Column {
                                 Text("User Management", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                                 Spacer(modifier = Modifier.height((2 * uiScale).dp))
-                                Text("Manage staff accounts & roles (${usersList.size} users)", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("${usersList.size} active users", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                         Icon(
@@ -14272,17 +14911,10 @@ fun SettingsTab(
                         Column {
                             Text("Connections", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                             Spacer(modifier = Modifier.height((2 * uiScale).dp))
-                            val connType = prefsManager.getPrinterConnectionType()
-                            val connSummary = if (connType == "BLUETOOTH") {
-                                val btName = prefsManager.getPrinterBluetoothName()
-                                "Bluetooth ($btName) • ${prefsManager.getPrinterPaperWidth()}"
-                            } else {
-                                "Wi-Fi (${prefsManager.getPrinterIpAddress()}:${prefsManager.getPrinterPort()}) • ${prefsManager.getPrinterPaperWidth()}"
-                            }
                             val isCloudOn = prefsManager.isCloudSyncEnabled()
-                            val termId = prefsManager.getTerminalId().ifBlank { "TERMINAL_01" }
-                            val cloudSummary = if (isCloudOn) "Enabled • $termId" else "Disabled"
-                            Text("Thermal Printer ($connSummary) • Cloud Sync ($cloudSummary)", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            val printerLabel = if (prefsManager.getPrinterConnectionType() == "BLUETOOTH") "Bluetooth Printer" else "Wi-Fi Printer"
+                            val cloudLabel = if (isCloudOn) "Cloud Sync ON" else "Cloud Sync OFF"
+                            Text("$printerLabel • $cloudLabel", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                     Icon(
@@ -14323,7 +14955,7 @@ fun SettingsTab(
                         Column {
                             Text("Export Data", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                             Spacer(modifier = Modifier.height((2 * uiScale).dp))
-                            Text("Backup database or export Excel / PDF reports", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Database backup & reports", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                     Icon(
@@ -14365,7 +14997,7 @@ fun SettingsTab(
                             Column {
                                 Text("Product Management", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                                 Spacer(modifier = Modifier.height((2 * uiScale).dp))
-                                Text("Configure menu categories, products & prices (${products.size} items)", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("${products.size} menu items & categories", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                         Icon(
@@ -14398,7 +15030,7 @@ fun SettingsTab(
                                 ) {
                                     Column {
                                         Text("Category Management", fontSize = (14 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                                        Text("${categories.size} categories configured", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("${categories.size} categories configured", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                     Icon(
                                         painter = painterResource(id = R.drawable.expand),
@@ -14424,7 +15056,7 @@ fun SettingsTab(
                                 ) {
                                     Column {
                                         Text("Product Management", fontSize = (14 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                                        Text("${products.size} menu products configured", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("${products.size} menu products configured", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                     Icon(
                                         painter = painterResource(id = R.drawable.expand),
@@ -14476,11 +15108,12 @@ fun SettingsTab(
                                 "silent" -> "Silent"
                                 "system_default" -> "System Default"
                                 "custom" -> "Custom Audio"
-                                else -> "Café Bell (Default)"
+                                else -> "Cash Register"
                             }
-                            val soundEnabledText = if (prefsManager.getSoundEffectsEnabled()) "Sound ON" else "Sound OFF"
-                            val vibEnabledText = if (prefsManager.isVibrationEnabled()) "Vibration ON" else "Vibration OFF"
-                            Text("Configure alert sounds, volume & haptics ($soundDisplayName • $soundEnabledText • $vibEnabledText)", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            val soundEnabled = prefsManager.getSoundEffectsEnabled()
+                            val vibEnabled = prefsManager.isVibrationEnabled()
+                            val soundState = if (soundEnabled || vibEnabled) "Sound & Vibration ON" else "Sound & Vibration OFF"
+                            Text("$soundDisplayName • $soundState", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                     Icon(
@@ -14521,7 +15154,55 @@ fun SettingsTab(
                         Column {
                             Text("Appearance", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                             Spacer(modifier = Modifier.height((2 * uiScale).dp))
-                            Text("Configure text size & app theme", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            val modeText = if (selectedMode == com.example.infusion_pos.ui.theme.PosModeOption.DARK || (selectedMode == com.example.infusion_pos.ui.theme.PosModeOption.SYSTEM && isSystemInDarkTheme())) "Dark" else "Light"
+                            val accentText = selectedAccent.name.lowercase(Locale.US).split("_").joinToString(" ") { c -> c.replaceFirstChar { it.uppercase() } }
+                            val scaleText = when {
+                                uiScale <= 0.85f -> "Small"
+                                uiScale >= 1.15f -> "Large"
+                                else -> "Medium"
+                            }
+                            Text("$modeText • $accentText • $scaleText", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    Icon(
+                        painter = painterResource(id = R.drawable.expand),
+                        contentDescription = "Open",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size((18 * uiScale).dp)
+                    )
+                }
+            }
+
+            // Recycle Bin
+            Card(
+                shape = OneUiTokens.FocusBlockShape,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(OneUiTokens.FocusBlockShape)
+                    .clickable { settingsSubScreen = "RECYCLE_BIN" }
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding((14 * uiScale).dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        SettingsIconBadge(
+                            painter = painterResource(id = R.drawable.delete),
+                            contentDescription = "Recycle Bin",
+                            iconColor = PaletteAmber,
+                            uiScale = uiScale
+                        )
+                        Spacer(modifier = Modifier.width((16 * uiScale).dp))
+                        Column {
+                            Text("Recycle Bin", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                            Spacer(modifier = Modifier.height((2 * uiScale).dp))
+                            Text("Deleted items & categories", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                     Icon(
@@ -14562,7 +15243,7 @@ fun SettingsTab(
                         Column {
                             Text("About", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                             Spacer(modifier = Modifier.height((2 * uiScale).dp))
-                            Text("Version $versionName", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Version $versionName", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                     Icon(

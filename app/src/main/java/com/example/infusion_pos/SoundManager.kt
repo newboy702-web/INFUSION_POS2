@@ -23,20 +23,21 @@ class SoundManager(private val context: Context) {
                         val defaultUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
                         MediaPlayer.create(context, defaultUri)
                     } catch (e: Exception) {
-                        MediaPlayer.create(context, R.raw.order_chime)
+                        MediaPlayer.create(context, R.raw.cash_register)
                     }
                 }
                 (soundChoice == "custom" || soundChoice == "system_picked") && !customUriStr.isNullOrBlank() -> {
                     try {
                         MediaPlayer.create(context, Uri.parse(customUriStr))
                     } catch (e: Exception) {
-                        MediaPlayer.create(context, R.raw.order_chime)
+                        MediaPlayer.create(context, R.raw.cash_register)
                     }
                 }
                 soundChoice == "cash_register" -> MediaPlayer.create(context, R.raw.cash_register)
+                soundChoice == "order_chime" -> MediaPlayer.create(context, R.raw.order_chime)
                 soundChoice == "soft_chime" -> MediaPlayer.create(context, R.raw.soft_chime)
                 soundChoice == "pop" -> MediaPlayer.create(context, R.raw.pop_chime)
-                else -> MediaPlayer.create(context, R.raw.order_chime)
+                else -> MediaPlayer.create(context, R.raw.cash_register)
             }
 
             mediaPlayer?.apply {

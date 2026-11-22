@@ -315,7 +315,7 @@ class AppPreferencesManager(context: Context) {
     }
 
     // --- Sound Notification Preferences ---
-    fun getSelectedSoundChoice(): String = prefs.getString("selected_sound_choice", "order_chime") ?: "order_chime"
+    fun getSelectedSoundChoice(): String = prefs.getString("selected_sound_choice", "cash_register") ?: "cash_register"
     fun setSelectedSoundChoice(choice: String) = prefs.edit { putString("selected_sound_choice", choice) }
 
     fun getCustomSoundUri(): String? = prefs.getString("custom_sound_uri", null)
