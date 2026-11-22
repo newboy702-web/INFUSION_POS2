@@ -4868,6 +4868,7 @@ fun InfusionPosApp(
                     "USERS" -> "User Management"
                     "ADD_USER" -> "Add User"
                     "EDIT_USER" -> "Edit User"
+                    "PRODUCT_HUB" -> "Product Management"
                     "CATEGORIES" -> "Category Management"
                     "PRODUCTS" -> "Product Management"
                     "EXPORT" -> "Export Data"
@@ -4914,6 +4915,8 @@ fun InfusionPosApp(
                     "ADD_USER", "EDIT_USER" -> "USERS"
                     "COLOR_PICKER" -> "APPEARANCE"
                     "PRINTER", "CLOUD_SYNC" -> "CONNECTIONS"
+                    "CATEGORIES", "PRODUCTS" -> "PRODUCT_HUB"
+                    "PRODUCT_HUB" -> "MAIN"
                     "CONNECTIONS" -> "MAIN"
                     "SOUND_SELECTION", "NOTIFICATION_VIBRATION", "SYSTEM_VIBRATION", "HAPTIC_TRIGGERS", "MULTI_DEVICE_ALERTS" -> "NOTIFICATION_SOUND"
                     else -> "MAIN"
@@ -11399,6 +11402,131 @@ fun SettingsTab(
                 }
             }
         }
+    } else if (settingsSubScreen == "PRODUCT_HUB") {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding((16 * uiScale).dp),
+            verticalArrangement = Arrangement.spacedBy((12 * uiScale).dp)
+        ) {
+            // Category Management
+            Card(
+                shape = OneUiTokens.FocusBlockShape,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(OneUiTokens.FocusBlockShape)
+                    .clickable { settingsSubScreen = "CATEGORIES" }
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding((16 * uiScale).dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        SettingsIconBadge(
+                            painter = painterResource(id = R.drawable.lists),
+                            contentDescription = "Category Management",
+                            iconColor = MaterialTheme.colorScheme.primary,
+                            uiScale = uiScale
+                        )
+                        Spacer(modifier = Modifier.width((16 * uiScale).dp))
+                        Column {
+                            Text(
+                                text = "Category Management",
+                                fontSize = (15.5 * uiScale).sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(modifier = Modifier.height((3 * uiScale).dp))
+                            Text(
+                                text = "${categories.size} categories configured • Drag to reorder",
+                                fontSize = (12.5 * uiScale).sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    Icon(
+                        painter = painterResource(id = R.drawable.expand),
+                        contentDescription = "Open",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size((20 * uiScale).dp)
+                    )
+                }
+            }
+
+            // Product Management
+            Card(
+                shape = OneUiTokens.FocusBlockShape,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(OneUiTokens.FocusBlockShape)
+                    .clickable { settingsSubScreen = "PRODUCTS" }
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding((16 * uiScale).dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        SettingsIconBadge(
+                            painter = painterResource(id = R.drawable.product_management),
+                            contentDescription = "Product Management",
+                            iconColor = Color(0xFFFB8C00),
+                            uiScale = uiScale
+                        )
+                        Spacer(modifier = Modifier.width((16 * uiScale).dp))
+                        Column {
+                            Text(
+                                text = "Product Management",
+                                fontSize = (15.5 * uiScale).sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(modifier = Modifier.height((3 * uiScale).dp))
+                            Text(
+                                text = "${products.size} menu products • Hot/Iced prices",
+                                fontSize = (12.5 * uiScale).sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    Icon(
+                        painter = painterResource(id = R.drawable.expand),
+                        contentDescription = "Open",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size((20 * uiScale).dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.weight(1f))
+
+            Button(
+                onClick = { settingsSubScreen = "MAIN" },
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                shape = OneUiTokens.PillShape,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height((48 * uiScale).dp)
+                    .shadow(elevation = (2 * uiScale).dp, shape = OneUiTokens.PillShape)
+            ) {
+                Text("Done", color = Color.White, fontSize = (15 * uiScale).sp, fontWeight = FontWeight.Bold)
+            }
+        }
     } else if (settingsSubScreen == "CATEGORIES") {
         Column(
             modifier = Modifier
@@ -14976,98 +15104,35 @@ fun SettingsTab(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
+                    .clickable { settingsSubScreen = "PRODUCT_HUB" }
             ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { isProductManagementExpanded = !isProductManagementExpanded }
-                            .padding((14 * uiScale).dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                            SettingsIconBadge(
-                                painter = painterResource(id = R.drawable.product_management),
-                                contentDescription = "Product Management",
-                                iconColor = Color(0xFFFB8C00),
-                                uiScale = uiScale
-                            )
-                            Spacer(modifier = Modifier.width((16 * uiScale).dp))
-                            Column {
-                                Text("Product Management", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                                Spacer(modifier = Modifier.height((2 * uiScale).dp))
-                                Text("${products.size} menu items & categories", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
-                        Icon(
-                            painter = painterResource(id = if (isProductManagementExpanded) R.drawable.hide else R.drawable.expand),
-                            contentDescription = if (isProductManagementExpanded) "Collapse" else "Expand",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size((18 * uiScale).dp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding((14 * uiScale).dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        SettingsIconBadge(
+                            painter = painterResource(id = R.drawable.product_management),
+                            contentDescription = "Product Management",
+                            iconColor = Color(0xFFFB8C00),
+                            uiScale = uiScale
                         )
-                    }
-
-                    AnimatedVisibility(visible = isProductManagementExpanded) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = (54 * uiScale).dp, end = (14 * uiScale).dp, bottom = (10 * uiScale).dp),
-                            verticalArrangement = Arrangement.spacedBy((8 * uiScale).dp)
-                        ) {
-                            Surface(
-                                shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
-                                color = MaterialTheme.colorScheme.surfaceVariant,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { settingsSubScreen = "CATEGORIES" }
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding((12 * uiScale).dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column {
-                                        Text("Category Management", fontSize = (14 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                                        Text("${categories.size} categories configured", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    }
-                                    Icon(
-                                        painter = painterResource(id = R.drawable.expand),
-                                        contentDescription = "Open",
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size((18 * uiScale).dp)
-                                    )
-                                }
-                            }
-
-                            Surface(
-                                shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
-                                color = MaterialTheme.colorScheme.surfaceVariant,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { settingsSubScreen = "PRODUCTS" }
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding((12 * uiScale).dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column {
-                                        Text("Product Management", fontSize = (14 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                                        Text("${products.size} menu products configured", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    }
-                                    Icon(
-                                        painter = painterResource(id = R.drawable.expand),
-                                        contentDescription = "Open",
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size((18 * uiScale).dp)
-                                    )
-                                }
-                            }
+                        Spacer(modifier = Modifier.width((16 * uiScale).dp))
+                        Column {
+                            Text("Product Management", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                            Spacer(modifier = Modifier.height((2 * uiScale).dp))
+                            Text("${products.size} menu items & categories", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
+                    Icon(
+                        painter = painterResource(id = R.drawable.expand),
+                        contentDescription = "Open",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size((18 * uiScale).dp)
+                    )
                 }
             }
 
