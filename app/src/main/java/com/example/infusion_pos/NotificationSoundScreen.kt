@@ -183,10 +183,11 @@ fun SoundAndVibrationMainScreen(
 
     val vibIntensity = prefsManager.getVibrationIntensity()
     val vibIntensityName = when (vibIntensity) {
-        "LIGHT" -> "Subtle Pulse"
+        "LIGHT" -> "Subtle Pulse (Default)"
+        "MEDIUM" -> "Medium Pulse"
         "STRONG" -> "Strong Pulse"
         "DOUBLE_PULSE" -> "Double Pulse"
-        else -> "Standard (Default)"
+        else -> "Subtle Pulse (Default)"
     }
 
     val stationName = prefsManager.getStationName()
@@ -918,8 +919,8 @@ fun NotificationVibrationScreen(
     }
 
     val vibrationPatternOptions = listOf(
-        Triple("LIGHT", "Subtle Pulse", "Short gentle feedback (50ms)"),
-        Triple("MEDIUM", "Standard (Default)", "Normal tactile vibration (120ms)"),
+        Triple("LIGHT", "Subtle Pulse (Default)", "Short gentle feedback (50ms)"),
+        Triple("MEDIUM", "Medium Pulse", "Normal tactile vibration (120ms)"),
         Triple("STRONG", "Strong Pulse", "Pronounced firm vibration (250ms)"),
         Triple("DOUBLE_PULSE", "Double Pulse", "Distinct double pulse pattern")
     )

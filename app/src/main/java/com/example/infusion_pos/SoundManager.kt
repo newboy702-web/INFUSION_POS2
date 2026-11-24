@@ -69,7 +69,7 @@ class SoundManager(private val context: Context) {
             "MEDIUM" -> 120L to 190
             "STRONG" -> 250L to 255
             "DOUBLE_PULSE" -> 100L to 200
-            else -> durationMs to 200
+            else -> if (durationMs > 0) durationMs to 120 else 50L to 120
         }
 
         try {

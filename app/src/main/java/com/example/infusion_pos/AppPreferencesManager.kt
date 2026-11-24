@@ -334,7 +334,7 @@ class AppPreferencesManager(context: Context) {
     fun isVibrationEnabled(): Boolean = prefs.getBoolean("vibration_enabled", true)
     fun setVibrationEnabled(enabled: Boolean) = prefs.edit { putBoolean("vibration_enabled", enabled) }
 
-    fun getVibrationIntensity(): String = prefs.getString("vibration_intensity", "MEDIUM") ?: "MEDIUM"
+    fun getVibrationIntensity(): String = prefs.getString("vibration_intensity", "LIGHT") ?: "LIGHT"
     fun setVibrationIntensity(intensity: String) = prefs.edit { putString("vibration_intensity", intensity) }
 
     fun getSystemVibrationIntensity(): Float = prefs.getFloat("system_vibration_intensity", 0.7f)
