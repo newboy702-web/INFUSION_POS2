@@ -2412,10 +2412,6 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
                         e.printStackTrace()
                     }
                 }
-                if (validLocalIds.isNotEmpty()) {
-                    val placeholders = validLocalIds.joinToString(",") { "?" }
-                    execSQL("DELETE FROM products WHERE is_deleted = 0 AND id NOT IN ($placeholders)", validLocalIds.map { it as Any }.toTypedArray())
-                }
             }
         } catch (e: Exception) {
             e.printStackTrace()
@@ -2453,10 +2449,6 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
                     } catch (e: Exception) {
                         e.printStackTrace()
                     }
-                }
-                if (validLocalIds.isNotEmpty()) {
-                    val placeholders = validLocalIds.joinToString(",") { "?" }
-                    execSQL("DELETE FROM categories WHERE is_deleted = 0 AND id NOT IN ($placeholders)", validLocalIds.map { it as Any }.toTypedArray())
                 }
             }
         } catch (e: Exception) {
@@ -2507,10 +2499,6 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
                     } catch (e: Exception) {
                         e.printStackTrace()
                     }
-                }
-                if (validLocalIds.isNotEmpty()) {
-                    val placeholders = validLocalIds.joinToString(",") { "?" }
-                    execSQL("DELETE FROM inventory_materials WHERE is_deleted = 0 AND id NOT IN ($placeholders)", validLocalIds.map { it as Any }.toTypedArray())
                 }
             }
         } catch (e: Exception) {
@@ -8534,7 +8522,9 @@ fun PosCheckoutTab(
                                         .fillMaxWidth()
                                         .clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
                                         .background(MaterialTheme.colorScheme.surfaceVariant, com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
-                                        .padding((6 * uiScale).dp)
+                                        .padding(horizontal = (12 * uiScale).dp, vertical = (8 * uiScale).dp),
+                                    horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text("Item", modifier = Modifier.weight(2.0f), fontWeight = FontWeight.Bold, fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface)
                                     Text("Qty Adjustment", modifier = Modifier.weight(1.4f), fontWeight = FontWeight.Bold, fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center)
@@ -8544,7 +8534,10 @@ fun PosCheckoutTab(
 
                             items(cartItems) { item ->
                                 Row(
-                                    modifier = Modifier.fillMaxWidth().padding((4 * uiScale).dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = (12 * uiScale).dp, vertical = (6 * uiScale).dp),
+                                    horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(modifier = Modifier.weight(2.0f)) {
@@ -9029,7 +9022,9 @@ fun PosCheckoutTab(
                                     .fillMaxWidth()
                                     .clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
                                     .background(MaterialTheme.colorScheme.surfaceVariant, com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
-                                    .padding((4 * uiScale).dp)
+                                    .padding(horizontal = (12 * uiScale).dp, vertical = (6 * uiScale).dp),
+                                horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text("Item", modifier = Modifier.weight(1.8f), fontWeight = FontWeight.Bold, fontSize = (11.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface)
                                 Text("Qty", modifier = Modifier.weight(1.3f), fontWeight = FontWeight.Bold, fontSize = (11.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center)
@@ -9040,7 +9035,10 @@ fun PosCheckoutTab(
                                 LazyColumn(modifier = Modifier.fillMaxSize()) {
                                     items(cartItems) { item ->
                                         Row(
-                                            modifier = Modifier.fillMaxWidth().padding((4 * uiScale).dp),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = (12 * uiScale).dp, vertical = (6 * uiScale).dp),
+                                            horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Column(modifier = Modifier.weight(1.8f)) {
@@ -11975,6 +11973,7 @@ fun SettingsTab(
             var icedPriceInput by rememberSaveable { mutableStateOf("") }
             var selectedCat by rememberSaveable { mutableStateOf(categories.firstOrNull()?.name ?: "Classic Coffee") }
             var dropdownExpanded by rememberSaveable { mutableStateOf(false) }
+            var addProductError by remember { mutableStateOf<String?>(null) }
 
             AlertDialog(
                 onDismissRequest = { showAddProductDialog = false },
@@ -11984,9 +11983,53 @@ fun SettingsTab(
                 title = { Text("Add New Product", fontSize = (16 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(value = nameInput, onValueChange = { nameInput = it }, label = { Text("Product Name") }, singleLine = true, shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(value = hotPriceInput, onValueChange = { hotPriceInput = it }, label = { Text("Hot Price (₱)") }, singleLine = true, shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(value = icedPriceInput, onValueChange = { icedPriceInput = it }, label = { Text("Iced / Single Price (₱)") }, singleLine = true, shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape, modifier = Modifier.fillMaxWidth())
+                        if (addProductError != null) {
+                            Text(
+                                text = addProductError!!,
+                                color = PaletteRed,
+                                fontSize = (12 * uiScale).sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+
+                        OutlinedTextField(
+                            value = nameInput,
+                            onValueChange = {
+                                nameInput = it
+                                addProductError = null
+                            },
+                            label = { Text("Product Name") },
+                            placeholder = { Text("e.g. Caramel Latte") },
+                            singleLine = true,
+                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        OutlinedTextField(
+                            value = hotPriceInput,
+                            onValueChange = {
+                                hotPriceInput = it
+                                addProductError = null
+                            },
+                            label = { Text("Hot Price (₱)") },
+                            placeholder = { Text("e.g. 100") },
+                            singleLine = true,
+                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        OutlinedTextField(
+                            value = icedPriceInput,
+                            onValueChange = {
+                                icedPriceInput = it
+                                addProductError = null
+                            },
+                            label = { Text("Iced / Single Price (₱)") },
+                            placeholder = { Text("e.g. 120") },
+                            singleLine = true,
+                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                            modifier = Modifier.fillMaxWidth()
+                        )
 
                         ExposedDropdownMenuBox(
                             expanded = dropdownExpanded,
@@ -12001,7 +12044,7 @@ fun SettingsTab(
                                 shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
                                 trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = dropdownExpanded) },
                                 modifier = Modifier
-                                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable, enabled = true)
+                                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled = true)
                                     .fillMaxWidth()
                             )
                             ExposedDropdownMenu(
@@ -12026,12 +12069,18 @@ fun SettingsTab(
                         onClick = {
                             val hp = hotPriceInput.toDoubleOrNull() ?: 0.0
                             val ip = icedPriceInput.toDoubleOrNull() ?: 0.0
-                            if (nameInput.isNotBlank()) {
+                            if (nameInput.isBlank()) {
+                                addProductError = "Please enter a product name."
+                            } else if (hp <= 0.0 && ip <= 0.0) {
+                                addProductError = "Please enter a valid Hot or Iced price."
+                            } else {
                                 val addedProd = nameInput.trim()
-                                dbHelper.addProduct(addedProd, hp, ip, selectedCat)
+                                val categoryToUse = if (selectedCat.isNotBlank()) selectedCat else (categories.firstOrNull()?.name ?: "Classic Coffee")
+                                dbHelper.addProduct(addedProd, hp, ip, categoryToUse)
                                 products = dbHelper.getAllProducts()
+                                onRequestRefresh()
                                 showAddProductDialog = false
-                                onShowNotification("Product '$addedProd' added!")
+                                onShowNotification("Product '$addedProd' added successfully!")
                             }
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
@@ -12074,7 +12123,7 @@ fun SettingsTab(
                                 shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
                                 trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = dropdownExpanded) },
                                 modifier = Modifier
-                                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable, enabled = true)
+                                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled = true)
                                     .fillMaxWidth()
                             )
                             ExposedDropdownMenu(
@@ -12103,6 +12152,7 @@ fun SettingsTab(
                                 val updatedProd = editName.trim()
                                 dbHelper.updateProduct(prod.id, updatedProd, hp, ip, editCat)
                                 products = dbHelper.getAllProducts()
+                                onRequestRefresh()
                                 editingProduct = null
                                 onShowNotification("Product '$updatedProd' updated!")
                             }
