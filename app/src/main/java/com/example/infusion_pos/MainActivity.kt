@@ -4393,13 +4393,13 @@ fun PosSearchBar(
                 if (query.isNotEmpty()) {
                     IconButton(
                         onClick = { onQueryChange("") },
-                        modifier = Modifier.size((24 * uiScale).dp)
+                        modifier = Modifier.size((28 * uiScale).dp)
                     ) {
-                        Text(
-                            text = "✕",
-                            fontSize = (14 * uiScale).sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_clear_24),
+                            contentDescription = "Clear search",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size((18 * uiScale).dp)
                         )
                     }
                 }
@@ -9685,7 +9685,7 @@ fun OrderHistoryView(
 
     val filterOptions = listOf(
         "Daily (Today)",
-        "Specific Date (Date Picker)",
+        "Specific Date",
         "Last 7 Days",
         "Last 30 Days",
         "Monthly",
@@ -9798,27 +9798,56 @@ fun OrderHistoryView(
                     ExposedDropdownMenuBox(
                         expanded = filterDropdownExpanded,
                         onExpandedChange = { filterDropdownExpanded = !filterDropdownExpanded },
-                        modifier = if (isCompact) Modifier.weight(1f) else Modifier.width((210 * uiScale).dp)
+                        modifier = if (isCompact) Modifier.weight(1f) else Modifier.width((230 * uiScale).dp)
                     ) {
-                        OutlinedTextField(
+                        val dropdownInteractionSource = remember { MutableInteractionSource() }
+                        BasicTextField(
                             value = selectedHistoryFilter,
                             onValueChange = {},
                             readOnly = true,
-                            placeholder = { Text("Sales Filter", fontSize = (12 * uiScale).sp) },
-                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = filterDropdownExpanded) },
+                            singleLine = true,
+                            textStyle = TextStyle(
+                                fontSize = (12.5 * uiScale).sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            ),
+                            interactionSource = dropdownInteractionSource,
                             modifier = Modifier
                                 .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable, enabled = true)
                                 .height((46 * uiScale).dp)
-                                .fillMaxWidth(),
-                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
-                            textStyle = TextStyle(fontSize = (12 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = MaterialTheme.colorScheme.primary,
-                                unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-                                focusedContainerColor = MaterialTheme.colorScheme.surface,
-                                unfocusedContainerColor = MaterialTheme.colorScheme.surface
+                                .fillMaxWidth()
+                        ) { innerTextField ->
+                            OutlinedTextFieldDefaults.DecorationBox(
+                                value = selectedHistoryFilter,
+                                innerTextField = innerTextField,
+                                enabled = true,
+                                singleLine = true,
+                                visualTransformation = VisualTransformation.None,
+                                interactionSource = dropdownInteractionSource,
+                                placeholder = { Text("Sales Filter", fontSize = (12 * uiScale).sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = filterDropdownExpanded) },
+                                contentPadding = PaddingValues(
+                                    start = (14 * uiScale).dp,
+                                    end = (4 * uiScale).dp,
+                                    top = (2 * uiScale).dp,
+                                    bottom = (2 * uiScale).dp
+                                ),
+                                container = {
+                                    OutlinedTextFieldDefaults.Container(
+                                        enabled = true,
+                                        isError = false,
+                                        interactionSource = dropdownInteractionSource,
+                                        colors = OutlinedTextFieldDefaults.colors(
+                                            focusedBorderColor = MaterialTheme.colorScheme.primary,
+                                            unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+                                            focusedContainerColor = MaterialTheme.colorScheme.surface,
+                                            unfocusedContainerColor = MaterialTheme.colorScheme.surface
+                                        ),
+                                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
+                                    )
+                                }
                             )
-                        )
+                        }
 
                         ExposedDropdownMenu(
                             expanded = filterDropdownExpanded,
@@ -9852,7 +9881,7 @@ fun OrderHistoryView(
                         onClick = {
                             showDatePicker(context, selectedCustomDate) { pickedDate ->
                                 selectedCustomDate = pickedDate
-                                selectedHistoryFilter = "Specific Date (Date Picker)"
+                                selectedHistoryFilter = "Specific Date"
                             }
                         },
                         modifier = Modifier
@@ -10730,9 +10759,9 @@ fun SettingsTab(
 
     val versionName = remember(context) {
         try {
-            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "5.3.0"
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "6.0.0"
         } catch (_: Exception) {
-            "5.3.0"
+            "6.0.0"
         }
     }
 
