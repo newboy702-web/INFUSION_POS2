@@ -376,4 +376,14 @@ class AppPreferencesManager(context: Context) {
 
     fun isBackgroundSyncEnabled(): Boolean = prefs.getBoolean("background_sync_enabled", true)
     fun setBackgroundSyncEnabled(enabled: Boolean) = prefs.edit { putBoolean("background_sync_enabled", enabled) }
+
+    // --- Low Stock System Notification Preferences ---
+    fun isLowStockAlertsEnabled(): Boolean = prefs.getBoolean("low_stock_alerts_enabled", true)
+    fun setLowStockAlertsEnabled(enabled: Boolean) = prefs.edit { putBoolean("low_stock_alerts_enabled", enabled) }
+
+    fun getLastLowStockFingerprint(): String = prefs.getString("last_low_stock_fingerprint", "") ?: ""
+    fun setLastLowStockFingerprint(fingerprint: String) = prefs.edit { putString("last_low_stock_fingerprint", fingerprint) }
+
+    fun getLastLowStockNotifiedTime(): Long = prefs.getLong("last_low_stock_notified_time", 0L)
+    fun setLastLowStockNotifiedTime(time: Long) = prefs.edit { putLong("last_low_stock_notified_time", time) }
 }

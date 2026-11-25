@@ -1,0 +1,66 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    match /stores/{storeId} {
+      // Allow read and write access to store subcollections for POS sync terminals
+      allow read, write: if true;
+
+      // ----------------------------------------
+      // PRODUCTS COLLECTION
+      // ----------------------------------------
+      match /products/{productId} {
+        allow read, write: if true;
+      }
+
+      // ----------------------------------------
+      // CATEGORIES COLLECTION
+      // ----------------------------------------
+      match /categories/{categoryId} {
+        allow read, write: if true;
+      }
+
+      // ----------------------------------------
+      // INVENTORY COLLECTION
+      // ----------------------------------------
+      match /inventory/{itemId} {
+        allow read, write: if true;
+      }
+
+      // ----------------------------------------
+      // TRANSACTIONS / ORDERS (PREVENT DELETION)
+      // ----------------------------------------
+      match /transactions/{orderId} {
+        allow read, create, update: if true;
+        // Protect completed sales records from being deleted
+        allow delete: if false;
+      }
+
+      // ----------------------------------------
+      // PENDING ORDERS COLLECTION
+      // ----------------------------------------
+      match /pending_orders/{pendingId} {
+        allow read, write: if true;
+      }
+
+      // ----------------------------------------
+      // RECIPE BOM MAPPINGS
+      // ----------------------------------------
+      match /recipe_bom/{bomId} {
+        allow read, write: if true;
+      }
+
+      // ----------------------------------------
+      // USERS COLLECTION
+      // ----------------------------------------
+      match /users/{userId} {
+        allow read, write: if true;
+      }
+    }
+
+    // Block any read/write attempts to non-store root documents
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

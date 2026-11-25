@@ -149,11 +149,12 @@ object FirestoreSyncManager {
         onProductsUpdated: (List<FirestoreProduct>) -> Unit
     ): ListenerRegistration {
         enableOfflinePersistence()
+        val validStoreId = sanitizeStoreId(storeId)
         val firestore = FirebaseFirestore.getInstance()
 
-        Log.d("AutoSync", "[EventListener] Subscribing real-time listener for products (Store: $storeId)")
+        Log.d("AutoSync", "[EventListener] Subscribing real-time listener for products (Store: $validStoreId)")
         return firestore.collection("stores")
-            .document(storeId)
+            .document(validStoreId)
             .collection("products")
             .addSnapshotListener { snapshots, error ->
                 if (error != null) {
@@ -188,11 +189,12 @@ object FirestoreSyncManager {
         onCategoriesUpdated: (List<FirestoreCategory>) -> Unit
     ): ListenerRegistration {
         enableOfflinePersistence()
+        val validStoreId = sanitizeStoreId(storeId)
         val firestore = FirebaseFirestore.getInstance()
 
-        Log.d("AutoSync", "[EventListener] Subscribing real-time listener for categories (Store: $storeId)")
+        Log.d("AutoSync", "[EventListener] Subscribing real-time listener for categories (Store: $validStoreId)")
         return firestore.collection("stores")
-            .document(storeId)
+            .document(validStoreId)
             .collection("categories")
             .addSnapshotListener { snapshots, error ->
                 if (error != null) {
@@ -227,11 +229,12 @@ object FirestoreSyncManager {
         onInventoryUpdated: (List<FirestoreInventoryItem>) -> Unit
     ): ListenerRegistration {
         enableOfflinePersistence()
+        val validStoreId = sanitizeStoreId(storeId)
         val firestore = FirebaseFirestore.getInstance()
 
-        Log.d("AutoSync", "[EventListener] Subscribing real-time listener for inventory (Store: $storeId)")
+        Log.d("AutoSync", "[EventListener] Subscribing real-time listener for inventory (Store: $validStoreId)")
         return firestore.collection("stores")
-            .document(storeId)
+            .document(validStoreId)
             .collection("inventory")
             .addSnapshotListener { snapshots, error ->
                 if (error != null) {
@@ -266,11 +269,12 @@ object FirestoreSyncManager {
         onOrdersUpdated: (List<FirestoreOrder>) -> Unit
     ): ListenerRegistration {
         enableOfflinePersistence()
+        val validStoreId = sanitizeStoreId(storeId)
         val firestore = FirebaseFirestore.getInstance()
 
-        Log.d("AutoSync", "[EventListener] Subscribing real-time listener for orders/transactions (Store: $storeId)")
+        Log.d("AutoSync", "[EventListener] Subscribing real-time listener for orders/transactions (Store: $validStoreId)")
         return firestore.collection("stores")
-            .document(storeId)
+            .document(validStoreId)
             .collection("transactions")
             .addSnapshotListener { snapshots, error ->
                 if (error != null) {
@@ -305,11 +309,12 @@ object FirestoreSyncManager {
         onPendingOrdersUpdated: (List<FirestorePendingOrder>) -> Unit
     ): ListenerRegistration {
         enableOfflinePersistence()
+        val validStoreId = sanitizeStoreId(storeId)
         val firestore = FirebaseFirestore.getInstance()
 
-        Log.d("AutoSync", "[EventListener] Subscribing real-time listener for pending orders (Store: $storeId)")
+        Log.d("AutoSync", "[EventListener] Subscribing real-time listener for pending orders (Store: $validStoreId)")
         return firestore.collection("stores")
-            .document(storeId)
+            .document(validStoreId)
             .collection("pending_orders")
             .addSnapshotListener { snapshots, error ->
                 if (error != null) {
@@ -344,11 +349,12 @@ object FirestoreSyncManager {
         onRecipeBOMUpdated: (List<FirestoreRecipeBOM>) -> Unit
     ): ListenerRegistration {
         enableOfflinePersistence()
+        val validStoreId = sanitizeStoreId(storeId)
         val firestore = FirebaseFirestore.getInstance()
 
-        Log.d("AutoSync", "[EventListener] Subscribing real-time listener for recipe BOM (Store: $storeId)")
+        Log.d("AutoSync", "[EventListener] Subscribing real-time listener for recipe BOM (Store: $validStoreId)")
         return firestore.collection("stores")
-            .document(storeId)
+            .document(validStoreId)
             .collection("recipe_bom")
             .addSnapshotListener { snapshots, error ->
                 if (error != null) {
@@ -375,73 +381,119 @@ object FirestoreSyncManager {
     }
 
     // ==========================================
+    // SANITIZATION & SECURITY HELPERS
+    // ==========================================
+
+    private fun sanitizeStoreId(storeId: String): String {
+        val clean = storeId.trim()
+        return if (clean.isBlank() || clean.contains("/") || clean.contains("..")) {
+            "STORE_MAIN_01"
+        } else {
+            clean
+        }
+    }
+
+    private fun sanitizeDocId(docId: String, fallbackPrefix: String, id: Any): String {
+        val clean = docId.trim()
+        return if (clean.isBlank() || clean.contains("/") || clean.contains("..")) {
+            "${fallbackPrefix}_${id}"
+        } else {
+            clean
+        }
+    }
+
+    // ==========================================
     // SAVE / SYNC WRITERS (PUSHES CHANGES IMMEDIATELY)
     // ==========================================
 
     fun saveProductToCloud(product: FirestoreProduct, storeId: String = "STORE_MAIN_01") {
         enableOfflinePersistence()
-        val docRef = product.docId.ifBlank { "PROD_${product.id}" }
-        Log.d("AutoSync", "[Writer] Auto-saving product '$docRef' ('${product.name}') to Cloud Store $storeId...")
+        val validStoreId = sanitizeStoreId(storeId)
+        val docRef = sanitizeDocId(product.docId, "PROD", product.id)
+        product.storeId = validStoreId
+        Log.d("AutoSync", "[Writer] Auto-saving product '$docRef' ('${product.name}') to Cloud Store $validStoreId...")
         FirebaseFirestore.getInstance().collection("stores")
-            .document(storeId)
+            .document(validStoreId)
             .collection("products")
             .document(docRef)
             .set(product)
+            .addOnSuccessListener { Log.d("AutoSync", "[Writer] Successfully saved product '$docRef'") }
+            .addOnFailureListener { e -> Log.e("AutoSync", "[Writer] Failed to save product '$docRef'", e) }
     }
 
     fun saveCategoryToCloud(category: FirestoreCategory, storeId: String = "STORE_MAIN_01") {
         enableOfflinePersistence()
-        val docRef = if (category.docId.isNotBlank()) category.docId else "CAT_${category.id}"
-        Log.d("AutoSync", "[Writer] Auto-saving category '$docRef' ('${category.name}') to Cloud Store $storeId...")
+        val validStoreId = sanitizeStoreId(storeId)
+        val docRef = sanitizeDocId(category.docId, "CAT", category.id)
+        category.storeId = validStoreId
+        Log.d("AutoSync", "[Writer] Auto-saving category '$docRef' ('${category.name}') to Cloud Store $validStoreId...")
         FirebaseFirestore.getInstance().collection("stores")
-            .document(storeId)
+            .document(validStoreId)
             .collection("categories")
             .document(docRef)
             .set(category)
+            .addOnSuccessListener { Log.d("AutoSync", "[Writer] Successfully saved category '$docRef'") }
+            .addOnFailureListener { e -> Log.e("AutoSync", "[Writer] Failed to save category '$docRef'", e) }
     }
 
     fun saveInventoryItemToCloud(item: FirestoreInventoryItem, storeId: String = "STORE_MAIN_01") {
         enableOfflinePersistence()
-        val docRef = if (item.docId.isNotBlank()) item.docId else "INV_${item.id}"
-        Log.d("AutoSync", "[Writer] Auto-saving inventory '$docRef' ('${item.name}') to Cloud Store $storeId...")
+        val validStoreId = sanitizeStoreId(storeId)
+        val docRef = sanitizeDocId(item.docId, "INV", item.id)
+        item.storeId = validStoreId
+        Log.d("AutoSync", "[Writer] Auto-saving inventory '$docRef' ('${item.name}') to Cloud Store $validStoreId...")
         FirebaseFirestore.getInstance().collection("stores")
-            .document(storeId)
+            .document(validStoreId)
             .collection("inventory")
             .document(docRef)
             .set(item)
+            .addOnSuccessListener { Log.d("AutoSync", "[Writer] Successfully saved inventory '$docRef'") }
+            .addOnFailureListener { e -> Log.e("AutoSync", "[Writer] Failed to save inventory '$docRef'", e) }
     }
 
     fun saveOrderToCloud(order: FirestoreOrder, storeId: String = "STORE_MAIN_01") {
         enableOfflinePersistence()
-        val docRef = order.id.ifBlank { "SALE_${System.currentTimeMillis()}" }
-        Log.d("AutoSync", "[Writer] Auto-saving transaction '$docRef' (Amount: ₱${order.totalAmount}) to Cloud Store $storeId...")
+        val validStoreId = sanitizeStoreId(storeId)
+        val docRef = sanitizeDocId(order.id, "SALE", System.currentTimeMillis())
+        order.storeId = validStoreId
+        Log.d("AutoSync", "[Writer] Auto-saving transaction '$docRef' (Amount: ₱${order.totalAmount}) to Cloud Store $validStoreId...")
         FirebaseFirestore.getInstance().collection("stores")
-            .document(storeId)
+            .document(validStoreId)
             .collection("transactions")
             .document(docRef)
             .set(order)
+            .addOnSuccessListener { Log.d("AutoSync", "[Writer] Successfully saved order '$docRef'") }
+            .addOnFailureListener { e -> Log.e("AutoSync", "[Writer] Failed to save order '$docRef'", e) }
     }
 
     fun savePendingOrderToCloud(pendingOrder: FirestorePendingOrder, storeId: String = "STORE_MAIN_01") {
         enableOfflinePersistence()
-        val docRef = if (pendingOrder.docId.isNotBlank()) pendingOrder.docId else "PENDING_${pendingOrder.id}"
-        Log.d("AutoSync", "[Writer] Auto-saving pending order '$docRef' to Cloud Store $storeId...")
+        val validStoreId = sanitizeStoreId(storeId)
+        val docRef = sanitizeDocId(pendingOrder.docId, "PENDING", pendingOrder.id)
+        pendingOrder.storeId = validStoreId
+        Log.d("AutoSync", "[Writer] Auto-saving pending order '$docRef' to Cloud Store $validStoreId...")
         FirebaseFirestore.getInstance().collection("stores")
-            .document(storeId)
+            .document(validStoreId)
             .collection("pending_orders")
             .document(docRef)
             .set(pendingOrder)
+            .addOnSuccessListener { Log.d("AutoSync", "[Writer] Successfully saved pending order '$docRef' to Cloud.") }
+            .addOnFailureListener { e -> Log.e("AutoSync", "[Writer] Failed to save pending order '$docRef' to Cloud", e) }
     }
 
     fun saveRecipeBOMToCloud(bom: FirestoreRecipeBOM, storeId: String = "STORE_MAIN_01") {
         enableOfflinePersistence()
-        val docRef = if (bom.docId.isNotBlank()) bom.docId else "BOM_${bom.id}"
-        Log.d("AutoSync", "[Writer] Auto-saving recipe BOM '$docRef' to Cloud Store $storeId...")
+        val validStoreId = sanitizeStoreId(storeId)
+        val docRef = sanitizeDocId(bom.docId, "BOM", bom.id)
+        bom.storeId = validStoreId
+        Log.d("AutoSync", "[Writer] Auto-saving recipe BOM '$docRef' to Cloud Store $validStoreId...")
         FirebaseFirestore.getInstance().collection("stores")
-            .document(storeId)
+            .document(validStoreId)
             .collection("recipe_bom")
             .document(docRef)
             .set(bom)
+            .addOnSuccessListener { Log.d("AutoSync", "[Writer] Successfully saved recipe BOM '$docRef'") }
+            .addOnFailureListener { e -> Log.e("AutoSync", "[Writer] Failed to save recipe BOM '$docRef'", e) }
     }
 
     // ==========================================

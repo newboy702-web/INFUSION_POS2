@@ -374,37 +374,52 @@ data class CategoryItem(
     val sortOrder: Int
 )
 
-fun getNextDailyCustomerNumber(dbHelper: DatabaseHelper): String {
+fun parseTimestampToMillis(rawTimestamp: String): Long {
+    if (rawTimestamp.isBlank()) return 0L
+    val formats = listOf(
+        SimpleDateFormat("yyyy-MM-dd hh:mm a", Locale.US),
+        SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US),
+        SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US),
+        SimpleDateFormat("yyyy-MM-dd", Locale.US)
+    )
+    for (sdf in formats) {
+        try {
+            val date = sdf.parse(rawTimestamp)
+            if (date != null) return date.time
+        } catch (_: Exception) {}
+    }
+    return 0L
+}
+
+fun extractQueueNumber(name: String): Int? {
+    val regex = Regex("""(?:Customer\s*|#)(\d+)""", RegexOption.IGNORE_CASE)
+    val match = regex.find(name)
+    return match?.groupValues?.get(1)?.toIntOrNull()
+}
+
+fun getNextDailyCustomerNumber(dbHelper: DatabaseHelper): Int {
     val todayDateStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
 
     val historyItems = dbHelper.getOrderHistory().filter { it.timestamp.startsWith(todayDateStr) }
     val pendingOrders = dbHelper.getPendingOrders().filter { it.timestamp.startsWith(todayDateStr) }
 
-    val regex = Regex("""Customer\s*(\d+)""", RegexOption.IGNORE_CASE)
     var maxNum = 0
 
     for (item in historyItems) {
-        val match = regex.find(item.customerName)
-        if (match != null) {
-            match.groupValues[1].toIntOrNull()?.let { num ->
-                if (num > maxNum) maxNum = num
-            }
+        val num = extractQueueNumber(item.customerName)
+        if (num != null && num > maxNum) {
+            maxNum = num
         }
     }
 
     for (order in pendingOrders) {
-        val match = regex.find(order.customerName)
-        if (match != null) {
-            match.groupValues[1].toIntOrNull()?.let { num ->
-                if (num > maxNum) maxNum = num
-            }
+        val num = extractQueueNumber(order.customerName)
+        if (num != null && num > maxNum) {
+            maxNum = num
         }
     }
 
-    val fallbackNum = historyItems.size + pendingOrders.size
-    val nextNum = if (maxNum > 0) (maxNum + 1) else (fallbackNum + 1)
-
-    return "Customer $nextNum"
+    return maxNum + 1
 }
 
 fun getCategoryPrefix(category: String): String {
@@ -511,13 +526,34 @@ fun getSmartQuickCashAmounts(finalDue: Double): List<Double> {
 
 const val LOW_STOCK_NOTIFICATION_ID = 8888
 
-fun sendLowStockNotification(context: Context, lowStockItems: List<RawMaterialItem>) {
+fun sendLowStockNotification(context: Context, lowStockItems: List<RawMaterialItem>, force: Boolean = false) {
     val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+    val prefs = AppPreferencesManager(context)
 
-    if (lowStockItems.isEmpty()) {
+    if (!prefs.isLowStockAlertsEnabled()) {
         manager.cancel(LOW_STOCK_NOTIFICATION_ID)
         return
     }
+
+    if (lowStockItems.isEmpty()) {
+        manager.cancel(LOW_STOCK_NOTIFICATION_ID)
+        prefs.setLastLowStockFingerprint("")
+        return
+    }
+
+    val currentFingerprint = lowStockItems.map { "${it.name}_${it.stock.toInt()}" }.sorted().joinToString(",")
+    val lastFingerprint = prefs.getLastLowStockFingerprint()
+    val lastTime = prefs.getLastLowStockNotifiedTime()
+    val now = System.currentTimeMillis()
+    val hoursPassed = (now - lastTime) / (1000 * 60 * 60)
+
+    if (!force && currentFingerprint == lastFingerprint && hoursPassed < 12) {
+        android.util.Log.d("LowStock", "[LowStockAlert] Skipping duplicate notification (already notified $hoursPassed hrs ago).")
+        return
+    }
+
+    prefs.setLastLowStockFingerprint(currentFingerprint)
+    prefs.setLastLowStockNotifiedTime(now)
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
         val channel = NotificationChannel(
@@ -2115,19 +2151,38 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
         return list
     }
 
-    fun savePendingOrder(customerName: String, cartData: String, rawCart: String, total: Double, cashierName: String = "Admin") {
+    fun savePendingOrder(
+        customerName: String,
+        cartData: String,
+        rawCart: String,
+        total: Double,
+        cashierName: String = "Admin",
+        existingId: Int? = null
+    ) {
         val currentFormattedTimestamp = SimpleDateFormat("yyyy-MM-dd hh:mm a", Locale.US).format(Date())
         val db = writableDatabase
-        db.execSQL("INSERT INTO pending_orders (customer_name, cart_data, raw_cart, total, timestamp, cashier_name) VALUES (?, ?, ?, ?, ?, ?)", arrayOf<Any>(customerName, cartData, rawCart, total, currentFormattedTimestamp, cashierName))
 
-        var insertedId = 0
-        val cursor = db.rawQuery("SELECT last_insert_rowid()", null)
-        cursor.use {
-            if (it.moveToFirst()) insertedId = it.getInt(0)
+        val pendingId: Int
+        if (existingId != null && existingId > 0) {
+            pendingId = existingId
+            db.execSQL(
+                "UPDATE pending_orders SET customer_name = ?, cart_data = ?, raw_cart = ?, total = ?, timestamp = ?, cashier_name = ? WHERE id = ?",
+                arrayOf<Any>(customerName, cartData, rawCart, total, currentFormattedTimestamp, cashierName, existingId)
+            )
+        } else {
+            db.execSQL(
+                "INSERT INTO pending_orders (customer_name, cart_data, raw_cart, total, timestamp, cashier_name) VALUES (?, ?, ?, ?, ?, ?)",
+                arrayOf<Any>(customerName, cartData, rawCart, total, currentFormattedTimestamp, cashierName)
+            )
+            var insertedId = 0
+            val cursor = db.rawQuery("SELECT last_insert_rowid()", null)
+            cursor.use {
+                if (it.moveToFirst()) insertedId = it.getInt(0)
+            }
+            pendingId = if (insertedId > 0) insertedId else System.currentTimeMillis().toInt()
         }
 
         val storeId = prefsManager.getStoreId().ifBlank { "STORE_MAIN_01" }
-        val pendingId = if (insertedId > 0) insertedId else System.currentTimeMillis().toInt()
         val currentDeviceId = prefsManager.getDeviceId()
         val stationName = prefsManager.getStationName()
 
@@ -2823,7 +2878,7 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
             val db = readableDatabase
             ensureColumnsExist(db)
             val cursor = db.rawQuery(
-                "SELECT id, customer_name, items_summary, total, payment_method, COALESCE(timestamp, CURRENT_TIMESTAMP), COALESCE(is_voided, 0), COALESCE(cashier_name, 'Admin'), COALESCE(is_synced, 0), COALESCE(cloud_id, ''), COALESCE(gross_amount, total), COALESCE(fee_percentage, 0.0), COALESCE(fee_amount, 0.0), COALESCE(net_amount, total) FROM order_history WHERE (is_deleted = 0 OR is_deleted IS NULL) ORDER BY id DESC",
+                "SELECT id, customer_name, items_summary, total, payment_method, COALESCE(timestamp, CURRENT_TIMESTAMP), COALESCE(is_voided, 0), COALESCE(cashier_name, 'Admin'), COALESCE(is_synced, 0), COALESCE(cloud_id, ''), COALESCE(gross_amount, total), COALESCE(fee_percentage, 0.0), COALESCE(fee_amount, 0.0), COALESCE(net_amount, total) FROM order_history WHERE (is_deleted = 0 OR is_deleted IS NULL) ORDER BY COALESCE(timestamp, CURRENT_TIMESTAMP) DESC, id DESC",
                 null
             )
             cursor.use {
@@ -2893,7 +2948,10 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
                 e.printStackTrace()
             }
         }
-        return list
+        return list.sortedWith(
+            compareByDescending<OrderHistoryItem> { parseTimestampToMillis(it.timestamp) }
+                .thenByDescending { it.id }
+        )
     }
 
     fun clearOrderHistory() {
@@ -4478,6 +4536,7 @@ fun InfusionPosApp(
     var showExitAppDialog by rememberSaveable { mutableStateOf(false) }
     var showPayDialog by rememberSaveable { mutableStateOf(false) }
     var customerNameInput by rememberSaveable { mutableStateOf(prefsManager.getActiveCustomerName()) }
+    var editingPendingOrderId by rememberSaveable { mutableStateOf<Int?>(null) }
     var refreshTrigger by rememberSaveable { mutableIntStateOf(0) }
     var enablePastelTileAccents by rememberSaveable { mutableStateOf(prefsManager.isPastelTileAccentsEnabled()) }
     val soundManager = remember { SoundManager(context) }
@@ -4776,7 +4835,7 @@ fun InfusionPosApp(
             }
         }
         customerNameInput = order.customerName
-        dbHelper.deletePendingOrder(order.id)
+        editingPendingOrderId = order.id
         selectedTab = 0
         showPayDialog = true
         refreshTrigger++
@@ -4799,7 +4858,7 @@ fun InfusionPosApp(
             }
         }
         customerNameInput = order.customerName
-        dbHelper.deletePendingOrder(order.id)
+        editingPendingOrderId = order.id
         selectedTab = 0
         refreshTrigger++
     }
@@ -5407,18 +5466,63 @@ fun InfusionPosApp(
                                     soundManager.vibrateDevice(isTouch = true, prefsManager = prefsManager)
                                     cartItems.clear()
                                     customerNameInput = ""
+                                    editingPendingOrderId = null
                                 },
                                 onSaveTabClick = {
                                     soundManager.vibrateDevice(isTouch = true, prefsManager = prefsManager)
                                     if (cartItems.isNotEmpty()) {
-                                        customerNameInput = getNextDailyCustomerNumber(dbHelper)
-                                        showSaveTabDialog = true
+                                        if (editingPendingOrderId != null) {
+                                            val total = cartItems.sumOf { cartItem -> cartItem.subtotal }
+                                            val summary = getCartSummary(cartItems)
+                                            val rawCart = getRawCartString(cartItems)
+                                            val savedCustomerName = customerNameInput.ifBlank { "Guest" }
+                                            val activeCashier = currentUser.fullName.ifBlank { currentUser.username }
+
+                                            dbHelper.savePendingOrder(
+                                                customerName = savedCustomerName,
+                                                cartData = summary,
+                                                rawCart = rawCart,
+                                                total = total,
+                                                cashierName = activeCashier,
+                                                existingId = editingPendingOrderId
+                                            )
+
+                                            lastLocalSaveTimestamp = System.currentTimeMillis()
+                                            knownPendingOrderIds = dbHelper.getPendingOrders().map { it.id }.toSet()
+
+                                            if (prefsManager.getSoundEffectsEnabled() && prefsManager.isSoundOnSaveEnabled()) {
+                                                soundManager.playSound(
+                                                    prefsManager.getSelectedSoundChoice(),
+                                                    prefsManager.getCustomSoundUri(),
+                                                    prefsManager.getSoundVolume(),
+                                                    true
+                                                )
+                                            }
+                                            if (prefsManager.isVibrationEnabled() && (prefsManager.isVibrateOnSaveEnabled() || prefsManager.isVibrateOnTouchEnabled())) {
+                                                soundManager.vibrateDevice(isAction = true, prefsManager = prefsManager)
+                                            }
+
+                                            cartItems.clear()
+                                            customerNameInput = ""
+                                            editingPendingOrderId = null
+                                            refreshTrigger++
+                                            showNotification("Pending tab updated for $savedCustomerName!")
+                                        } else {
+                                            if (customerNameInput.isBlank()) {
+                                                val nextNum = getNextDailyCustomerNumber(dbHelper)
+                                                customerNameInput = "Customer $nextNum"
+                                            }
+                                            showSaveTabDialog = true
+                                        }
                                     }
                                 },
                                 onPayClick = {
                                     soundManager.vibrateDevice(isTouch = true, prefsManager = prefsManager)
                                     if (cartItems.isNotEmpty()) {
-                                        customerNameInput = getNextDailyCustomerNumber(dbHelper)
+                                        if (editingPendingOrderId == null && customerNameInput.isBlank()) {
+                                            val nextNum = getNextDailyCustomerNumber(dbHelper)
+                                            customerNameInput = "Customer $nextNum"
+                                        }
                                         showPayDialog = true
                                     }
                                 }
@@ -5897,13 +6001,13 @@ fun InfusionPosApp(
     }
 
     if (showSaveTabDialog) {
+        val currentNextNum = remember { getNextDailyCustomerNumber(dbHelper) }
         val customerNameFocusRequester = remember { FocusRequester() }
         var customerNameTfv by remember {
             mutableStateOf(TextFieldValue(customerNameInput, selection = TextRange(0, customerNameInput.length)))
         }
         LaunchedEffect(Unit) {
             customerNameFocusRequester.requestFocus()
-            customerNameTfv = TextFieldValue(customerNameInput, selection = TextRange(0, customerNameInput.length))
         }
 
         AlertDialog(
@@ -5920,7 +6024,6 @@ fun InfusionPosApp(
                         value = customerNameTfv,
                         onValueChange = {
                             customerNameTfv = it
-                            customerNameInput = it.text
                         },
                         singleLine = true,
                         shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
@@ -5935,11 +6038,26 @@ fun InfusionPosApp(
                         val total = cartItems.sumOf { cartItem -> cartItem.subtotal }
                         val summary = getCartSummary(cartItems)
                         val rawCart = getRawCartString(cartItems)
-                        val savedCustomerName = customerNameInput.ifBlank { "Guest" }
+                        val typedText = customerNameTfv.text.trim()
+                        val savedCustomerName = when {
+                            typedText.isBlank() -> "Customer $currentNextNum"
+                            extractQueueNumber(typedText) != null -> typedText
+                            else -> "$typedText (#$currentNextNum)"
+                        }
                         val activeCashier = currentUser.fullName.ifBlank { currentUser.username }
-                        dbHelper.savePendingOrder(savedCustomerName, summary, rawCart, total, activeCashier)
+
+                        dbHelper.savePendingOrder(
+                            customerName = savedCustomerName,
+                            cartData = summary,
+                            rawCart = rawCart,
+                            total = total,
+                            cashierName = activeCashier,
+                            existingId = editingPendingOrderId
+                        )
+
                         lastLocalSaveTimestamp = System.currentTimeMillis()
                         knownPendingOrderIds = dbHelper.getPendingOrders().map { it.id }.toSet()
+
                         if (prefsManager.getSoundEffectsEnabled() && prefsManager.isSoundOnSaveEnabled()) {
                             soundManager.playSound(
                                 prefsManager.getSelectedSoundChoice(),
@@ -5951,8 +6069,10 @@ fun InfusionPosApp(
                         if (prefsManager.isVibrationEnabled() && (prefsManager.isVibrateOnSaveEnabled() || prefsManager.isVibrateOnTouchEnabled())) {
                             soundManager.vibrateDevice(isAction = true, prefsManager = prefsManager)
                         }
+
                         cartItems.clear()
                         customerNameInput = ""
+                        editingPendingOrderId = null
                         showSaveTabDialog = false
                         refreshTrigger++
                         showNotification("Pending tab saved for $savedCustomerName!")
@@ -5989,7 +6109,6 @@ fun InfusionPosApp(
         }
         LaunchedEffect(Unit) {
             customerNameFocusRequester.requestFocus()
-            customerNameTfv = TextFieldValue(customerNameInput, selection = TextRange(0, customerNameInput.length))
         }
 
         var isSeniorDiscountApplied by rememberSaveable { mutableStateOf(false) }
@@ -6060,7 +6179,6 @@ fun InfusionPosApp(
                         value = customerNameTfv,
                         onValueChange = {
                             customerNameTfv = it
-                            customerNameInput = it.text
                         },
                         singleLine = true,
                         shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
@@ -6589,7 +6707,13 @@ fun InfusionPosApp(
                             selectedPaymentMethod
                         }
 
-                        val customerName = customerNameInput.ifBlank { "Walk-in" }
+                        val currentNextNum = getNextDailyCustomerNumber(dbHelper)
+                        val typedText = customerNameTfv.text.trim()
+                        val customerName = when {
+                            typedText.isBlank() -> "Walk-in"
+                            extractQueueNumber(typedText) != null || typedText.equals("Walk-in", ignoreCase = true) -> typedText
+                            else -> "$typedText (#$currentNextNum)"
+                        }
                         val customerWithOrderType = "$customerName [$orderType]"
                         val rawCart = getRawCartString(cartItems)
                         dbHelper.addOrderHistory(
@@ -6601,6 +6725,12 @@ fun InfusionPosApp(
                             paymentMethodString,
                             currentUser.fullName
                         )
+
+                        if (editingPendingOrderId != null) {
+                            dbHelper.deletePendingOrder(editingPendingOrderId!!)
+                            editingPendingOrderId = null
+                        }
+
                         if (prefsManager.getSoundEffectsEnabled() && prefsManager.isSoundOnChargeEnabled()) {
                             soundManager.playSound(
                                 prefsManager.getSelectedSoundChoice(),
@@ -9696,7 +9826,7 @@ fun OrderHistoryView(
     val monthPrefix = remember { SimpleDateFormat("yyyy-MM", Locale.US).format(Date()) }
 
     val filteredItems = remember(historyItems, selectedHistoryFilter, selectedCustomDate) {
-        when {
+        val raw = when {
             selectedHistoryFilter.startsWith("Daily") || selectedHistoryFilter == "Today" -> dbHelper.filterOrdersByDateRange(historyItems, "Today")
             selectedHistoryFilter.startsWith("Specific Date") -> {
                 if (selectedCustomDate.isNotBlank()) {
@@ -9711,6 +9841,10 @@ fun OrderHistoryView(
             selectedHistoryFilter == "1 Year" -> dbHelper.filterOrdersByDateRange(historyItems, "1 Year")
             else -> historyItems
         }
+        raw.sortedWith(
+            compareByDescending<OrderHistoryItem> { parseTimestampToMillis(it.timestamp) }
+                .thenByDescending { it.id }
+        )
     }
 
     val activeItems = remember(filteredItems) { filteredItems.filter { !it.isVoided } }
@@ -9767,7 +9901,7 @@ fun OrderHistoryView(
                 "Yearly" -> if (ts.length >= 4) ts.take(4) else "Other"
                 else -> if (ts.length >= 10) ts.take(10) else "Other"
             }
-        }.toList()
+        }.toList().sortedByDescending { it.first }
     }
 
     val filterTitle = remember(selectedHistoryFilter, selectedCustomDate, monthPrefix) {
