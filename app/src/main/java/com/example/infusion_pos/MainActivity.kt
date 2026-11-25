@@ -4919,6 +4919,7 @@ fun InfusionPosApp(
                     "CATEGORIES" -> "Category Management"
                     "PRODUCTS" -> "Product Management"
                     "EXPORT" -> "Reports"
+                    "AUTO_BACKUP" -> "Automatic Backup"
                     "CLOUD_SYNC" -> "Cloud Sync"
                     "PRINTER" -> "Receipt Thermal Printer"
                     "CONNECTIONS" -> "Connections"
@@ -4959,6 +4960,7 @@ fun InfusionPosApp(
             }
             activeTabName == "Settings" && settingsSubScreen != "MAIN" -> {
                 settingsSubScreen = when (settingsSubScreen) {
+                    "AUTO_BACKUP" -> "EXPORT"
                     "ADD_USER", "EDIT_USER" -> "USERS"
                     "COLOR_PICKER" -> "APPEARANCE"
                     "PRINTER", "CLOUD_SYNC" -> "CONNECTIONS"
@@ -12523,7 +12525,7 @@ fun SettingsTab(
                                     )
                                 }
                                 Text(
-                                    text = "Manual Data Export",
+                                    text = "Reports",
                                     fontSize = (16 * uiScale).sp,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface
@@ -12839,7 +12841,119 @@ fun SettingsTab(
                     }
                 }
 
-                // SECTION 2: Scheduled Automatic Backup Configuration Samsung One UI Card
+                // SECTION 2: Automatic Backup Subfolder Card Tile
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    shape = RoundedCornerShape(26.dp),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(26.dp))
+                        .clickable { settingsSubScreen = "AUTO_BACKUP" }
+                ) {
+                    Column(
+                        modifier = Modifier.padding((18 * uiScale).dp),
+                        verticalArrangement = Arrangement.spacedBy((12 * uiScale).dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy((10 * uiScale).dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size((36 * uiScale).dp)
+                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.calendar_month),
+                                        contentDescription = "Auto Backup",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size((20 * uiScale).dp)
+                                    )
+                                }
+                                Column {
+                                    Text(
+                                        text = "Automatic Backup",
+                                        fontSize = (16 * uiScale).sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = if (autoBackupEnabled) "Enabled • Tap to configure schedule" else "Disabled • Tap to configure",
+                                        fontSize = (12 * uiScale).sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+
+                            Switch(
+                                checked = autoBackupEnabled,
+                                onCheckedChange = {
+                                    autoBackupEnabled = it
+                                    prefsManager.setAutoBackupEnabled(it)
+                                    syncAndScheduleAutoBackup()
+                                },
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = MaterialTheme.colorScheme.primary
+                                )
+                            )
+                        }
+
+                        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Schedule: $backupFrequency | Folder: $autoBackupFolderName",
+                                fontSize = (11.5 * uiScale).sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f).padding(end = 8.dp)
+                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = "Configure",
+                                    fontSize = (12.5 * uiScale).sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Icon(
+                                    painter = painterResource(id = R.drawable.expand),
+                                    contentDescription = "Configure",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size((16 * uiScale).dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    } else if (settingsSubScreen == "AUTO_BACKUP") {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding((16 * uiScale).dp),
+                verticalArrangement = Arrangement.spacedBy((16 * uiScale).dp)
+            ) {
+                // Dedicated Auto Backup Configuration Card
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     shape = RoundedCornerShape(26.dp),
