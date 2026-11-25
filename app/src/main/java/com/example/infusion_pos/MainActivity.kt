@@ -4859,7 +4859,7 @@ fun InfusionPosApp(
                     "PRODUCT_HUB" -> "Product Management"
                     "CATEGORIES" -> "Category Management"
                     "PRODUCTS" -> "Product Management"
-                    "EXPORT" -> "Export Data"
+                    "EXPORT" -> "Reports"
                     "CLOUD_SYNC" -> "Cloud Sync"
                     "PRINTER" -> "Receipt Thermal Printer"
                     "CONNECTIONS" -> "Connections"
@@ -12526,7 +12526,7 @@ fun SettingsTab(
                                         modifier = Modifier.size((18 * uiScale).dp)
                                     )
                                     Spacer(modifier = Modifier.width((8 * uiScale).dp))
-                                    Text("Export Data", fontSize = (15 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold)
+                                    Text("Export Reports & Data", fontSize = (15 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold)
                                     Spacer(modifier = Modifier.width((8 * uiScale).dp))
                                     Icon(
                                         painter = painterResource(id = R.drawable.expand),
@@ -15133,7 +15133,7 @@ fun SettingsTab(
                 }
             }
 
-            // 2. Export Data
+            // 2. Reports
             Card(
                 shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -15154,13 +15154,13 @@ fun SettingsTab(
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                         SettingsIconBadge(
                             painter = painterResource(id = R.drawable.file_export),
-                            contentDescription = "Export Data",
+                            contentDescription = "Reports",
                             iconColor = Color(0xFF5E35B1),
                             uiScale = uiScale
                         )
                         Spacer(modifier = Modifier.width((16 * uiScale).dp))
                         Column {
-                            Text("Export Data", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                            Text("Reports", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                             Spacer(modifier = Modifier.height((2 * uiScale).dp))
                             Text("Database backup & reports", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
