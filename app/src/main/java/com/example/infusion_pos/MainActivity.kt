@@ -9159,7 +9159,7 @@ fun PosCheckoutTab(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text("Item", modifier = Modifier.weight(1.8f), fontWeight = FontWeight.Bold, fontSize = (11.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface)
-                                Text("Qty", modifier = Modifier.weight(1.3f), fontWeight = FontWeight.Bold, fontSize = (11.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center)
+                                Text("Quantity", modifier = Modifier.weight(1.3f), fontWeight = FontWeight.Bold, fontSize = (11.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center)
                                 Text("Subtotal", modifier = Modifier.weight(1.0f), fontWeight = FontWeight.Bold, fontSize = (11.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.End)
                             }
 

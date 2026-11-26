@@ -319,7 +319,7 @@ fun PosCheckoutTab(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                "Qty",
+                                "Quantity",
                                 modifier = Modifier.weight(1.5f),
                                 fontWeight = FontWeight.Bold,
                                 fontSize = (13 * uiScale).sp,
