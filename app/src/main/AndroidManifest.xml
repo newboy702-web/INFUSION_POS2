@@ -63,6 +63,34 @@
             android:enabled="true"
             android:exported="false" />
 
+        <!-- POS Sales Summary AppWidget Receiver -->
+        <receiver
+            android:name=".widget.SalesSummaryWidgetReceiver"
+            android:enabled="true"
+            android:exported="true"
+            android:label="@string/todays_sales_overview">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/sales_summary_widget_info" />
+        </receiver>
+
+        <!-- POS Pending Orders & Kitchen Monitor AppWidget Receiver -->
+        <receiver
+            android:name=".widget.PendingOrdersWidgetReceiver"
+            android:enabled="true"
+            android:exported="true"
+            android:label="@string/pending_orders_overview">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/pending_orders_widget_info" />
+        </receiver>
+
         <!-- Background Order & Cloud Sync Service -->
         <service
             android:name=".sync.OrderBackgroundService"

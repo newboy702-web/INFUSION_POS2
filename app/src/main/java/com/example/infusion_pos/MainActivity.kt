@@ -105,6 +105,7 @@ import androidx.core.database.sqlite.transaction
 import androidx.core.net.toUri
 import androidx.documentfile.provider.DocumentFile
 import com.example.infusion_pos.ui.theme.*
+import androidx.glance.appwidget.updateAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -2207,6 +2208,12 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
         if (prefsManager.isUdpBroadcastEnabled()) {
             com.example.infusion_pos.sync.OrderBroadcastManager.sendOrderBroadcast(context, dto, currentDeviceId, stationName)
         }
+
+        try {
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                com.example.infusion_pos.widget.PendingOrdersWidget().updateAll(context)
+            }
+        } catch (_: Exception) {}
     }
 
     fun deletePendingOrder(id: Int) {
@@ -2215,6 +2222,11 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
             val storeId = prefsManager.getStoreId().ifBlank { "STORE_MAIN_01" }
             com.example.infusion_pos.sync.FirestoreSyncManager.deletePendingOrderFromCloud("PENDING_$id", storeId)
         }
+        try {
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                com.example.infusion_pos.widget.PendingOrdersWidget().updateAll(context)
+            }
+        } catch (_: Exception) {}
     }
 
     fun addOrderHistory(context: Context, customerName: String, itemsSummary: String, rawCart: String, total: Double, paymentMethod: String, cashierName: String = "Admin") {
@@ -2274,6 +2286,13 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
 
         // Schedule WorkManager sync for offline retry queue
         com.example.infusion_pos.sync.SyncScheduler.scheduleImmediateSync(context)
+
+        // Trigger real-time Home Screen AppWidget update
+        try {
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                com.example.infusion_pos.widget.SalesSummaryWidget().updateAll(context)
+            }
+        } catch (_: Exception) {}
     }
 
     fun syncAllOrderHistoryToFirebase(context: Context, onComplete: (Int) -> Unit = {}) {
@@ -3127,6 +3146,11 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
                 com.example.infusion_pos.sync.FirestoreSyncManager.saveOrderToCloud(dto, storeId)
             }
         }
+        try {
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                com.example.infusion_pos.widget.SalesSummaryWidget().updateAll(context)
+            }
+        } catch (_: Exception) {}
     }
 
     fun validateAdminPassword(passwordAttempt: String): Boolean {

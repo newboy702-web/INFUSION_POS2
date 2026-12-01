@@ -2,4 +2,7 @@
     <string name="app_name">INFUSION_POS</string>
     <string name="todays_sales_overview">Today’s Sales Overview</string>
     <string name="net_earnings">Net Earnings</string>
+    <string name="sales_widget_description">Displays today’s total sales revenue and order count for POS.</string>
+    <string name="pending_orders_overview">Pending Kitchen Orders</string>
+    <string name="pending_orders_widget_description">Displays active pending kitchen orders and queue status for POS.</string>
 </resources>

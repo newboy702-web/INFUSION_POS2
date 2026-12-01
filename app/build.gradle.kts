@@ -62,6 +62,8 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation("androidx.glance:glance-appwidget:1.1.1")
+    implementation("androidx.glance:glance-material3:1.1.1")
     implementation("androidx.documentfile:documentfile:1.0.1")
     implementation("org.apache.poi:poi-ooxml:5.2.5")
     implementation("org.mindrot:jbcrypt:0.4")
