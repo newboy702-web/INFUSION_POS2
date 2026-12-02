@@ -124,8 +124,6 @@ class SalesSummaryWidget : GlanceAppWidget() {
 
 /**
  * Adaptive Samsung One UI (One UI 7/8/9 Standard) Widget Content
- * Dynamically adapts layout across 1x1 Micro, 1x2 Vertical Pill, 2x1/4x1 Capsule Pill Bar, 2x2 Compact, and 4x2 Full Dashboard
- * widget size grids while maintaining safe-area padding and zero drop shadow.
  */
 @Composable
 fun ResponsiveOneUiWidgetContent(data: SalesSummaryWidgetData) {
@@ -135,20 +133,15 @@ fun ResponsiveOneUiWidgetContent(data: SalesSummaryWidgetData) {
 
     if (width < 140.dp) {
         if (height < 100.dp) {
-            // 1x1 Micro Layout
             OneUiMicroWidget1x1(data = data)
         } else {
-            // 1x2 Tall Vertical Pill Layout (Shows Total Sales in BIG Font)
             OneUiVerticalWidget1x2(data = data)
         }
     } else if (height < 115.dp) {
-        // 4x1 / 2x1 Wide Horizontal Full-Capsule Pill Bar Layout
         OneUiWideBarWidget4x1(data = data)
     } else if (width < 220.dp) {
-        // 2x2 Compact Dashboard Layout
         OneUiCompactDashboard2x2(data = data)
     } else {
-        // 4x2 Full One UI Dashboard Layout
         OneUiFullDashboard4x2(data = data)
     }
 }
@@ -157,21 +150,21 @@ fun ResponsiveOneUiWidgetContent(data: SalesSummaryWidgetData) {
  * Samsung One UI Color Palette Definition
  */
 private object OneUiColorPalette {
-    val outerSurface = ColorProvider(day = Color(0xFFFFFFFF), night = Color(0xFF1E2025))
-    val pillSurface = ColorProvider(day = Color(0xFFF1F3F5), night = Color(0xFF2B2E34))
-    val badgeSurface = ColorProvider(day = Color(0xFFE2E6EA), night = Color(0xFF353942))
-    val iconPastelBg = ColorProvider(day = Color(0xFFE6F7F0), night = Color(0xFF1B382B))
+    val outerSurface = ColorProvider(day = Color(0xFFFFFFFF), night = Color(0xFF1F2228))
+    val pillSurface = ColorProvider(day = Color(0xFFF1F3F5), night = Color(0xFF2C3038))
+    val badgeSurface = ColorProvider(day = Color(0xFFE2E6EA), night = Color(0xFF353A44))
+    val iconPastelBg = ColorProvider(day = Color(0xFFE6F7F0), night = Color(0xFF14382A))
 
-    val primaryText = ColorProvider(day = Color(0xFF1A1C1E), night = Color(0xFFF1F3F5))
-    val secondaryText = ColorProvider(day = Color(0xFF5F6368), night = Color(0xFF9DA5B4))
+    val primaryText = ColorProvider(day = Color(0xFF1A1C1E), night = Color(0xFFF3F4F6))
+    val secondaryText = ColorProvider(day = Color(0xFF5F6368), night = Color(0xFF9CA3AF))
 
-    val emeraldGreen = ColorProvider(day = Color(0xFF10B981), night = Color(0xFF00E676))
-    val primaryButtonBg = ColorProvider(day = Color(0xFF10B981), night = Color(0xFF00E676))
-    val primaryButtonText = ColorProvider(day = Color.White, night = Color(0xFF052E16))
+    val emeraldGreen = ColorProvider(day = Color(0xFF10B981), night = Color(0xFF34D399))
+    val primaryButtonBg = ColorProvider(day = Color(0xFF10B981), night = Color(0xFF10B981))
+    val primaryButtonText = ColorProvider(day = Color.White, night = Color(0xFF042F1A))
 }
 
 /**
- * 1x1 Micro Pill Widget Layout
+ * 1x1 Micro Pill Widget Layout (Samsung One UI Capsule)
  */
 @Composable
 fun OneUiMicroWidget1x1(data: SalesSummaryWidgetData) {
@@ -187,13 +180,12 @@ fun OneUiMicroWidget1x1(data: SalesSummaryWidgetData) {
         Column(
             horizontalAlignment = Alignment.Horizontal.CenterHorizontally
         ) {
-            // Icon Badge
             Box(
                 modifier = GlanceModifier
-                    .width(26.dp)
-                    .height(26.dp)
+                    .width(28.dp)
+                    .height(28.dp)
                     .background(OneUiColorPalette.iconPastelBg)
-                    .cornerRadius(13.dp),
+                    .cornerRadius(14.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Image(
@@ -243,19 +235,18 @@ fun OneUiMicroWidget1x1(data: SalesSummaryWidgetData) {
 }
 
 /**
- * 1x2 Tall Vertical Pill Widget Layout for Sales Summary (Samsung One UI Standard)
- * Shows Total Sales in BIG bold font
+ * 1x2 Vertical Pill Widget Layout (Samsung One UI Capsule)
  */
 @Composable
 fun OneUiVerticalWidget1x2(data: SalesSummaryWidgetData) {
-    val salesFontSize = if (data.totalSalesFormatted.length > 9) 18.sp else 22.sp
+    val salesFontSize = if (data.totalSalesFormatted.length > 9) 16.sp else 20.sp
 
     Box(
         modifier = GlanceModifier
             .fillMaxSize()
             .background(OneUiColorPalette.outerSurface)
             .cornerRadius(999.dp)
-            .padding(horizontal = 10.dp, vertical = 14.dp)
+            .padding(horizontal = 12.dp, vertical = 14.dp)
             .clickable(actionStartActivity<MainActivity>()),
         contentAlignment = Alignment.Center
     ) {
@@ -263,19 +254,18 @@ fun OneUiVerticalWidget1x2(data: SalesSummaryWidgetData) {
             horizontalAlignment = Alignment.Horizontal.CenterHorizontally,
             verticalAlignment = Alignment.Vertical.CenterVertically
         ) {
-            // Icon Badge
             Box(
                 modifier = GlanceModifier
-                    .width(32.dp)
-                    .height(32.dp)
+                    .width(34.dp)
+                    .height(34.dp)
                     .background(OneUiColorPalette.iconPastelBg)
-                    .cornerRadius(16.dp),
+                    .cornerRadius(17.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Image(
                     provider = ImageProvider(R.drawable.ic_widget_sales),
                     contentDescription = "Sales",
-                    modifier = GlanceModifier.width(16.dp).height(16.dp),
+                    modifier = GlanceModifier.width(17.dp).height(17.dp),
                     colorFilter = ColorFilter.tint(OneUiColorPalette.emeraldGreen)
                 )
             }
@@ -283,10 +273,10 @@ fun OneUiVerticalWidget1x2(data: SalesSummaryWidgetData) {
             Spacer(modifier = GlanceModifier.height(10.dp))
 
             Text(
-                text = "Sales",
+                text = "TODAY'S SALES",
                 style = TextStyle(
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
                     color = OneUiColorPalette.secondaryText
                 ),
                 maxLines = 1
@@ -303,12 +293,31 @@ fun OneUiVerticalWidget1x2(data: SalesSummaryWidgetData) {
                 ),
                 maxLines = 1
             )
+
+            Spacer(modifier = GlanceModifier.height(8.dp))
+
+            Box(
+                modifier = GlanceModifier
+                    .background(OneUiColorPalette.pillSurface)
+                    .cornerRadius(999.dp)
+                    .padding(horizontal = 10.dp, vertical = 5.dp)
+            ) {
+                Text(
+                    text = "${data.orderCount} orders",
+                    style = TextStyle(
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = OneUiColorPalette.emeraldGreen
+                    ),
+                    maxLines = 1
+                )
+            }
         }
     }
 }
 
 /**
- * 2x1 / 4x1 Wide Horizontal Full-Capsule Pill Bar Widget Layout (Samsung One UI Standard)
+ * 2x1 / 4x1 Wide Horizontal Full-Capsule Pill Bar Widget Layout (Samsung One UI Signature Capsule Pill)
  */
 @Composable
 fun OneUiWideBarWidget4x1(data: SalesSummaryWidgetData) {
@@ -317,7 +326,7 @@ fun OneUiWideBarWidget4x1(data: SalesSummaryWidgetData) {
             .fillMaxSize()
             .background(OneUiColorPalette.outerSurface)
             .cornerRadius(999.dp)
-            .padding(horizontal = 14.dp, vertical = 8.dp)
+            .padding(horizontal = 16.dp, vertical = 10.dp)
             .clickable(actionStartActivity<MainActivity>()),
         contentAlignment = Alignment.Center
     ) {
@@ -325,34 +334,44 @@ fun OneUiWideBarWidget4x1(data: SalesSummaryWidgetData) {
             modifier = GlanceModifier.fillMaxWidth(),
             verticalAlignment = Alignment.Vertical.CenterVertically
         ) {
-            // Circular Emerald Icon Badge (28.dp)
+            // Circular Emerald Icon Badge (34.dp)
             Box(
                 modifier = GlanceModifier
-                    .width(28.dp)
-                    .height(28.dp)
+                    .width(34.dp)
+                    .height(34.dp)
                     .background(OneUiColorPalette.iconPastelBg)
-                    .cornerRadius(14.dp),
+                    .cornerRadius(17.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Image(
                     provider = ImageProvider(R.drawable.ic_widget_sales),
                     contentDescription = "Sales",
-                    modifier = GlanceModifier.width(14.dp).height(14.dp),
+                    modifier = GlanceModifier.width(17.dp).height(17.dp),
                     colorFilter = ColorFilter.tint(OneUiColorPalette.emeraldGreen)
                 )
             }
 
-            Spacer(modifier = GlanceModifier.width(8.dp))
+            Spacer(modifier = GlanceModifier.width(12.dp))
 
-            // Middle Slot: Concise Single-Line Sales Value (Zero Truncation / Ellipses)
-            Box(
+            // Middle Column: Category Title + Big Bold Sales Amount
+            Column(
                 modifier = GlanceModifier.defaultWeight(),
-                contentAlignment = Alignment.CenterStart
+                verticalAlignment = Alignment.Vertical.CenterVertically
             ) {
+                Text(
+                    text = "TODAY'S SALES",
+                    style = TextStyle(
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = OneUiColorPalette.secondaryText
+                    ),
+                    maxLines = 1
+                )
+                Spacer(modifier = GlanceModifier.height(1.dp))
                 Text(
                     text = data.totalSalesFormatted,
                     style = TextStyle(
-                        fontSize = 15.sp,
+                        fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         color = OneUiColorPalette.primaryText
                     ),
@@ -362,12 +381,12 @@ fun OneUiWideBarWidget4x1(data: SalesSummaryWidgetData) {
 
             Spacer(modifier = GlanceModifier.width(8.dp))
 
-            // Right Slot: Inner Tonal Pill (Orders Count)
+            // Right Slot: Inner Capsule Pill (Orders Count)
             Box(
                 modifier = GlanceModifier
                     .background(OneUiColorPalette.pillSurface)
                     .cornerRadius(999.dp)
-                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                    .padding(horizontal = 12.dp, vertical = 7.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.Vertical.CenterVertically
@@ -395,7 +414,7 @@ fun OneUiWideBarWidget4x1(data: SalesSummaryWidgetData) {
 }
 
 /**
- * 2x2 Compact One UI Dashboard Widget Layout (Samsung One UI 7/8/9 Standard)
+ * 2x2 Compact One UI Dashboard Widget Layout
  */
 @Composable
 fun OneUiCompactDashboard2x2(data: SalesSummaryWidgetData) {
@@ -403,7 +422,7 @@ fun OneUiCompactDashboard2x2(data: SalesSummaryWidgetData) {
         modifier = GlanceModifier
             .fillMaxSize()
             .background(OneUiColorPalette.outerSurface)
-            .cornerRadius(26.dp)
+            .cornerRadius(24.dp)
             .padding(14.dp)
             .clickable(actionStartActivity<MainActivity>())
     ) {
@@ -415,19 +434,18 @@ fun OneUiCompactDashboard2x2(data: SalesSummaryWidgetData) {
                 modifier = GlanceModifier.fillMaxWidth(),
                 verticalAlignment = Alignment.Vertical.CenterVertically
             ) {
-                // Circular Pastel Icon Badge
                 Box(
                     modifier = GlanceModifier
-                        .width(26.dp)
-                        .height(26.dp)
+                        .width(28.dp)
+                        .height(28.dp)
                         .background(OneUiColorPalette.iconPastelBg)
-                        .cornerRadius(13.dp),
+                        .cornerRadius(14.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Image(
                         provider = ImageProvider(R.drawable.ic_widget_sales),
                         contentDescription = "Sales",
-                        modifier = GlanceModifier.width(13.dp).height(13.dp),
+                        modifier = GlanceModifier.width(14.dp).height(14.dp),
                         colorFilter = ColorFilter.tint(OneUiColorPalette.emeraldGreen)
                     )
                 }
@@ -445,7 +463,6 @@ fun OneUiCompactDashboard2x2(data: SalesSummaryWidgetData) {
                     modifier = GlanceModifier.defaultWeight()
                 )
 
-                // Compact 26.dp Circular Icon-Only Refresh Button (Zero Text Clipping)
                 Box(
                     modifier = GlanceModifier
                         .width(26.dp)
@@ -466,7 +483,6 @@ fun OneUiCompactDashboard2x2(data: SalesSummaryWidgetData) {
 
             Spacer(modifier = GlanceModifier.height(8.dp))
 
-            // Micro-Label & Hero Value (Strictly Single-Line)
             Text(
                 text = "Today's Sales",
                 style = TextStyle(
@@ -491,7 +507,6 @@ fun OneUiCompactDashboard2x2(data: SalesSummaryWidgetData) {
 
             Spacer(modifier = GlanceModifier.height(8.dp))
 
-            // Inner Tonal Stat Pill (Zero Right-Edge Clipping)
             Box(
                 modifier = GlanceModifier
                     .fillMaxWidth()
@@ -536,16 +551,14 @@ fun OneUiCompactDashboard2x2(data: SalesSummaryWidgetData) {
                 }
             }
 
-            // Proportionally distribute vertical space
             Spacer(modifier = GlanceModifier.defaultWeight())
 
-            // Bottom Full-Width Pill Action Button
             Box(
                 modifier = GlanceModifier
                     .fillMaxWidth()
                     .height(36.dp)
                     .background(OneUiColorPalette.primaryButtonBg)
-                    .cornerRadius(999.dp)
+                    .cornerRadius(18.dp)
                     .clickable(actionStartActivity<MainActivity>()),
                 contentAlignment = Alignment.Center
             ) {
@@ -572,14 +585,13 @@ fun OneUiFullDashboard4x2(data: SalesSummaryWidgetData) {
         modifier = GlanceModifier
             .fillMaxSize()
             .background(OneUiColorPalette.outerSurface)
-            .cornerRadius(26.dp)
+            .cornerRadius(24.dp)
             .padding(horizontal = 16.dp, vertical = 14.dp)
             .clickable(actionStartActivity<MainActivity>())
     ) {
         Column(
             modifier = GlanceModifier.fillMaxSize()
         ) {
-            // Header Row: Icon Badge + Title + Terminal ID Pill + Refresh Button
             Row(
                 modifier = GlanceModifier.fillMaxWidth(),
                 verticalAlignment = Alignment.Vertical.CenterVertically
@@ -613,7 +625,6 @@ fun OneUiFullDashboard4x2(data: SalesSummaryWidgetData) {
 
                 Spacer(modifier = GlanceModifier.defaultWeight())
 
-                // Terminal ID Tag
                 Box(
                     modifier = GlanceModifier
                         .background(OneUiColorPalette.badgeSurface)
@@ -632,7 +643,6 @@ fun OneUiFullDashboard4x2(data: SalesSummaryWidgetData) {
 
                 Spacer(modifier = GlanceModifier.width(6.dp))
 
-                // Refresh Pill Button
                 Box(
                     modifier = GlanceModifier
                         .width(28.dp)
@@ -653,7 +663,6 @@ fun OneUiFullDashboard4x2(data: SalesSummaryWidgetData) {
 
             Spacer(modifier = GlanceModifier.height(10.dp))
 
-            // Subtitle & Hero Sales Metric
             Text(
                 text = "TODAY'S SALES REVENUE",
                 style = TextStyle(
@@ -676,7 +685,6 @@ fun OneUiFullDashboard4x2(data: SalesSummaryWidgetData) {
 
             Spacer(modifier = GlanceModifier.height(10.dp))
 
-            // Secondary Tonal Pill Tiles Row (Orders & Cash/Card Split)
             Box(
                 modifier = GlanceModifier
                     .fillMaxWidth()
@@ -723,7 +731,6 @@ fun OneUiFullDashboard4x2(data: SalesSummaryWidgetData) {
 
             Spacer(modifier = GlanceModifier.height(10.dp))
 
-            // One UI Primary Action Pill Button
             Box(
                 modifier = GlanceModifier
                     .fillMaxWidth()

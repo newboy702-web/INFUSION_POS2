@@ -7,4 +7,15 @@
     <color name="teal_700">#FF018786</color>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
+
+    <!-- Widget Preview Colors -->
+    <color name="widget_bg_light">#FFFFFF</color>
+    <color name="widget_pill_bg_light">#F1F3F5</color>
+    <color name="widget_text_primary">#1A1C1E</color>
+    <color name="widget_text_secondary">#5F6368</color>
+    <color name="widget_amber_orange">#D97706</color>
+    <color name="widget_amber_btn_bg">#F59E0B</color>
+    <color name="widget_amber_pastel_bg">#FFF4E0</color>
+    <color name="widget_emerald_green">#10B981</color>
+    <color name="widget_emerald_pastel_bg">#E6F7F0</color>
 </resources>

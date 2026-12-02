@@ -138,20 +138,15 @@ fun ResponsivePendingOrdersWidgetContent(data: PendingOrdersWidgetData) {
 
     if (width < 140.dp) {
         if (height < 100.dp) {
-            // 1x1 Micro Layout
             PendingOrdersMicroWidget1x1(data = data)
         } else {
-            // 1x2 Tall Vertical Pill Layout (Shows Order Queue Count in BIG Font)
             PendingOrdersVerticalWidget1x2(data = data)
         }
     } else if (height < 115.dp) {
-        // 4x1 / 2x1 Wide Horizontal Full-Capsule Pill Bar Layout
         PendingOrdersWideBarWidget4x1(data = data)
     } else if (width < 220.dp) {
-        // 2x2 Compact Kitchen Dashboard Layout
         PendingOrdersCompactDashboard2x2(data = data)
     } else {
-        // 4x2 Full Kitchen Dashboard Layout
         PendingOrdersFullDashboard4x2(data = data)
     }
 }
@@ -160,21 +155,21 @@ fun ResponsivePendingOrdersWidgetContent(data: PendingOrdersWidgetData) {
  * Color Palette Definition for Pending Orders Widget
  */
 private object PendingUiColorPalette {
-    val outerSurface = ColorProvider(day = Color(0xFFFFFFFF), night = Color(0xFF1E2025))
-    val pillSurface = ColorProvider(day = Color(0xFFF1F3F5), night = Color(0xFF2B2E34))
-    val badgeSurface = ColorProvider(day = Color(0xFFE2E6EA), night = Color(0xFF353942))
-    val amberIconPastelBg = ColorProvider(day = Color(0xFFFFF4E0), night = Color(0xFF372608))
+    val outerSurface = ColorProvider(day = Color(0xFFFFFFFF), night = Color(0xFF1F2228))
+    val pillSurface = ColorProvider(day = Color(0xFFF1F3F5), night = Color(0xFF2C3038))
+    val badgeSurface = ColorProvider(day = Color(0xFFE2E6EA), night = Color(0xFF353A44))
+    val amberIconPastelBg = ColorProvider(day = Color(0xFFFFF4E0), night = Color(0xFF3B270A))
 
-    val primaryText = ColorProvider(day = Color(0xFF1A1C1E), night = Color(0xFFF1F3F5))
-    val secondaryText = ColorProvider(day = Color(0xFF5F6368), night = Color(0xFF9DA5B4))
+    val primaryText = ColorProvider(day = Color(0xFF1A1C1E), night = Color(0xFFF3F4F6))
+    val secondaryText = ColorProvider(day = Color(0xFF5F6368), night = Color(0xFF9CA3AF))
 
-    val amberOrange = ColorProvider(day = Color(0xFFD97706), night = Color(0xFFFFB74D))
-    val primaryButtonBg = ColorProvider(day = Color(0xFFF59E0B), night = Color(0xFFFFB74D))
-    val primaryButtonText = ColorProvider(day = Color.White, night = Color(0xFF1F1300))
+    val amberOrange = ColorProvider(day = Color(0xFFD97706), night = Color(0xFFFBBF24))
+    val primaryButtonBg = ColorProvider(day = Color(0xFFF59E0B), night = Color(0xFFF59E0B))
+    val primaryButtonText = ColorProvider(day = Color.White, night = Color(0xFF2E1A00))
 }
 
 /**
- * 1x1 Micro Pending Orders Widget Layout
+ * 1x1 Micro Pending Orders Widget Layout (Samsung One UI Capsule)
  */
 @Composable
 fun PendingOrdersMicroWidget1x1(data: PendingOrdersWidgetData) {
@@ -192,10 +187,10 @@ fun PendingOrdersMicroWidget1x1(data: PendingOrdersWidgetData) {
         ) {
             Box(
                 modifier = GlanceModifier
-                    .width(26.dp)
-                    .height(26.dp)
+                    .width(28.dp)
+                    .height(28.dp)
                     .background(PendingUiColorPalette.amberIconPastelBg)
-                    .cornerRadius(13.dp),
+                    .cornerRadius(14.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Image(
@@ -234,8 +229,7 @@ fun PendingOrdersMicroWidget1x1(data: PendingOrdersWidgetData) {
 }
 
 /**
- * 1x2 Tall Vertical Pill Widget Layout for Kitchen Queue (Samsung One UI Standard)
- * Shows Order Queue Count in BIG bold font
+ * 1x2 Vertical Widget Layout (Samsung One UI Capsule)
  */
 @Composable
 fun PendingOrdersVerticalWidget1x2(data: PendingOrdersWidgetData) {
@@ -244,7 +238,7 @@ fun PendingOrdersVerticalWidget1x2(data: PendingOrdersWidgetData) {
             .fillMaxSize()
             .background(PendingUiColorPalette.outerSurface)
             .cornerRadius(999.dp)
-            .padding(horizontal = 10.dp, vertical = 14.dp)
+            .padding(horizontal = 12.dp, vertical = 14.dp)
             .clickable(actionStartActivity<MainActivity>()),
         contentAlignment = Alignment.Center
     ) {
@@ -252,19 +246,18 @@ fun PendingOrdersVerticalWidget1x2(data: PendingOrdersWidgetData) {
             horizontalAlignment = Alignment.Horizontal.CenterHorizontally,
             verticalAlignment = Alignment.Vertical.CenterVertically
         ) {
-            // Icon Badge
             Box(
                 modifier = GlanceModifier
-                    .width(32.dp)
-                    .height(32.dp)
+                    .width(34.dp)
+                    .height(34.dp)
                     .background(PendingUiColorPalette.amberIconPastelBg)
-                    .cornerRadius(16.dp),
+                    .cornerRadius(17.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Image(
                     provider = ImageProvider(R.drawable.ic_widget_kitchen),
                     contentDescription = "Kitchen Queue",
-                    modifier = GlanceModifier.width(16.dp).height(16.dp),
+                    modifier = GlanceModifier.width(17.dp).height(17.dp),
                     colorFilter = ColorFilter.tint(PendingUiColorPalette.amberOrange)
                 )
             }
@@ -272,28 +265,28 @@ fun PendingOrdersVerticalWidget1x2(data: PendingOrdersWidgetData) {
             Spacer(modifier = GlanceModifier.height(10.dp))
 
             Text(
-                text = "Queue",
+                text = "KITCHEN QUEUE",
                 style = TextStyle(
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
                     color = PendingUiColorPalette.secondaryText
                 ),
                 maxLines = 1
             )
 
-            Spacer(modifier = GlanceModifier.height(2.dp))
+            Spacer(modifier = GlanceModifier.height(4.dp))
 
             Text(
                 text = "${data.pendingCount}",
                 style = TextStyle(
-                    fontSize = 32.sp,
+                    fontSize = 28.sp,
                     fontWeight = FontWeight.Bold,
                     color = PendingUiColorPalette.primaryText
                 ),
                 maxLines = 1
             )
 
-            Spacer(modifier = GlanceModifier.height(2.dp))
+            Spacer(modifier = GlanceModifier.height(4.dp))
 
             Text(
                 text = "Orders",
@@ -309,7 +302,7 @@ fun PendingOrdersVerticalWidget1x2(data: PendingOrdersWidgetData) {
 }
 
 /**
- * 2x1 / 4x1 Wide Horizontal Full-Capsule Pill Bar Widget Layout (Samsung One UI Standard)
+ * 2x1 / 4x1 Wide Horizontal Full-Capsule Pill Bar Widget Layout (Samsung One UI Signature Capsule Pill)
  */
 @Composable
 fun PendingOrdersWideBarWidget4x1(data: PendingOrdersWidgetData) {
@@ -318,7 +311,7 @@ fun PendingOrdersWideBarWidget4x1(data: PendingOrdersWidgetData) {
             .fillMaxSize()
             .background(PendingUiColorPalette.outerSurface)
             .cornerRadius(999.dp)
-            .padding(horizontal = 14.dp, vertical = 8.dp)
+            .padding(horizontal = 16.dp, vertical = 10.dp)
             .clickable(actionStartActivity<MainActivity>()),
         contentAlignment = Alignment.Center
     ) {
@@ -326,34 +319,44 @@ fun PendingOrdersWideBarWidget4x1(data: PendingOrdersWidgetData) {
             modifier = GlanceModifier.fillMaxWidth(),
             verticalAlignment = Alignment.Vertical.CenterVertically
         ) {
-            // Circular Amber Icon Badge (28.dp)
+            // Circular Amber Icon Badge (34.dp)
             Box(
                 modifier = GlanceModifier
-                    .width(28.dp)
-                    .height(28.dp)
+                    .width(34.dp)
+                    .height(34.dp)
                     .background(PendingUiColorPalette.amberIconPastelBg)
-                    .cornerRadius(14.dp),
+                    .cornerRadius(17.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Image(
                     provider = ImageProvider(R.drawable.ic_widget_kitchen),
-                    contentDescription = "Kitchen Queue",
-                    modifier = GlanceModifier.width(14.dp).height(14.dp),
+                    contentDescription = "Kitchen",
+                    modifier = GlanceModifier.width(17.dp).height(17.dp),
                     colorFilter = ColorFilter.tint(PendingUiColorPalette.amberOrange)
                 )
             }
 
-            Spacer(modifier = GlanceModifier.width(8.dp))
+            Spacer(modifier = GlanceModifier.width(12.dp))
 
-            // Middle Slot: Concise Single-Line Queue Count (Zero Truncation / Ellipses)
-            Box(
+            // Middle Column: Category Title + Big Bold Orders Count
+            Column(
                 modifier = GlanceModifier.defaultWeight(),
-                contentAlignment = Alignment.CenterStart
+                verticalAlignment = Alignment.Vertical.CenterVertically
             ) {
                 Text(
-                    text = "${data.pendingCount} queue",
+                    text = "KITCHEN QUEUE",
                     style = TextStyle(
-                        fontSize = 15.sp,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = PendingUiColorPalette.secondaryText
+                    ),
+                    maxLines = 1
+                )
+                Spacer(modifier = GlanceModifier.height(1.dp))
+                Text(
+                    text = if (data.pendingCount == 1) "1 Order" else "${data.pendingCount} Orders",
+                    style = TextStyle(
+                        fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         color = PendingUiColorPalette.primaryText
                     ),
@@ -363,12 +366,12 @@ fun PendingOrdersWideBarWidget4x1(data: PendingOrdersWidgetData) {
 
             Spacer(modifier = GlanceModifier.width(8.dp))
 
-            // Right Slot: Inner Tonal Pill (Total Pending Amount)
+            // Right Slot: Inner Capsule Pill (Pending Amount)
             Box(
                 modifier = GlanceModifier
                     .background(PendingUiColorPalette.pillSurface)
                     .cornerRadius(999.dp)
-                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                    .padding(horizontal = 12.dp, vertical = 7.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.Vertical.CenterVertically
@@ -396,7 +399,7 @@ fun PendingOrdersWideBarWidget4x1(data: PendingOrdersWidgetData) {
 }
 
 /**
- * 2x2 Compact Kitchen Dashboard Widget Layout (Samsung One UI 7/8/9 Standard)
+ * 2x2 Compact Kitchen Dashboard Widget Layout
  */
 @Composable
 fun PendingOrdersCompactDashboard2x2(data: PendingOrdersWidgetData) {
@@ -404,31 +407,29 @@ fun PendingOrdersCompactDashboard2x2(data: PendingOrdersWidgetData) {
         modifier = GlanceModifier
             .fillMaxSize()
             .background(PendingUiColorPalette.outerSurface)
-            .cornerRadius(26.dp)
+            .cornerRadius(24.dp)
             .padding(14.dp)
             .clickable(actionStartActivity<MainActivity>())
     ) {
         Column(
             modifier = GlanceModifier.fillMaxSize()
         ) {
-            // Header Row: Icon Badge + Title + Compact Icon-Only Refresh Button
             Row(
                 modifier = GlanceModifier.fillMaxWidth(),
                 verticalAlignment = Alignment.Vertical.CenterVertically
             ) {
-                // Circular Pastel Icon Badge
                 Box(
                     modifier = GlanceModifier
-                        .width(26.dp)
-                        .height(26.dp)
+                        .width(28.dp)
+                        .height(28.dp)
                         .background(PendingUiColorPalette.amberIconPastelBg)
-                        .cornerRadius(13.dp),
+                        .cornerRadius(14.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Image(
                         provider = ImageProvider(R.drawable.ic_widget_kitchen),
                         contentDescription = "Kitchen",
-                        modifier = GlanceModifier.width(13.dp).height(13.dp),
+                        modifier = GlanceModifier.width(14.dp).height(14.dp),
                         colorFilter = ColorFilter.tint(PendingUiColorPalette.amberOrange)
                     )
                 }
@@ -446,7 +447,6 @@ fun PendingOrdersCompactDashboard2x2(data: PendingOrdersWidgetData) {
                     modifier = GlanceModifier.defaultWeight()
                 )
 
-                // Compact 26.dp Circular Icon-Only Refresh Button (Zero Text Clipping)
                 Box(
                     modifier = GlanceModifier
                         .width(26.dp)
@@ -467,7 +467,6 @@ fun PendingOrdersCompactDashboard2x2(data: PendingOrdersWidgetData) {
 
             Spacer(modifier = GlanceModifier.height(8.dp))
 
-            // Micro-Label & Hero Value (Strictly Single-Line)
             Text(
                 text = "Pending Queue",
                 style = TextStyle(
@@ -492,7 +491,6 @@ fun PendingOrdersCompactDashboard2x2(data: PendingOrdersWidgetData) {
 
             Spacer(modifier = GlanceModifier.height(8.dp))
 
-            // Inner Tonal Stat Pill (Zero Right-Edge Clipping)
             Box(
                 modifier = GlanceModifier
                     .fillMaxWidth()
@@ -537,16 +535,14 @@ fun PendingOrdersCompactDashboard2x2(data: PendingOrdersWidgetData) {
                 }
             }
 
-            // Proportionally distribute vertical space
             Spacer(modifier = GlanceModifier.defaultWeight())
 
-            // Bottom Full-Width Pill Action Button
             Box(
                 modifier = GlanceModifier
                     .fillMaxWidth()
                     .height(36.dp)
                     .background(PendingUiColorPalette.primaryButtonBg)
-                    .cornerRadius(999.dp)
+                    .cornerRadius(18.dp)
                     .clickable(actionStartActivity<MainActivity>()),
                 contentAlignment = Alignment.Center
             ) {
@@ -573,14 +569,13 @@ fun PendingOrdersFullDashboard4x2(data: PendingOrdersWidgetData) {
         modifier = GlanceModifier
             .fillMaxSize()
             .background(PendingUiColorPalette.outerSurface)
-            .cornerRadius(26.dp)
+            .cornerRadius(24.dp)
             .padding(horizontal = 16.dp, vertical = 14.dp)
             .clickable(actionStartActivity<MainActivity>())
     ) {
         Column(
             modifier = GlanceModifier.fillMaxSize()
         ) {
-            // Header Row
             Row(
                 modifier = GlanceModifier.fillMaxWidth(),
                 verticalAlignment = Alignment.Vertical.CenterVertically
@@ -687,7 +682,6 @@ fun PendingOrdersFullDashboard4x2(data: PendingOrdersWidgetData) {
 
             Spacer(modifier = GlanceModifier.height(10.dp))
 
-            // Active Pending Orders Tonal List Pill
             Box(
                 modifier = GlanceModifier
                     .fillMaxWidth()
@@ -739,7 +733,6 @@ fun PendingOrdersFullDashboard4x2(data: PendingOrdersWidgetData) {
 
             Spacer(modifier = GlanceModifier.height(10.dp))
 
-            // Action Pill Button
             Box(
                 modifier = GlanceModifier
                     .fillMaxWidth()
