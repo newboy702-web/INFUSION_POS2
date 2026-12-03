@@ -155,13 +155,13 @@ fun ResponsivePendingOrdersWidgetContent(data: PendingOrdersWidgetData) {
  * Color Palette Definition for Pending Orders Widget
  */
 private object PendingUiColorPalette {
-    val outerSurface = ColorProvider(day = Color(0xFFFFFFFF), night = Color(0xFF1F2228))
+    val outerSurface = ColorProvider(day = Color(0xFFFFFFFF), night = Color(0xFF1E2025))
     val pillSurface = ColorProvider(day = Color(0xFFF1F3F5), night = Color(0xFF2C3038))
     val badgeSurface = ColorProvider(day = Color(0xFFE2E6EA), night = Color(0xFF353A44))
     val amberIconPastelBg = ColorProvider(day = Color(0xFFFFF4E0), night = Color(0xFF3B270A))
 
-    val primaryText = ColorProvider(day = Color(0xFF1A1C1E), night = Color(0xFFF3F4F6))
-    val secondaryText = ColorProvider(day = Color(0xFF5F6368), night = Color(0xFF9CA3AF))
+    val primaryText = ColorProvider(day = Color(0xFF1A1C1E), night = Color(0xFFF5F7FA))
+    val secondaryText = ColorProvider(day = Color(0xFF6C727F), night = Color(0xFF9CA3AF))
 
     val amberOrange = ColorProvider(day = Color(0xFFD97706), night = Color(0xFFFBBF24))
     val primaryButtonBg = ColorProvider(day = Color(0xFFF59E0B), night = Color(0xFFF59E0B))
@@ -306,94 +306,49 @@ fun PendingOrdersVerticalWidget1x2(data: PendingOrdersWidgetData) {
  */
 @Composable
 fun PendingOrdersWideBarWidget4x1(data: PendingOrdersWidgetData) {
+    val pendingText = if (data.pendingCount == 1) "1 Order" else "${data.pendingCount} Orders"
+    val heroFontSize = when {
+        pendingText.length > 12 -> 18.sp
+        pendingText.length > 10 -> 21.sp
+        pendingText.length > 8 -> 24.sp
+        else -> 28.sp
+    }
+
     Box(
         modifier = GlanceModifier
             .fillMaxSize()
             .background(PendingUiColorPalette.outerSurface)
             .cornerRadius(999.dp)
-            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .padding(horizontal = 22.dp, vertical = 10.dp)
             .clickable(actionStartActivity<MainActivity>()),
-        contentAlignment = Alignment.Center
+        contentAlignment = Alignment.CenterStart
     ) {
-        Row(
+        Column(
             modifier = GlanceModifier.fillMaxWidth(),
-            verticalAlignment = Alignment.Vertical.CenterVertically
+            verticalAlignment = Alignment.Vertical.CenterVertically,
+            horizontalAlignment = Alignment.Horizontal.Start
         ) {
-            // Circular Amber Icon Badge (34.dp)
-            Box(
-                modifier = GlanceModifier
-                    .width(34.dp)
-                    .height(34.dp)
-                    .background(PendingUiColorPalette.amberIconPastelBg)
-                    .cornerRadius(17.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Image(
-                    provider = ImageProvider(R.drawable.ic_widget_kitchen),
-                    contentDescription = "Kitchen",
-                    modifier = GlanceModifier.width(17.dp).height(17.dp),
-                    colorFilter = ColorFilter.tint(PendingUiColorPalette.amberOrange)
-                )
-            }
+            Text(
+                text = "KITCHEN QUEUE",
+                style = TextStyle(
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = PendingUiColorPalette.secondaryText
+                ),
+                maxLines = 1
+            )
 
-            Spacer(modifier = GlanceModifier.width(12.dp))
+            Spacer(modifier = GlanceModifier.height(2.dp))
 
-            // Middle Column: Category Title + Big Bold Orders Count
-            Column(
-                modifier = GlanceModifier.defaultWeight(),
-                verticalAlignment = Alignment.Vertical.CenterVertically
-            ) {
-                Text(
-                    text = "KITCHEN QUEUE",
-                    style = TextStyle(
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = PendingUiColorPalette.secondaryText
-                    ),
-                    maxLines = 1
-                )
-                Spacer(modifier = GlanceModifier.height(1.dp))
-                Text(
-                    text = if (data.pendingCount == 1) "1 Order" else "${data.pendingCount} Orders",
-                    style = TextStyle(
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = PendingUiColorPalette.primaryText
-                    ),
-                    maxLines = 1
-                )
-            }
-
-            Spacer(modifier = GlanceModifier.width(8.dp))
-
-            // Right Slot: Inner Capsule Pill (Pending Amount)
-            Box(
-                modifier = GlanceModifier
-                    .background(PendingUiColorPalette.pillSurface)
-                    .cornerRadius(999.dp)
-                    .padding(horizontal = 12.dp, vertical = 7.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.Vertical.CenterVertically
-                ) {
-                    Image(
-                        provider = ImageProvider(R.drawable.ic_widget_receipt),
-                        contentDescription = "Pending Amount",
-                        modifier = GlanceModifier.width(13.dp).height(13.dp),
-                        colorFilter = ColorFilter.tint(PendingUiColorPalette.amberOrange)
-                    )
-                    Spacer(modifier = GlanceModifier.width(5.dp))
-                    Text(
-                        text = data.totalPendingAmountFormatted,
-                        style = TextStyle(
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = PendingUiColorPalette.primaryText
-                        ),
-                        maxLines = 1
-                    )
-                }
-            }
+            Text(
+                text = pendingText,
+                style = TextStyle(
+                    fontSize = heroFontSize,
+                    fontWeight = FontWeight.Bold,
+                    color = PendingUiColorPalette.primaryText
+                ),
+                maxLines = 1
+            )
         }
     }
 }
