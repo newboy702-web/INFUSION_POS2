@@ -44,6 +44,16 @@
             </intent-filter>
         </activity>
 
+        <!-- Home Screen Widget Configuration Activity (Hold Widget -> Edit) -->
+        <activity
+            android:name=".widget.WidgetConfigActivity"
+            android:exported="true"
+            android:theme="@style/Theme.INFUSION_POS">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
         <!-- Boot & System Re-registration Receiver -->
         <receiver
             android:name=".BootReceiver"

@@ -12,6 +12,8 @@
     android:resizeMode="horizontal|vertical"
     android:updatePeriodMillis="1800000"
     android:widgetCategory="home_screen"
+    android:configure="com.example.infusion_pos.widget.WidgetConfigActivity"
+    android:widgetFeatures="reconfigurable|configuration_optional"
     android:previewImage="@drawable/widget_preview_sales_summary"
     android:previewLayout="@layout/widget_preview_sales_summary"
     tools:targetApi="31"
