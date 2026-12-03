@@ -4977,6 +4977,11 @@ fun InfusionPosApp(
                 true
             }
             showPayDialog -> {
+                if (editingPendingOrderId != null) {
+                    cartItems.clear()
+                    customerNameInput = ""
+                    editingPendingOrderId = null
+                }
                 showPayDialog = false
                 true
             }
@@ -6677,8 +6682,17 @@ fun InfusionPosApp(
             }
         }
 
+        val dismissPayDialog = {
+            if (editingPendingOrderId != null) {
+                cartItems.clear()
+                customerNameInput = ""
+                editingPendingOrderId = null
+            }
+            showPayDialog = false
+        }
+
         AlertDialog(
-            onDismissRequest = { showPayDialog = false },
+            onDismissRequest = { dismissPayDialog() },
             properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
             containerColor = MaterialTheme.colorScheme.surface,
             shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
@@ -6788,7 +6802,7 @@ fun InfusionPosApp(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showPayDialog = false }) {
+                TextButton(onClick = { dismissPayDialog() }) {
                     Text("Cancel", fontSize = (13 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
