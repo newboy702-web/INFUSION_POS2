@@ -11004,6 +11004,9 @@ fun SettingsTab(
     val launchApkInstallerFile: (java.io.File) -> Unit = remember(context) {
         { apkFile ->
             try {
+                if (!apkFile.exists() || apkFile.length() <= 0L) {
+                    throw IllegalStateException("Update package file is invalid or empty.")
+                }
                 if (!context.packageManager.canRequestPackageInstalls()) {
                     val permissionIntent = Intent(
                         android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
@@ -14380,6 +14383,9 @@ fun SettingsTab(
                                                 if (apkUrl.isBlank()) {
                                                     throw Exception("No APK URL provided in version.json")
                                                 }
+                                                if (!apkUrl.lowercase(java.util.Locale.ROOT).startsWith("https://")) {
+                                                    throw SecurityException("Insecure HTTP update URL rejected. Update downloads must use HTTPS.")
+                                                }
                                                 isCheckingUpdate = false
                                                 isDownloadingUpdate = true
                                                 updateStatusText = "Downloading..."
@@ -14398,6 +14404,10 @@ fun SettingsTab(
                                                             input.copyTo(output)
                                                         }
                                                     }
+                                                }
+
+                                                if (!cacheFile.exists() || cacheFile.length() <= 0L) {
+                                                    throw IllegalStateException("Downloaded APK file is empty or corrupted.")
                                                 }
 
                                                 isDownloadingUpdate = false
