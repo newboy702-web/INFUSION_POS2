@@ -994,7 +994,11 @@ fun SharedPendingTabsView(
             }
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(pendingOrders) { order ->
+                items(
+                    items = pendingOrders,
+                    key = { order -> order.id },
+                    contentType = { "pending_order_item" }
+                ) { order ->
                     val orderItems = remember(order) { parsePendingOrderItems(order, products) }
                     Card(
                         modifier = Modifier
@@ -1171,7 +1175,11 @@ fun SharedInventoryView(
         Spacer(modifier = Modifier.height(12.dp))
 
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(filteredMaterials) { mat ->
+            items(
+                items = filteredMaterials,
+                key = { mat -> mat.id },
+                contentType = { "inventory_material_item" }
+            ) { mat ->
                 val isLowStock = mat.stockQty <= mat.minStockAlert
                 Card(
                     modifier = Modifier
@@ -1450,7 +1458,11 @@ fun SharedRecipeBomView(
             }
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(groupedProducts) { (categoryName, catProducts) ->
+                items(
+                    items = groupedProducts,
+                    key = { (categoryName, _) -> categoryName },
+                    contentType = { "bom_product_group" }
+                ) { (categoryName, catProducts) ->
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
@@ -1591,7 +1603,11 @@ fun SharedRecipeBomView(
                             .border(0.5.dp, Color.LightGray, RoundedCornerShape(6.dp))
                     ) {
                         LazyColumn(modifier = Modifier.fillMaxSize().padding(4.dp)) {
-                            items(rawMaterials) { mat ->
+                            items(
+                                items = rawMaterials,
+                                key = { mat -> mat.id },
+                                contentType = { "raw_material_select_item" }
+                            ) { mat ->
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -1794,7 +1810,11 @@ fun SharedSettingsView(
 
                     Text("Accent Color Palette", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(AccentColorPresets) { preset ->
+                        items(
+                            items = AccentColorPresets,
+                            key = { preset -> preset.name },
+                            contentType = { "accent_color_preset" }
+                        ) { preset ->
                             val isSel = selectedAccent == preset.option
                             Button(
                                 onClick = { onAccentChange(preset.option) },

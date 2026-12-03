@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -134,7 +135,11 @@ fun PosCheckoutTab(
                         horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        items(categoriesList) { catName ->
+                        items(
+                            items = categoriesList,
+                            key = { catName -> catName },
+                            contentType = { "category_chip" }
+                        ) { catName ->
                             val isSelected = selectedCategoryShortcut == catName
                             FilterChip(
                                 selected = isSelected,
@@ -158,7 +163,7 @@ fun PosCheckoutTab(
                         }
                     }
 
-                    val groupedMenu = filteredProducts.groupBy { it.category }.toList()
+                    val groupedMenu = remember(filteredProducts) { filteredProducts.groupBy { it.category }.toList() }
 
                     LazyColumn(
                         modifier = Modifier
@@ -166,7 +171,11 @@ fun PosCheckoutTab(
                             .weight(1f),
                         verticalArrangement = Arrangement.spacedBy((10 * uiScale).dp)
                     ) {
-                        items(groupedMenu) { (categoryName, items) ->
+                        items(
+                            items = groupedMenu,
+                            key = { (categoryName, _) -> categoryName },
+                            contentType = { "menu_category_group" }
+                        ) { (categoryName, items) ->
                             val isDark = when (selectedMode) {
                                 PosModeOption.DARK -> true
                                 PosModeOption.LIGHT -> false
@@ -343,7 +352,11 @@ fun PosCheckoutTab(
                                 .padding(vertical = (6 * uiScale).dp)
                         ) {
                             LazyColumn(modifier = Modifier.fillMaxSize()) {
-                                items(cartItems) { item ->
+                                itemsIndexed(
+                                    items = cartItems,
+                                    key = { index, item -> "${item.id}_${item.variant}_$index" },
+                                    contentType = { _, _ -> "cart_item" }
+                                ) { idx, item ->
                                     val subtotal = item.qty * item.price
                                     Row(
                                         modifier = Modifier
@@ -375,8 +388,7 @@ fun PosCheckoutTab(
                                         ) {
                                             Button(
                                                 onClick = {
-                                                    val idx = cartItems.indexOf(item)
-                                                    if (idx >= 0) {
+                                                    if (idx in cartItems.indices) {
                                                         if (item.qty > 1) {
                                                             cartItems[idx] = item.copy(qty = item.qty - 1)
                                                         } else {

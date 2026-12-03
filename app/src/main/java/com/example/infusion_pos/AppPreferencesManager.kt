@@ -238,6 +238,9 @@ class AppPreferencesManager(context: Context) {
     fun getServerBaseUrl(): String = prefs.getString("server_base_url", "https://api.infusioncafe.com/") ?: "https://api.infusioncafe.com/"
     fun setServerBaseUrl(url: String) = prefs.edit { putString("server_base_url", url) }
 
+    fun getUpdateUrl(): String = prefs.getString("update_check_url", "https://github.com/newboy702-web/INFUSION_POS2/releases/latest/download/version.json") ?: "https://github.com/newboy702-web/INFUSION_POS2/releases/latest/download/version.json"
+    fun setUpdateUrl(url: String) = prefs.edit { putString("update_check_url", url) }
+
     fun getTerminalId(): String = prefs.getString("terminal_id", "TERMINAL_01") ?: "TERMINAL_01"
     fun setTerminalId(id: String) = prefs.edit { putString("terminal_id", id) }
 

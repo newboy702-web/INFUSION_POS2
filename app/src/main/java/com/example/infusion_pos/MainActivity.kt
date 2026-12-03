@@ -4554,7 +4554,7 @@ fun InfusionPosApp(
             addAll(prefsManager.getActiveCart())
         }
     }
-    var productList by remember { mutableStateOf(dbHelper.getAllProducts()) }
+    var productList by remember { mutableStateOf<List<Product>>(emptyList()) }
     var selectedVariantProduct by remember { mutableStateOf<Product?>(null) }
     var showSaveTabDialog by rememberSaveable { mutableStateOf(false) }
     var showExitAppDialog by rememberSaveable { mutableStateOf(false) }
@@ -4570,28 +4570,34 @@ fun InfusionPosApp(
     var testVibrationTriggerCount by remember { mutableIntStateOf(0) }
 
     var lastLocalSaveTimestamp by remember { mutableLongStateOf(0L) }
-    var knownPendingOrderIds by remember { mutableStateOf(dbHelper.getPendingOrders().map { it.id }.toSet()) }
+    var knownPendingOrderIds by remember { mutableStateOf<Set<Int>>(emptySet()) }
 
     LaunchedEffect(refreshTrigger) {
-        val currentPendingOrders = dbHelper.getPendingOrders()
-        val currentIds = currentPendingOrders.map { it.id }.toSet()
-        val timeSinceLocalSave = System.currentTimeMillis() - lastLocalSaveTimestamp
+        withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val prods = dbHelper.getAllProducts()
+            val currentPendingOrders = dbHelper.getPendingOrders()
+            val currentIds = currentPendingOrders.map { it.id }.toSet()
+            val timeSinceLocalSave = System.currentTimeMillis() - lastLocalSaveTimestamp
 
-        if (knownPendingOrderIds.isNotEmpty() && (currentIds - knownPendingOrderIds).isNotEmpty() && timeSinceLocalSave > 3000) {
-            val newOrder = currentPendingOrders.find { it.id in (currentIds - knownPendingOrderIds) }
-            val custName = newOrder?.customerName ?: "Customer"
-            showNotification("🔔 New pending order received for $custName from another device!")
-            if (prefsManager.getSoundEffectsEnabled() && prefsManager.isSoundOnSaveEnabled()) {
-                soundManager.playSound(
-                    prefsManager.getSelectedSoundChoice(),
-                    prefsManager.getCustomSoundUri(),
-                    prefsManager.getSoundVolume(),
-                    true
-                )
-                soundManager.vibrateDevice(300)
+            withContext(kotlinx.coroutines.Dispatchers.Main) {
+                productList = prods
+                if (knownPendingOrderIds.isNotEmpty() && (currentIds - knownPendingOrderIds).isNotEmpty() && timeSinceLocalSave > 3000) {
+                    val newOrder = currentPendingOrders.find { it.id in (currentIds - knownPendingOrderIds) }
+                    val custName = newOrder?.customerName ?: "Customer"
+                    showNotification("🔔 New pending order received for $custName from another device!")
+                    if (prefsManager.getSoundEffectsEnabled() && prefsManager.isSoundOnSaveEnabled()) {
+                        soundManager.playSound(
+                            prefsManager.getSelectedSoundChoice(),
+                            prefsManager.getCustomSoundUri(),
+                            prefsManager.getSoundVolume(),
+                            true
+                        )
+                        soundManager.vibrateDevice(300)
+                    }
+                }
+                knownPendingOrderIds = currentIds
             }
         }
-        knownPendingOrderIds = currentIds
     }
 
     LaunchedEffect(cartItems.toList(), customerNameInput) {
@@ -6129,12 +6135,8 @@ fun InfusionPosApp(
         var selectedPaymentMethod by rememberSaveable { mutableStateOf("Cash") }
         var orderType by rememberSaveable { mutableStateOf("Dine-in") }
 
-        val customerNameFocusRequester = remember { FocusRequester() }
         var customerNameTfv by remember {
             mutableStateOf(TextFieldValue(customerNameInput, selection = TextRange(0, customerNameInput.length)))
-        }
-        LaunchedEffect(Unit) {
-            customerNameFocusRequester.requestFocus()
         }
 
         var isSeniorDiscountApplied by rememberSaveable { mutableStateOf(false) }
@@ -6209,7 +6211,7 @@ fun InfusionPosApp(
                         singleLine = true,
                         shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
                         textStyle = TextStyle(fontSize = (13 * uiScale).sp),
-                        modifier = Modifier.fillMaxWidth().focusRequester(customerNameFocusRequester)
+                        modifier = Modifier.fillMaxWidth()
                     )
 
                     Text("Dining Option:", fontSize = (11.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
@@ -6807,8 +6809,15 @@ fun InventoryItemsTab(
 ) {
     val context = LocalContext.current
     val ctx = context
-    var rawMaterials by remember { mutableStateOf(dbHelper.getRawMaterials()) }
-    LaunchedEffect(refreshTrigger) { rawMaterials = dbHelper.getRawMaterials() }
+    var rawMaterials by remember { mutableStateOf<List<RawMaterialItem>>(emptyList()) }
+    LaunchedEffect(refreshTrigger) {
+        withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val mats = dbHelper.getRawMaterials()
+            withContext(kotlinx.coroutines.Dispatchers.Main) {
+                rawMaterials = mats
+            }
+        }
+    }
     var showAddMaterialDialog by rememberSaveable { mutableStateOf(false) }
     var showEditMaterialDialog by remember { mutableStateOf<RawMaterialItem?>(null) }
     var showRestockMaterial by remember { mutableStateOf<RawMaterialItem?>(null) }
@@ -7720,14 +7729,21 @@ fun RecipeBOMTab(
     onShowNotification: (String) -> Unit = {},
     onRequestRefresh: () -> Unit = {}
 ) {
-    var recipeBOM by remember(refreshTrigger) { mutableStateOf(dbHelper.getRecipeBOM()) }
-    var rawMaterials by remember(refreshTrigger) { mutableStateOf(dbHelper.getRawMaterials()) }
-    var products by remember(refreshTrigger) { mutableStateOf(dbHelper.getAllProducts()) }
+    var recipeBOM by remember { mutableStateOf<List<RecipeBOMItem>>(emptyList()) }
+    var rawMaterials by remember { mutableStateOf<List<RawMaterialItem>>(emptyList()) }
+    var products by remember { mutableStateOf<List<Product>>(emptyList()) }
 
     LaunchedEffect(refreshTrigger) {
-        recipeBOM = dbHelper.getRecipeBOM()
-        rawMaterials = dbHelper.getRawMaterials()
-        products = dbHelper.getAllProducts()
+        withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val bom = dbHelper.getRecipeBOM()
+            val mats = dbHelper.getRawMaterials()
+            val prods = dbHelper.getAllProducts()
+            withContext(kotlinx.coroutines.Dispatchers.Main) {
+                recipeBOM = bom
+                rawMaterials = mats
+                products = prods
+            }
+        }
     }
 
     val unitOptions = remember { listOf("g", "kg", "ml", "L", "pcs", "pack", "box", "can", "bottle", "tbsp", "tsp", "shots", "oz", "scoop", "slice", "serving") }
@@ -7743,25 +7759,34 @@ fun RecipeBOMTab(
     val context = LocalContext.current
     val ctx = context
 
+    val coroutineScope = rememberCoroutineScope()
+
     val importExcelLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri ->
         if (uri != null) {
-            try {
-                val inputStream = context.contentResolver.openInputStream(uri)
-                if (inputStream != null) {
-                    val result = dbHelper.importRecipeBOMFromExcel(inputStream)
-                    recipeBOM = dbHelper.getRecipeBOM()
-                    onRequestRefresh()
-                    if (result.errorMessages.isNotEmpty()) {
-                        importSummaryDialogResult = result
-                    } else {
-                        onShowNotification("Recipe Excel import completed! (${result.importedCount} new, ${result.updatedCount} updated)")
+            coroutineScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                try {
+                    val inputStream = context.contentResolver.openInputStream(uri)
+                    if (inputStream != null) {
+                        val result = dbHelper.importRecipeBOMFromExcel(inputStream)
+                        val updatedBOM = dbHelper.getRecipeBOM()
+                        withContext(kotlinx.coroutines.Dispatchers.Main) {
+                            recipeBOM = updatedBOM
+                            onRequestRefresh()
+                            if (result.errorMessages.isNotEmpty()) {
+                                importSummaryDialogResult = result
+                            } else {
+                                onShowNotification("Recipe Excel import completed! (${result.importedCount} new, ${result.updatedCount} updated)")
+                            }
+                        }
+                    }
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                    withContext(kotlinx.coroutines.Dispatchers.Main) {
+                        onShowNotification("Failed to import Excel: ${e.localizedMessage}")
                     }
                 }
-            } catch (e: Exception) {
-                e.printStackTrace()
-                onShowNotification("Failed to import Excel: ${e.localizedMessage}")
             }
         }
     }
@@ -7770,14 +7795,20 @@ fun RecipeBOMTab(
         contract = ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     ) { uri ->
         if (uri != null) {
-            try {
-                context.contentResolver.openOutputStream(uri)?.use { out ->
-                    val (bomRows, unconfiguredRows) = dbHelper.exportSampleRecipeBOMExcelTemplate(out)
-                    onShowNotification("Recipe Excel exported! ($bomRows saved BOM rows, $unconfiguredRows product starters)")
+            coroutineScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                try {
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        val (bomRows, unconfiguredRows) = dbHelper.exportSampleRecipeBOMExcelTemplate(out)
+                        withContext(kotlinx.coroutines.Dispatchers.Main) {
+                            onShowNotification("Recipe Excel exported! ($bomRows saved BOM rows, $unconfiguredRows product starters)")
+                        }
+                    }
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                    withContext(kotlinx.coroutines.Dispatchers.Main) {
+                        onShowNotification("Failed to save template: ${e.localizedMessage}")
+                    }
                 }
-            } catch (e: Exception) {
-                e.printStackTrace()
-                onShowNotification("Failed to save template: ${e.localizedMessage}")
             }
         }
     }
@@ -9455,12 +9486,19 @@ fun PendingTabsView(
 ) {
     val context = LocalContext.current
     val ctx = context
-    var pendingOrders by remember { mutableStateOf(dbHelper.getPendingOrders()) }
-    val productList = remember(refreshTrigger) { dbHelper.getAllProducts() }
+    var pendingOrders by remember { mutableStateOf<List<PendingOrder>>(emptyList()) }
+    var productList by remember { mutableStateOf<List<Product>>(emptyList()) }
     var currentTimeMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
     LaunchedEffect(refreshTrigger) {
-        pendingOrders = dbHelper.getPendingOrders()
+        withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val orders = dbHelper.getPendingOrders()
+            val prods = dbHelper.getAllProducts()
+            withContext(kotlinx.coroutines.Dispatchers.Main) {
+                pendingOrders = orders
+                productList = prods
+            }
+        }
     }
 
     LaunchedEffect(Unit) {
@@ -9816,8 +9854,15 @@ fun OrderHistoryView(
     val ctx = context
     val coroutineScope = rememberCoroutineScope()
     val prefsManager = remember { AppPreferencesManager(context) }
-    var historyItems by remember { mutableStateOf(dbHelper.getOrderHistory()) }
-    LaunchedEffect(refreshTrigger) { historyItems = dbHelper.getOrderHistory() }
+    var historyItems by remember { mutableStateOf<List<OrderHistoryItem>>(emptyList()) }
+    LaunchedEffect(refreshTrigger) {
+        withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val orders = dbHelper.getOrderHistory()
+            withContext(kotlinx.coroutines.Dispatchers.Main) {
+                historyItems = orders
+            }
+        }
+    }
 
     var pendingVoidItem by remember { mutableStateOf<OrderHistoryItem?>(null) }
     var isClearHistoryPending by rememberSaveable { mutableStateOf(false) }
@@ -10837,15 +10882,23 @@ fun SettingsTab(
 ) {
     val context = LocalContext.current
     val ctx = context
+    val coroutineScope = rememberCoroutineScope()
     val prefsManager = remember(context) { AppPreferencesManager(context) }
-    var categories by remember { mutableStateOf(dbHelper.getCategories()) }
-    var products by remember { mutableStateOf(dbHelper.getAllProducts()) }
-    var usersList by remember { mutableStateOf(dbHelper.getAllUsers()) }
+    var categories by remember { mutableStateOf<List<CategoryItem>>(emptyList()) }
+    var products by remember { mutableStateOf<List<Product>>(emptyList()) }
+    var usersList by remember { mutableStateOf<List<User>>(emptyList()) }
 
     LaunchedEffect(refreshTrigger) {
-        categories = dbHelper.getCategories()
-        products = dbHelper.getAllProducts()
-        usersList = dbHelper.getAllUsers()
+        withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val cats = dbHelper.getCategories()
+            val prods = dbHelper.getAllProducts()
+            val users = dbHelper.getAllUsers()
+            withContext(kotlinx.coroutines.Dispatchers.Main) {
+                categories = cats
+                products = prods
+                usersList = users
+            }
+        }
     }
     var editingUser by remember { mutableStateOf<User?>(null) }
 
@@ -10930,10 +10983,12 @@ fun SettingsTab(
     var exportStartDate by rememberSaveable { mutableStateOf("") }
     var exportEndDate by rememberSaveable { mutableStateOf("") }
 
-    val pickApkLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
-    ) { uri ->
-        uri?.let { apkUri ->
+    var updateStatusText by rememberSaveable { mutableStateOf<String?>(null) }
+    var isCheckingUpdate by rememberSaveable { mutableStateOf(false) }
+    var isDownloadingUpdate by rememberSaveable { mutableStateOf(false) }
+
+    val launchApkInstallerFile: (java.io.File) -> Unit = remember(context) {
+        { apkFile ->
             try {
                 if (!context.packageManager.canRequestPackageInstalls()) {
                     val permissionIntent = Intent(
@@ -10942,30 +10997,38 @@ fun SettingsTab(
                     )
                     context.startActivity(permissionIntent)
                     Toast.makeText(context, "⚠️ Please allow 'Install unknown apps' permission then retry.", Toast.LENGTH_LONG).show()
-                    return@rememberLauncherForActivityResult
-                }
-
-                val installIntent = Intent(Intent.ACTION_VIEW)
-                val installUri = try {
-                    val cacheFile = java.io.File(context.cacheDir, "update.apk")
-                    context.contentResolver.openInputStream(apkUri)?.use { input ->
-                        java.io.FileOutputStream(cacheFile).use { output ->
-                            input.copyTo(output)
-                        }
-                    }
-                    FileProvider.getUriForFile(
+                } else {
+                    val installUri = FileProvider.getUriForFile(
                         context,
                         "${context.packageName}.fileprovider",
-                        cacheFile
+                        apkFile
                     )
-                } catch (_: Exception) {
-                    apkUri
+                    val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                        setDataAndType(installUri, "application/vnd.android.package-archive")
+                        flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK
+                    }
+                    context.startActivity(installIntent)
+                    onShowNotification("Launching package installer for update...")
                 }
+            } catch (e: Exception) {
+                e.printStackTrace()
+                Toast.makeText(context, "❌ Could not open package installer: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
 
-                installIntent.setDataAndType(installUri, "application/vnd.android.package-archive")
-                installIntent.flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK
-                context.startActivity(installIntent)
-                onShowNotification("Launching package installer for update...")
+    val pickApkLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        uri?.let { apkUri ->
+            try {
+                val cacheFile = java.io.File(context.cacheDir, "update.apk")
+                context.contentResolver.openInputStream(apkUri)?.use { input ->
+                    java.io.FileOutputStream(cacheFile).use { output ->
+                        input.copyTo(output)
+                    }
+                }
+                launchApkInstallerFile(cacheFile)
             } catch (e: Exception) {
                 e.printStackTrace()
                 Toast.makeText(context, "❌ Could not open package installer: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
@@ -11090,19 +11153,25 @@ fun SettingsTab(
         contract = ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     ) { destinationUri ->
         destinationUri?.let { uri ->
-            try {
-                context.contentResolver.openOutputStream(uri)?.use { out ->
-                    when (pendingExportType) {
-                        "PRODUCTS" -> dbHelper.exportProductsToExcel(out)
-                        "INVENTORY" -> dbHelper.exportInventoryToExcel(out)
-                        "SALES" -> dbHelper.exportOrderHistoryToExcel(out, exportDateRangeOption, exportStartDate, exportEndDate)
-                        else -> dbHelper.exportDatabaseToExcel(out, exportDateRangeOption, exportStartDate, exportEndDate)
+            coroutineScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                try {
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        when (pendingExportType) {
+                            "PRODUCTS" -> dbHelper.exportProductsToExcel(out)
+                            "INVENTORY" -> dbHelper.exportInventoryToExcel(out)
+                            "SALES" -> dbHelper.exportOrderHistoryToExcel(out, exportDateRangeOption, exportStartDate, exportEndDate)
+                            else -> dbHelper.exportDatabaseToExcel(out, exportDateRangeOption, exportStartDate, exportEndDate)
+                        }
+                    }
+                    withContext(kotlinx.coroutines.Dispatchers.Main) {
+                        Toast.makeText(context, "✅ Excel export saved!", Toast.LENGTH_SHORT).show()
+                    }
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                    withContext(kotlinx.coroutines.Dispatchers.Main) {
+                        Toast.makeText(context, "❌ Excel export failed: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
                     }
                 }
-                Toast.makeText(context, "✅ Excel export saved!", Toast.LENGTH_SHORT).show()
-            } catch (e: Exception) {
-                e.printStackTrace()
-                Toast.makeText(context, "❌ Excel export failed: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -11111,19 +11180,25 @@ fun SettingsTab(
         contract = ActivityResultContracts.CreateDocument("application/pdf")
     ) { destinationUri ->
         destinationUri?.let { uri ->
-            try {
-                context.contentResolver.openOutputStream(uri)?.use { out ->
-                    when (pendingExportType) {
-                        "PRODUCTS" -> dbHelper.exportProductsToPdf(out)
-                        "INVENTORY" -> dbHelper.exportInventoryToPdf(out)
-                        "SALES" -> dbHelper.exportOrderHistoryToPdf(out, exportDateRangeOption, exportStartDate, exportEndDate)
-                        else -> dbHelper.exportDatabaseToPdf(out, exportDateRangeOption, exportStartDate, exportEndDate)
+            coroutineScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                try {
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        when (pendingExportType) {
+                            "PRODUCTS" -> dbHelper.exportProductsToPdf(out)
+                            "INVENTORY" -> dbHelper.exportInventoryToPdf(out)
+                            "SALES" -> dbHelper.exportOrderHistoryToPdf(out, exportDateRangeOption, exportStartDate, exportEndDate)
+                            else -> dbHelper.exportDatabaseToPdf(out, exportDateRangeOption, exportStartDate, exportEndDate)
+                        }
+                    }
+                    withContext(kotlinx.coroutines.Dispatchers.Main) {
+                        Toast.makeText(context, "✅ PDF report saved!", Toast.LENGTH_SHORT).show()
+                    }
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                    withContext(kotlinx.coroutines.Dispatchers.Main) {
+                        Toast.makeText(context, "❌ PDF export failed: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
                     }
                 }
-                Toast.makeText(context, "✅ PDF export saved!", Toast.LENGTH_SHORT).show()
-            } catch (e: Exception) {
-                e.printStackTrace()
-                Toast.makeText(context, "❌ PDF export failed: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -14140,8 +14215,131 @@ fun SettingsTab(
                                 softWrap = false
                             )
                         }
+                    }
 
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Button(
+                            onClick = {
+                                if (!isCheckingUpdate && !isDownloadingUpdate) {
+                                    isCheckingUpdate = true
+                                    updateStatusText = "Checking..."
+                                    coroutineScope.launch {
+                                        try {
+                                            val currentVersionCode = try {
+                                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                                                    context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode
+                                                } else {
+                                                    @Suppress("DEPRECATION")
+                                                    context.packageManager.getPackageInfo(context.packageName, 0).versionCode.toLong()
+                                                }
+                                            } catch (_: Exception) {
+                                                12L
+                                            }
+
+                                            val updateUrlStr = prefsManager.getUpdateUrl()
+                                            val (remoteVersionCode, remoteVersionName, apkUrl) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                                val url = java.net.URL(updateUrlStr)
+                                                val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
+                                                    connectTimeout = 10000
+                                                    readTimeout = 10000
+                                                    requestMethod = "GET"
+                                                    setRequestProperty("Accept", "application/json")
+                                                }
+                                                val code = conn.responseCode
+                                                if (code != 200) {
+                                                    throw Exception("Server returned HTTP $code")
+                                                }
+                                                val jsonStr = conn.inputStream.bufferedReader().use { it.readText() }
+                                                val jsonObj = org.json.JSONObject(jsonStr)
+                                                Triple(
+                                                    jsonObj.optLong("versionCode", jsonObj.optLong("version_code", 0L)),
+                                                    jsonObj.optString("versionName", jsonObj.optString("version_name", "")),
+                                                    jsonObj.optString("apkUrl", jsonObj.optString("apk_url", ""))
+                                                )
+                                            }
+
+                                            if (remoteVersionCode > currentVersionCode) {
+                                                if (apkUrl.isBlank()) {
+                                                    throw Exception("No APK URL provided in version.json")
+                                                }
+                                                isCheckingUpdate = false
+                                                isDownloadingUpdate = true
+                                                updateStatusText = "Downloading..."
+
+                                                val cacheFile = java.io.File(context.cacheDir, "update.apk")
+                                                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                                    val apkConn = (java.net.URL(apkUrl).openConnection() as java.net.HttpURLConnection).apply {
+                                                        connectTimeout = 15000
+                                                        readTimeout = 60000
+                                                    }
+                                                    if (apkConn.responseCode != 200) {
+                                                        throw Exception("Server returned HTTP ${apkConn.responseCode} while downloading APK")
+                                                    }
+                                                    apkConn.inputStream.use { input ->
+                                                        java.io.FileOutputStream(cacheFile).use { output ->
+                                                            input.copyTo(output)
+                                                        }
+                                                    }
+                                                }
+
+                                                isDownloadingUpdate = false
+                                                updateStatusText = "Up to date"
+                                                launchApkInstallerFile(cacheFile)
+                                            } else {
+                                                isCheckingUpdate = false
+                                                updateStatusText = "Up to date"
+                                            }
+                                        } catch (e: Exception) {
+                                            isCheckingUpdate = false
+                                            isDownloadingUpdate = false
+                                            updateStatusText = "Error: ${e.message ?: "Failed to check update"}. Fallback to local file picker."
+                                        }
+                                    }
+                                }
+                            },
+                            enabled = !isCheckingUpdate && !isDownloadingUpdate,
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                            contentPadding = PaddingValues(horizontal = (10 * uiScale).dp, vertical = (6 * uiScale).dp),
+                            modifier = Modifier.weight(1f).height((42 * uiScale).dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy((6 * uiScale).dp)
+                            ) {
+                                if (isCheckingUpdate || isDownloadingUpdate) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size((14 * uiScale).dp),
+                                        color = Color.White,
+                                        strokeWidth = 2.dp
+                                    )
+                                } else {
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.cloud_sync),
+                                        contentDescription = "Cloud Update",
+                                        tint = Color.White,
+                                        modifier = Modifier.size((16 * uiScale).dp)
+                                    )
+                                }
+                                Text(
+                                    text = when {
+                                        isCheckingUpdate -> "Checking..."
+                                        isDownloadingUpdate -> "Downloading..."
+                                        else -> "Check Cloud Update"
+                                    },
+                                    fontSize = (11 * uiScale).sp,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+
+                        OutlinedButton(
                             onClick = {
                                 try {
                                     pickApkLauncher.launch("application/vnd.android.package-archive")
@@ -14149,10 +14347,9 @@ fun SettingsTab(
                                     pickApkLauncher.launch("*/*")
                                 }
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                             shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
-                            contentPadding = PaddingValues(horizontal = (12 * uiScale).dp, vertical = (6 * uiScale).dp),
-                            modifier = Modifier.height((42 * uiScale).dp)
+                            contentPadding = PaddingValues(horizontal = (10 * uiScale).dp, vertical = (6 * uiScale).dp),
+                            modifier = Modifier.weight(1f).height((42 * uiScale).dp)
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -14160,19 +14357,34 @@ fun SettingsTab(
                             ) {
                                 Icon(
                                     painter = painterResource(id = R.drawable.folder_open),
-                                    contentDescription = "Update",
-                                    tint = Color.White,
+                                    contentDescription = "Browse Local Update",
+                                    tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size((16 * uiScale).dp)
                                 )
                                 Text(
-                                    text = "Browse & Install Update",
-                                    fontSize = (11.5 * uiScale).sp,
-                                    color = Color.White,
+                                    text = "Browse Local APK",
+                                    fontSize = (11 * uiScale).sp,
+                                    color = MaterialTheme.colorScheme.primary,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1
                                 )
                             }
                         }
+                    }
+
+                    updateStatusText?.let { status ->
+                        val statusColor = when {
+                            status.startsWith("Error", ignoreCase = true) -> PaletteRed
+                            status.equals("Up to date", ignoreCase = true) -> MaterialTheme.colorScheme.primary
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                        Text(
+                            text = "Status: $status",
+                            fontSize = (12 * uiScale).sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = statusColor,
+                            modifier = Modifier.padding(top = (2 * uiScale).dp)
+                        )
                     }
                 }
             }
@@ -14255,11 +14467,26 @@ fun SettingsTab(
             }
         }
     } else if (settingsSubScreen == "RECYCLE_BIN") {
-        var deletedProducts by remember { mutableStateOf(dbHelper.getDeletedProducts()) }
-        var deletedCategories by remember { mutableStateOf(dbHelper.getDeletedCategories()) }
-        var deletedMaterials by remember { mutableStateOf(dbHelper.getDeletedRawMaterials()) }
-        var deletedOrders by remember { mutableStateOf(dbHelper.getDeletedOrders()) }
+        var deletedProducts by remember { mutableStateOf<List<Product>>(emptyList()) }
+        var deletedCategories by remember { mutableStateOf<List<CategoryItem>>(emptyList()) }
+        var deletedMaterials by remember { mutableStateOf<List<RawMaterialItem>>(emptyList()) }
+        var deletedOrders by remember { mutableStateOf<List<OrderHistoryItem>>(emptyList()) }
         var selectedBinTab by rememberSaveable { mutableStateOf("Products") }
+
+        LaunchedEffect(Unit) {
+            withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val prods = dbHelper.getDeletedProducts()
+                val cats = dbHelper.getDeletedCategories()
+                val mats = dbHelper.getDeletedRawMaterials()
+                val orders = dbHelper.getDeletedOrders()
+                withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    deletedProducts = prods
+                    deletedCategories = cats
+                    deletedMaterials = mats
+                    deletedOrders = orders
+                }
+            }
+        }
 
         Column(
             modifier = Modifier
