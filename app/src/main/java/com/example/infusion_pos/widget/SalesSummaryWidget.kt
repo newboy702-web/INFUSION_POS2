@@ -297,20 +297,44 @@ fun OneUiVerticalWidget1x2(data: SalesSummaryWidgetData) {
             horizontalAlignment = Alignment.Horizontal.CenterHorizontally,
             verticalAlignment = Alignment.Vertical.CenterVertically
         ) {
-            Box(
-                modifier = GlanceModifier
-                    .width(34.dp)
-                    .height(34.dp)
-                    .background(OneUiColorPalette.iconPastelBg)
-                    .cornerRadius(17.dp),
-                contentAlignment = Alignment.Center
+            Row(
+                verticalAlignment = Alignment.Vertical.CenterVertically,
+                horizontalAlignment = Alignment.Horizontal.CenterHorizontally
             ) {
-                Image(
-                    provider = ImageProvider(R.drawable.ic_widget_sales),
-                    contentDescription = "Sales",
-                    modifier = GlanceModifier.width(17.dp).height(17.dp),
-                    colorFilter = ColorFilter.tint(OneUiColorPalette.emeraldGreen)
-                )
+                Box(
+                    modifier = GlanceModifier
+                        .width(32.dp)
+                        .height(32.dp)
+                        .background(OneUiColorPalette.iconPastelBg)
+                        .cornerRadius(16.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Image(
+                        provider = ImageProvider(R.drawable.ic_widget_sales),
+                        contentDescription = "Sales",
+                        modifier = GlanceModifier.width(16.dp).height(16.dp),
+                        colorFilter = ColorFilter.tint(OneUiColorPalette.emeraldGreen)
+                    )
+                }
+
+                Spacer(modifier = GlanceModifier.width(8.dp))
+
+                Box(
+                    modifier = GlanceModifier
+                        .width(26.dp)
+                        .height(26.dp)
+                        .background(OneUiColorPalette.pillSurface)
+                        .cornerRadius(13.dp)
+                        .clickable(actionRunCallback<RefreshSalesWidgetAction>()),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Image(
+                        provider = ImageProvider(R.drawable.ic_widget_refresh),
+                        contentDescription = "Refresh",
+                        modifier = GlanceModifier.width(13.dp).height(13.dp),
+                        colorFilter = ColorFilter.tint(OneUiColorPalette.secondaryText)
+                    )
+                }
             }
 
             Spacer(modifier = GlanceModifier.height(10.dp))

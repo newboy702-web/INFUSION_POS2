@@ -289,20 +289,44 @@ fun PendingOrdersVerticalWidget1x2(data: PendingOrdersWidgetData) {
             horizontalAlignment = Alignment.Horizontal.CenterHorizontally,
             verticalAlignment = Alignment.Vertical.CenterVertically
         ) {
-            Box(
-                modifier = GlanceModifier
-                    .width(34.dp)
-                    .height(34.dp)
-                    .background(PendingUiColorPalette.amberIconPastelBg)
-                    .cornerRadius(17.dp),
-                contentAlignment = Alignment.Center
+            Row(
+                verticalAlignment = Alignment.Vertical.CenterVertically,
+                horizontalAlignment = Alignment.Horizontal.CenterHorizontally
             ) {
-                Image(
-                    provider = ImageProvider(R.drawable.ic_widget_kitchen),
-                    contentDescription = "Kitchen Queue",
-                    modifier = GlanceModifier.width(17.dp).height(17.dp),
-                    colorFilter = ColorFilter.tint(PendingUiColorPalette.amberOrange)
-                )
+                Box(
+                    modifier = GlanceModifier
+                        .width(32.dp)
+                        .height(32.dp)
+                        .background(PendingUiColorPalette.amberIconPastelBg)
+                        .cornerRadius(16.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Image(
+                        provider = ImageProvider(R.drawable.ic_widget_kitchen),
+                        contentDescription = "Kitchen Queue",
+                        modifier = GlanceModifier.width(16.dp).height(16.dp),
+                        colorFilter = ColorFilter.tint(PendingUiColorPalette.amberOrange)
+                    )
+                }
+
+                Spacer(modifier = GlanceModifier.width(8.dp))
+
+                Box(
+                    modifier = GlanceModifier
+                        .width(26.dp)
+                        .height(26.dp)
+                        .background(PendingUiColorPalette.pillSurface)
+                        .cornerRadius(13.dp)
+                        .clickable(actionRunCallback<RefreshPendingWidgetAction>()),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Image(
+                        provider = ImageProvider(R.drawable.ic_widget_refresh),
+                        contentDescription = "Refresh",
+                        modifier = GlanceModifier.width(13.dp).height(13.dp),
+                        colorFilter = ColorFilter.tint(PendingUiColorPalette.secondaryText)
+                    )
+                }
             }
 
             Spacer(modifier = GlanceModifier.height(10.dp))
