@@ -13871,6 +13871,187 @@ fun SettingsTab(
                 }
             }
 
+            // Focus Block Card 5: Home Screen Widget Customization (Theme & Transparency)
+            var widgetThemeMode by rememberSaveable(settingsSubScreen) { mutableStateOf(prefsManager.getWidgetThemeMode()) }
+            var widgetOpacity by rememberSaveable(settingsSubScreen) { mutableFloatStateOf(prefsManager.getWidgetOpacity()) }
+
+            val triggerWidgetUpdate = {
+                coroutineScope.launch {
+                    try {
+                        com.example.infusion_pos.widget.SalesSummaryWidget().updateAll(context)
+                        com.example.infusion_pos.widget.PendingOrdersWidget().updateAll(context)
+                    } catch (_: Exception) {}
+                }
+            }
+
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding((16 * uiScale).dp),
+                    verticalArrangement = Arrangement.spacedBy((12 * uiScale).dp)
+                ) {
+                    Text(
+                        text = "Home Screen Widget Customization",
+                        fontSize = (16 * uiScale).sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "Customize theme mode and background transparency for Home Screen widgets.",
+                        fontSize = (12 * uiScale).sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    Text(
+                        text = "Widget Theme Mode",
+                        fontSize = (13.5 * uiScale).sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp)
+                    ) {
+                        FilterChip(
+                            selected = widgetThemeMode == "SYSTEM",
+                            onClick = {
+                                widgetThemeMode = "SYSTEM"
+                                prefsManager.setWidgetThemeMode("SYSTEM")
+                                triggerWidgetUpdate()
+                            },
+                            label = { Text("System", fontSize = (12 * uiScale).sp, fontWeight = FontWeight.Bold) },
+                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                            modifier = Modifier.weight(1f)
+                        )
+                        FilterChip(
+                            selected = widgetThemeMode == "LIGHT",
+                            onClick = {
+                                widgetThemeMode = "LIGHT"
+                                prefsManager.setWidgetThemeMode("LIGHT")
+                                triggerWidgetUpdate()
+                            },
+                            label = { Text("Light Mode", fontSize = (12 * uiScale).sp, fontWeight = FontWeight.Bold) },
+                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                            modifier = Modifier.weight(1f)
+                        )
+                        FilterChip(
+                            selected = widgetThemeMode == "DARK",
+                            onClick = {
+                                widgetThemeMode = "DARK"
+                                prefsManager.setWidgetThemeMode("DARK")
+                                triggerWidgetUpdate()
+                            },
+                            label = { Text("Dark Mode", fontSize = (12 * uiScale).sp, fontWeight = FontWeight.Bold) },
+                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Background Opacity",
+                            fontSize = (13.5 * uiScale).sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "${(widgetOpacity * 100f).toInt()}%",
+                            fontSize = (13 * uiScale).sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy((12 * uiScale).dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("0%", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Slider(
+                            value = widgetOpacity,
+                            onValueChange = { opacity ->
+                                widgetOpacity = opacity
+                                prefsManager.setWidgetOpacity(opacity)
+                                triggerWidgetUpdate()
+                            },
+                            valueRange = 0.0f..1.0f,
+                            modifier = Modifier.weight(1f),
+                            colors = SliderDefaults.colors(
+                                thumbColor = MaterialTheme.colorScheme.primary,
+                                activeTrackColor = MaterialTheme.colorScheme.primary
+                            )
+                        )
+                        Text("100%", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+
+                    // Live Widget Preview Container
+                    val previewBgColor = when (widgetThemeMode) {
+                        "DARK" -> Color(0xFF1E2025).copy(alpha = widgetOpacity)
+                        "LIGHT" -> Color(0xFFFFFFFF).copy(alpha = widgetOpacity)
+                        else -> MaterialTheme.colorScheme.surface.copy(alpha = widgetOpacity)
+                    }
+                    val previewTextColor = when (widgetThemeMode) {
+                        "DARK" -> Color(0xFFF5F7FA)
+                        "LIGHT" -> Color(0xFF1A1C1E)
+                        else -> MaterialTheme.colorScheme.onSurface
+                    }
+                    val previewSubColor = when (widgetThemeMode) {
+                        "DARK" -> Color(0xFF9CA3AF)
+                        "LIGHT" -> Color(0xFF6C727F)
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(Color(0xFF202020))
+                            .padding((10 * uiScale).dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = previewBgColor,
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.2f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = (8 * uiScale).dp, vertical = (4 * uiScale).dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = (18 * uiScale).dp, vertical = (10 * uiScale).dp)
+                            ) {
+                                Text(
+                                    text = "TOTAL SALES",
+                                    fontSize = (11 * uiScale).sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = previewSubColor
+                                )
+                                Spacer(modifier = Modifier.height((2 * uiScale).dp))
+                                Text(
+                                    text = "₱1,733.00",
+                                    fontSize = (24 * uiScale).sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = previewTextColor
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             // Bottom Primary Action Button: Done
             Button(
                 onClick = { settingsSubScreen = "MAIN" },

@@ -349,6 +349,13 @@ class AppPreferencesManager(context: Context) {
         }
     }
 
+    // --- Home Screen Widget Theme & Transparency Preferences ---
+    fun getWidgetThemeMode(): String = prefs.getString("widget_theme_mode", "SYSTEM") ?: "SYSTEM"
+    fun setWidgetThemeMode(mode: String) = prefs.edit { putString("widget_theme_mode", mode) }
+
+    fun getWidgetOpacity(): Float = prefs.getFloat("widget_opacity", 1.0f)
+    fun setWidgetOpacity(opacity: Float) = prefs.edit { putFloat("widget_opacity", opacity) }
+
     // --- Sound Notification Preferences ---
     fun getSelectedSoundChoice(): String = prefs.getString("selected_sound_choice", "cash_register") ?: "cash_register"
     fun setSelectedSoundChoice(choice: String) = prefs.edit { putString("selected_sound_choice", choice) }

@@ -155,17 +155,60 @@ fun ResponsivePendingOrdersWidgetContent(data: PendingOrdersWidgetData) {
  * Color Palette Definition for Pending Orders Widget
  */
 private object PendingUiColorPalette {
-    val outerSurface = ColorProvider(day = Color(0xFFFFFFFF), night = Color(0xFF1E2025))
-    val pillSurface = ColorProvider(day = Color(0xFFF1F3F5), night = Color(0xFF2C3038))
-    val badgeSurface = ColorProvider(day = Color(0xFFE2E6EA), night = Color(0xFF353A44))
-    val amberIconPastelBg = ColorProvider(day = Color(0xFFFFF4E0), night = Color(0xFF3B270A))
+    fun getOuterSurface(context: Context) = run {
+        val prefs = AppPreferencesManager(context)
+        val mode = prefs.getWidgetThemeMode()
+        val opacity = prefs.getWidgetOpacity().coerceIn(0.0f, 1.0f)
 
-    val primaryText = ColorProvider(day = Color(0xFF1A1C1E), night = Color(0xFFF5F7FA))
-    val secondaryText = ColorProvider(day = Color(0xFF6C727F), night = Color(0xFF9CA3AF))
+        val lightColor = Color(0xFFFFFFFF).copy(alpha = opacity)
+        val darkColor = Color(0xFF1E2025).copy(alpha = opacity)
 
-    val amberOrange = ColorProvider(day = Color(0xFFD97706), night = Color(0xFFFBBF24))
-    val primaryButtonBg = ColorProvider(day = Color(0xFFF59E0B), night = Color(0xFFF59E0B))
-    val primaryButtonText = ColorProvider(day = Color.White, night = Color(0xFF2E1A00))
+        when (mode) {
+            "LIGHT" -> ColorProvider(day = lightColor, night = lightColor)
+            "DARK" -> ColorProvider(day = darkColor, night = darkColor)
+            else -> ColorProvider(day = lightColor, night = darkColor)
+        }
+    }
+
+    fun getPrimaryText(context: Context) = run {
+        val prefs = AppPreferencesManager(context)
+        val mode = prefs.getWidgetThemeMode()
+
+        val lightText = Color(0xFF1A1C1E)
+        val darkText = Color(0xFFF5F7FA)
+
+        when (mode) {
+            "LIGHT" -> ColorProvider(day = lightText, night = lightText)
+            "DARK" -> ColorProvider(day = darkText, night = darkText)
+            else -> ColorProvider(day = lightText, night = darkText)
+        }
+    }
+
+    fun getSecondaryText(context: Context) = run {
+        val prefs = AppPreferencesManager(context)
+        val mode = prefs.getWidgetThemeMode()
+
+        val lightText = Color(0xFF6C727F)
+        val darkText = Color(0xFF9CA3AF)
+
+        when (mode) {
+            "LIGHT" -> ColorProvider(day = lightText, night = lightText)
+            "DARK" -> ColorProvider(day = darkText, night = darkText)
+            else -> ColorProvider(day = lightText, night = darkText)
+        }
+    }
+
+    val outerSurface = androidx.glance.color.ColorProvider(day = Color(0xFFFFFFFF), night = Color(0xFF1E2025))
+    val pillSurface = androidx.glance.color.ColorProvider(day = Color(0xFFF1F3F5), night = Color(0xFF2C3038))
+    val badgeSurface = androidx.glance.color.ColorProvider(day = Color(0xFFE2E6EA), night = Color(0xFF353A44))
+    val amberIconPastelBg = androidx.glance.color.ColorProvider(day = Color(0xFFFFF4E0), night = Color(0xFF3B270A))
+
+    val primaryText = androidx.glance.color.ColorProvider(day = Color(0xFF1A1C1E), night = Color(0xFFF5F7FA))
+    val secondaryText = androidx.glance.color.ColorProvider(day = Color(0xFF6C727F), night = Color(0xFF9CA3AF))
+
+    val amberOrange = androidx.glance.color.ColorProvider(day = Color(0xFFD97706), night = Color(0xFFFBBF24))
+    val primaryButtonBg = androidx.glance.color.ColorProvider(day = Color(0xFFF59E0B), night = Color(0xFFF59E0B))
+    val primaryButtonText = androidx.glance.color.ColorProvider(day = Color.White, night = Color(0xFF2E1A00))
 }
 
 /**
@@ -306,6 +349,7 @@ fun PendingOrdersVerticalWidget1x2(data: PendingOrdersWidgetData) {
  */
 @Composable
 fun PendingOrdersWideBarWidget4x1(data: PendingOrdersWidgetData) {
+    val context = androidx.glance.LocalContext.current
     val pendingText = if (data.pendingCount == 1) "1 Order" else "${data.pendingCount} Orders"
     val heroFontSize = when {
         pendingText.length > 12 -> 18.sp
@@ -317,9 +361,9 @@ fun PendingOrdersWideBarWidget4x1(data: PendingOrdersWidgetData) {
     Box(
         modifier = GlanceModifier
             .fillMaxSize()
-            .background(PendingUiColorPalette.outerSurface)
+            .background(PendingUiColorPalette.getOuterSurface(context))
             .cornerRadius(999.dp)
-            .padding(horizontal = 22.dp, vertical = 10.dp)
+            .padding(horizontal = 20.dp, vertical = 10.dp)
             .clickable(actionStartActivity<MainActivity>()),
         contentAlignment = Alignment.CenterStart
     ) {
@@ -333,7 +377,7 @@ fun PendingOrdersWideBarWidget4x1(data: PendingOrdersWidgetData) {
                 style = TextStyle(
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
-                    color = PendingUiColorPalette.secondaryText
+                    color = PendingUiColorPalette.getSecondaryText(context)
                 ),
                 maxLines = 1
             )
@@ -345,7 +389,7 @@ fun PendingOrdersWideBarWidget4x1(data: PendingOrdersWidgetData) {
                 style = TextStyle(
                     fontSize = heroFontSize,
                     fontWeight = FontWeight.Bold,
-                    color = PendingUiColorPalette.primaryText
+                    color = PendingUiColorPalette.getPrimaryText(context)
                 ),
                 maxLines = 1
             )

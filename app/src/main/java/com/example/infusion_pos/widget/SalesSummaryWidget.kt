@@ -150,17 +150,60 @@ fun ResponsiveOneUiWidgetContent(data: SalesSummaryWidgetData) {
  * Samsung One UI Color Palette Definition
  */
 private object OneUiColorPalette {
-    val outerSurface = ColorProvider(day = Color(0xFFFFFFFF), night = Color(0xFF1E2025))
-    val pillSurface = ColorProvider(day = Color(0xFFF1F3F5), night = Color(0xFF2C3038))
-    val badgeSurface = ColorProvider(day = Color(0xFFE2E6EA), night = Color(0xFF353A44))
-    val iconPastelBg = ColorProvider(day = Color(0xFFE6F7F0), night = Color(0xFF14382A))
+    fun getOuterSurface(context: Context) = run {
+        val prefs = AppPreferencesManager(context)
+        val mode = prefs.getWidgetThemeMode()
+        val opacity = prefs.getWidgetOpacity().coerceIn(0.0f, 1.0f)
 
-    val primaryText = ColorProvider(day = Color(0xFF1A1C1E), night = Color(0xFFF5F7FA))
-    val secondaryText = ColorProvider(day = Color(0xFF6C727F), night = Color(0xFF9CA3AF))
+        val lightColor = Color(0xFFFFFFFF).copy(alpha = opacity)
+        val darkColor = Color(0xFF1E2025).copy(alpha = opacity)
 
-    val emeraldGreen = ColorProvider(day = Color(0xFF10B981), night = Color(0xFF34D399))
-    val primaryButtonBg = ColorProvider(day = Color(0xFF10B981), night = Color(0xFF10B981))
-    val primaryButtonText = ColorProvider(day = Color.White, night = Color(0xFF042F1A))
+        when (mode) {
+            "LIGHT" -> ColorProvider(day = lightColor, night = lightColor)
+            "DARK" -> ColorProvider(day = darkColor, night = darkColor)
+            else -> ColorProvider(day = lightColor, night = darkColor)
+        }
+    }
+
+    fun getPrimaryText(context: Context) = run {
+        val prefs = AppPreferencesManager(context)
+        val mode = prefs.getWidgetThemeMode()
+
+        val lightText = Color(0xFF1A1C1E)
+        val darkText = Color(0xFFF5F7FA)
+
+        when (mode) {
+            "LIGHT" -> ColorProvider(day = lightText, night = lightText)
+            "DARK" -> ColorProvider(day = darkText, night = darkText)
+            else -> ColorProvider(day = lightText, night = darkText)
+        }
+    }
+
+    fun getSecondaryText(context: Context) = run {
+        val prefs = AppPreferencesManager(context)
+        val mode = prefs.getWidgetThemeMode()
+
+        val lightText = Color(0xFF6C727F)
+        val darkText = Color(0xFF9CA3AF)
+
+        when (mode) {
+            "LIGHT" -> ColorProvider(day = lightText, night = lightText)
+            "DARK" -> ColorProvider(day = darkText, night = darkText)
+            else -> ColorProvider(day = lightText, night = darkText)
+        }
+    }
+
+    val outerSurface = androidx.glance.color.ColorProvider(day = Color(0xFFFFFFFF), night = Color(0xFF1E2025))
+    val pillSurface = androidx.glance.color.ColorProvider(day = Color(0xFFF1F3F5), night = Color(0xFF2C3038))
+    val badgeSurface = androidx.glance.color.ColorProvider(day = Color(0xFFE2E6EA), night = Color(0xFF353A44))
+    val iconPastelBg = androidx.glance.color.ColorProvider(day = Color(0xFFE6F7F0), night = Color(0xFF14382A))
+
+    val primaryText = androidx.glance.color.ColorProvider(day = Color(0xFF1A1C1E), night = Color(0xFFF5F7FA))
+    val secondaryText = androidx.glance.color.ColorProvider(day = Color(0xFF6C727F), night = Color(0xFF9CA3AF))
+
+    val emeraldGreen = androidx.glance.color.ColorProvider(day = Color(0xFF10B981), night = Color(0xFF34D399))
+    val primaryButtonBg = androidx.glance.color.ColorProvider(day = Color(0xFF10B981), night = Color(0xFF10B981))
+    val primaryButtonText = androidx.glance.color.ColorProvider(day = Color.White, night = Color(0xFF042F1A))
 }
 
 /**
@@ -321,6 +364,7 @@ fun OneUiVerticalWidget1x2(data: SalesSummaryWidgetData) {
  */
 @Composable
 fun OneUiWideBarWidget4x1(data: SalesSummaryWidgetData) {
+    val context = androidx.glance.LocalContext.current
     val salesText = data.totalSalesFormatted
     val heroFontSize = when {
         salesText.length > 12 -> 18.sp
@@ -332,7 +376,7 @@ fun OneUiWideBarWidget4x1(data: SalesSummaryWidgetData) {
     Box(
         modifier = GlanceModifier
             .fillMaxSize()
-            .background(OneUiColorPalette.outerSurface)
+            .background(OneUiColorPalette.getOuterSurface(context))
             .cornerRadius(999.dp)
             .padding(horizontal = 20.dp, vertical = 10.dp)
             .clickable(actionStartActivity<MainActivity>()),
@@ -348,7 +392,7 @@ fun OneUiWideBarWidget4x1(data: SalesSummaryWidgetData) {
                 style = TextStyle(
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
-                    color = OneUiColorPalette.secondaryText
+                    color = OneUiColorPalette.getSecondaryText(context)
                 ),
                 maxLines = 1
             )
@@ -360,7 +404,7 @@ fun OneUiWideBarWidget4x1(data: SalesSummaryWidgetData) {
                 style = TextStyle(
                     fontSize = heroFontSize,
                     fontWeight = FontWeight.Bold,
-                    color = OneUiColorPalette.primaryText
+                    color = OneUiColorPalette.getPrimaryText(context)
                 ),
                 maxLines = 1
             )
