@@ -317,6 +317,38 @@ class AppPreferencesManager(context: Context) {
         }
     }
 
+    // --- Receipt Customization Preferences ---
+    fun getReceiptStoreName(): String = prefs.getString("receipt_store_name", "Infusion Café") ?: "Infusion Café"
+    fun setReceiptStoreName(name: String) = prefs.edit { putString("receipt_store_name", name) }
+
+    fun getReceiptStoreAddress(): String = prefs.getString("receipt_store_address", "") ?: ""
+    fun setReceiptStoreAddress(address: String) = prefs.edit { putString("receipt_store_address", address) }
+
+    fun getReceiptFooterNote(): String = prefs.getString("receipt_footer_note", "Thank you for your visit!\nPlease come again.") ?: "Thank you for your visit!\nPlease come again."
+    fun setReceiptFooterNote(note: String) = prefs.edit { putString("receipt_footer_note", note) }
+
+    fun isReceiptQrEnabled(): Boolean = prefs.getBoolean("receipt_qr_enabled", true)
+    fun setReceiptQrEnabled(enabled: Boolean) = prefs.edit { putBoolean("receipt_qr_enabled", enabled) }
+
+    fun getReceiptQrData(): String = prefs.getString("receipt_qr_data", "https://facebook.com/infusioncafe") ?: "https://facebook.com/infusioncafe"
+    fun setReceiptQrData(data: String) = prefs.edit { putString("receipt_qr_data", data) }
+
+    fun saveReceiptCustomizationConfig(
+        storeName: String,
+        storeAddress: String,
+        footerNote: String,
+        qrEnabled: Boolean,
+        qrData: String
+    ) {
+        prefs.edit {
+            putString("receipt_store_name", storeName)
+            putString("receipt_store_address", storeAddress)
+            putString("receipt_footer_note", footerNote)
+            putBoolean("receipt_qr_enabled", qrEnabled)
+            putString("receipt_qr_data", qrData)
+        }
+    }
+
     // --- Sound Notification Preferences ---
     fun getSelectedSoundChoice(): String = prefs.getString("selected_sound_choice", "cash_register") ?: "cash_register"
     fun setSelectedSoundChoice(choice: String) = prefs.edit { putString("selected_sound_choice", choice) }

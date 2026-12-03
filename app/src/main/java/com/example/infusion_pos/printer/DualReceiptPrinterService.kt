@@ -184,7 +184,15 @@ object DualReceiptPrinterService {
             PrinterPaperWidth.WIDTH_58MM
         }
         val terminalId = prefsManager.getTerminalId()
-        val bytes = EscPosBuilder.buildTestReceipt(paperWidth, terminalId)
+        val bytes = EscPosBuilder.buildTestReceipt(
+            paperWidth = paperWidth,
+            terminalId = terminalId,
+            storeName = prefsManager.getReceiptStoreName(),
+            storeAddress = prefsManager.getReceiptStoreAddress(),
+            footerNote = prefsManager.getReceiptFooterNote(),
+            showQr = prefsManager.isReceiptQrEnabled(),
+            qrData = prefsManager.getReceiptQrData()
+        )
         return printReceipt(context, prefsManager, bytes)
     }
 
@@ -199,7 +207,16 @@ object DualReceiptPrinterService {
             PrinterPaperWidth.WIDTH_58MM
         }
         val terminalId = prefsManager.getTerminalId()
-        val bytes = EscPosBuilder.buildOrderReceipt(order, paperWidth, storeName = "Infusion Café", terminalId = terminalId)
+        val bytes = EscPosBuilder.buildOrderReceipt(
+            order = order,
+            paperWidth = paperWidth,
+            storeName = prefsManager.getReceiptStoreName(),
+            terminalId = terminalId,
+            storeAddress = prefsManager.getReceiptStoreAddress(),
+            footerNote = prefsManager.getReceiptFooterNote(),
+            showQr = prefsManager.isReceiptQrEnabled(),
+            qrData = prefsManager.getReceiptQrData()
+        )
         return printReceipt(context, prefsManager, bytes)
     }
 

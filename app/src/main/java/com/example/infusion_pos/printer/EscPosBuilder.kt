@@ -79,21 +79,56 @@ class EscPosBuilder(private val paperWidth: PrinterPaperWidth = PrinterPaperWidt
         return this
     }
 
+    fun addQrCode(data: String, moduleSize: Int = 6): EscPosBuilder {
+        if (data.isBlank()) return this
+        val dataBytes = data.toByteArray(Charsets.UTF_8)
+        val pL = (dataBytes.size + 3) % 256
+        val pH = (dataBytes.size + 3) / 256
+
+        // Function 165: Select QR code model (Model 2)
+        output.write(byteArrayOf(0x1D, 0x28, 0x6B, 0x04, 0x00, 0x31, 0x41, 0x32, 0x00))
+        // Function 167: Set QR code size (module size 1-16)
+        output.write(byteArrayOf(0x1D, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x43, moduleSize.coerceIn(1, 16).toByte()))
+        // Function 169: Set error correction level (Level M = 0x31)
+        output.write(byteArrayOf(0x1D, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x45, 0x31))
+        // Function 180: Store data in QR code symbol storage area
+        output.write(byteArrayOf(0x1D, 0x28, 0x6B, pL.toByte(), pH.toByte(), 0x31, 0x50, 0x30))
+        output.write(dataBytes)
+        // Function 181: Print QR code symbol
+        output.write(byteArrayOf(0x1D, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x51, 0x30))
+        return this
+    }
+
     fun build(): ByteArray {
         return output.toByteArray()
     }
 
     companion object {
-        fun buildTestReceipt(paperWidth: PrinterPaperWidth, terminalId: String): ByteArray {
+        fun buildTestReceipt(
+            paperWidth: PrinterPaperWidth,
+            terminalId: String,
+            storeName: String = "Infusion Café",
+            storeAddress: String = "",
+            footerNote: String = "Thank you for your visit!\nPlease come again.",
+            showQr: Boolean = true,
+            qrData: String = "https://facebook.com/infusioncafe"
+        ): ByteArray {
             val builder = EscPosBuilder(paperWidth)
             val nowStr = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
 
             builder.setAlign(Alignment.CENTER)
                 .setBold(true)
                 .setTextSize(doubleWidth = true, doubleHeight = true)
-                .line("INFUSION CAFÉ")
+                .line(storeName.ifBlank { "Infusion Café" })
                 .setTextSize(doubleWidth = false, doubleHeight = false)
-                .line("Dual Thermal Printer Test")
+
+            if (storeAddress.isNotBlank()) {
+                storeAddress.split("\n").forEach { lineStr ->
+                    if (lineStr.isNotBlank()) builder.line(lineStr.trim())
+                }
+            }
+
+            builder.line("Dual Thermal Printer Test")
                 .divider('=')
                 .setAlign(Alignment.LEFT)
                 .setBold(false)
@@ -107,7 +142,23 @@ class EscPosBuilder(private val paperWidth: PrinterPaperWidth = PrinterPaperWidt
                 .setBold(false)
                 .line("ESC/POS Format Validated")
                 .divider('-')
-                .feed(3)
+
+            if (footerNote.isNotBlank()) {
+                footerNote.split("\n").forEach { lineStr ->
+                    if (lineStr.isNotBlank()) builder.line(lineStr.trim())
+                }
+            }
+
+            if (showQr && qrData.isNotBlank()) {
+                builder.line()
+                    .addQrCode(qrData, moduleSize = if (paperWidth == PrinterPaperWidth.WIDTH_80MM) 7 else 5)
+                    .setBold(true)
+                    .line("Scan QR for Info / Page")
+                    .setBold(false)
+                    .line(qrData.take(builder.maxChars))
+            }
+
+            builder.feed(3)
                 .cutPaper()
 
             return builder.build()
@@ -117,16 +168,27 @@ class EscPosBuilder(private val paperWidth: PrinterPaperWidth = PrinterPaperWidt
             order: OrderHistoryItem,
             paperWidth: PrinterPaperWidth,
             storeName: String = "Infusion Café",
-            terminalId: String = "TERMINAL_01"
+            terminalId: String = "TERMINAL_01",
+            storeAddress: String = "",
+            footerNote: String = "Thank you for your visit!\nPlease come again.",
+            showQr: Boolean = true,
+            qrData: String = "https://facebook.com/infusioncafe"
         ): ByteArray {
             val builder = EscPosBuilder(paperWidth)
 
             builder.setAlign(Alignment.CENTER)
                 .setBold(true)
                 .setTextSize(doubleWidth = true, doubleHeight = true)
-                .line(storeName)
+                .line(storeName.ifBlank { "Infusion Café" })
                 .setTextSize(doubleWidth = false, doubleHeight = false)
-                .line("Official Receipt")
+
+            if (storeAddress.isNotBlank()) {
+                storeAddress.split("\n").forEach { lineStr ->
+                    if (lineStr.isNotBlank()) builder.line(lineStr.trim())
+                }
+            }
+
+            builder.line("Official Receipt")
                 .divider('=')
                 .setAlign(Alignment.LEFT)
                 .setBold(false)
@@ -178,9 +240,26 @@ class EscPosBuilder(private val paperWidth: PrinterPaperWidth = PrinterPaperWidt
 
             builder.divider('=')
                 .setAlign(Alignment.CENTER)
-                .line("Thank you for your visit!")
-                .line("Please come again.")
-                .feed(3)
+
+            if (footerNote.isNotBlank()) {
+                footerNote.split("\n").forEach { lineStr ->
+                    if (lineStr.isNotBlank()) builder.line(lineStr.trim())
+                }
+            } else {
+                builder.line("Thank you for your visit!")
+                    .line("Please come again.")
+            }
+
+            if (showQr && qrData.isNotBlank()) {
+                builder.line()
+                    .addQrCode(qrData, moduleSize = if (paperWidth == PrinterPaperWidth.WIDTH_80MM) 7 else 5)
+                    .setBold(true)
+                    .line("Scan QR for Info / Page")
+                    .setBold(false)
+                    .line(qrData.take(builder.maxChars))
+            }
+
+            builder.feed(3)
                 .cutPaper()
 
             return builder.build()

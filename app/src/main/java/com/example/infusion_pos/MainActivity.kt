@@ -11067,6 +11067,12 @@ fun SettingsTab(
     var printerPaperWidth by rememberSaveable(settingsSubScreen) { mutableStateOf(prefsManager.getPrinterPaperWidth()) }
     var printerAutoFallback by rememberSaveable(settingsSubScreen) { mutableStateOf(prefsManager.isPrinterAutoFallbackEnabled()) }
 
+    var receiptStoreName by rememberSaveable(settingsSubScreen) { mutableStateOf(prefsManager.getReceiptStoreName()) }
+    var receiptStoreAddress by rememberSaveable(settingsSubScreen) { mutableStateOf(prefsManager.getReceiptStoreAddress()) }
+    var receiptFooterNote by rememberSaveable(settingsSubScreen) { mutableStateOf(prefsManager.getReceiptFooterNote()) }
+    var receiptQrEnabled by rememberSaveable(settingsSubScreen) { mutableStateOf(prefsManager.isReceiptQrEnabled()) }
+    var receiptQrData by rememberSaveable(settingsSubScreen) { mutableStateOf(prefsManager.getReceiptQrData()) }
+
     var isPrintingTestReceipt by remember { mutableStateOf(false) }
     var pairedBluetoothDevices by remember { mutableStateOf(com.example.infusion_pos.printer.DualReceiptPrinterService.getPairedBluetoothDevices(context)) }
 
@@ -11607,6 +11613,86 @@ fun SettingsTab(
                 }
             }
 
+            // Card 3: Receipt Header, Address & Page QR Code Customization
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                modifier = Modifier.fillMaxWidth().clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
+            ) {
+                Column(modifier = Modifier.padding((16 * uiScale).dp), verticalArrangement = Arrangement.spacedBy((12 * uiScale).dp)) {
+                    Text(
+                        text = "Receipt Header, Address & Page QR Code Customization",
+                        fontSize = (15 * uiScale).sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+
+                    OutlinedTextField(
+                        value = receiptStoreName,
+                        onValueChange = { receiptStoreName = it },
+                        label = { Text("Store Name on Receipt", fontSize = (12.5 * uiScale).sp) },
+                        singleLine = true,
+                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                        textStyle = TextStyle(fontSize = (13 * uiScale).sp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    OutlinedTextField(
+                        value = receiptStoreAddress,
+                        onValueChange = { receiptStoreAddress = it },
+                        label = { Text("Store Address / Sub-header", fontSize = (12.5 * uiScale).sp) },
+                        singleLine = false,
+                        maxLines = 2,
+                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                        textStyle = TextStyle(fontSize = (13 * uiScale).sp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    OutlinedTextField(
+                        value = receiptFooterNote,
+                        onValueChange = { receiptFooterNote = it },
+                        label = { Text("Receipt Footer Note", fontSize = (12.5 * uiScale).sp) },
+                        singleLine = false,
+                        maxLines = 2,
+                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                        textStyle = TextStyle(fontSize = (13 * uiScale).sp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Print QR Code on Receipt", fontSize = (14 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text("Include scannable QR code for Facebook Page, Website or Feedback", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(
+                            checked = receiptQrEnabled,
+                            onCheckedChange = { receiptQrEnabled = it }
+                        )
+                    }
+
+                    if (receiptQrEnabled) {
+                        OutlinedTextField(
+                            value = receiptQrData,
+                            onValueChange = { receiptQrData = it },
+                            label = { Text("QR Code URL / Page Link", fontSize = (12.5 * uiScale).sp) },
+                            singleLine = true,
+                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                            textStyle = TextStyle(fontSize = (13 * uiScale).sp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            }
+
             // Action Footer Row
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -11626,6 +11712,13 @@ fun SettingsTab(
                             bluetoothName = printerBluetoothName,
                             paperWidth = printerPaperWidth,
                             autoFallbackEnabled = printerAutoFallback
+                        )
+                        prefsManager.saveReceiptCustomizationConfig(
+                            storeName = receiptStoreName,
+                            storeAddress = receiptStoreAddress,
+                            footerNote = receiptFooterNote,
+                            qrEnabled = receiptQrEnabled,
+                            qrData = receiptQrData
                         )
 
                         printerScope.launch {
@@ -11667,7 +11760,14 @@ fun SettingsTab(
                             paperWidth = printerPaperWidth,
                             autoFallbackEnabled = printerAutoFallback
                         )
-                        onShowNotification("✅ Thermal printer settings saved!")
+                        prefsManager.saveReceiptCustomizationConfig(
+                            storeName = receiptStoreName,
+                            storeAddress = receiptStoreAddress,
+                            footerNote = receiptFooterNote,
+                            qrEnabled = receiptQrEnabled,
+                            qrData = receiptQrData
+                        )
+                        onShowNotification("✅ Thermal printer & receipt customization settings saved!")
                         settingsSubScreen = "CONNECTIONS"
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
