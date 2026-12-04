@@ -87,6 +87,20 @@
                 android:resource="@xml/sales_summary_widget_info" />
         </receiver>
 
+        <!-- POS Sales Summary 2x1 AppWidget Receiver -->
+        <receiver
+            android:name=".widget.SalesSummary2x1WidgetReceiver"
+            android:enabled="true"
+            android:exported="true"
+            android:label="@string/todays_sales_pill_2x1">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/sales_summary_2x1_widget_info" />
+        </receiver>
+
         <!-- POS Pending Orders & Kitchen Monitor AppWidget Receiver -->
         <receiver
             android:name=".widget.PendingOrdersWidgetReceiver"
@@ -99,6 +113,20 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/pending_orders_widget_info" />
+        </receiver>
+
+        <!-- POS Pending Kitchen Orders 2x1 AppWidget Receiver -->
+        <receiver
+            android:name=".widget.PendingOrders2x1WidgetReceiver"
+            android:enabled="true"
+            android:exported="true"
+            android:label="@string/pending_orders_pill_2x1">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/pending_orders_2x1_widget_info" />
         </receiver>
 
         <!-- Background Order & Cloud Sync Service -->

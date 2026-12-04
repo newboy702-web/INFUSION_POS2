@@ -79,14 +79,20 @@ class WidgetConfigActivity : ComponentActivity() {
         // Set RESULT_CANCELED by default so launcher handles back/cancel gracefully
         setResult(RESULT_CANCELED)
 
-        appWidgetId = intent?.extras?.getInt(
-            AppWidgetManager.EXTRA_APPWIDGET_ID,
-            AppWidgetManager.INVALID_APPWIDGET_ID
-        ) ?: AppWidgetManager.INVALID_APPWIDGET_ID
+        val appWidgetManager = AppWidgetManager.getInstance(this)
+        val widgetInfo = if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+            appWidgetManager.getAppWidgetInfo(appWidgetId)
+        } else null
+
+        val providerClass = widgetInfo?.provider?.className ?: ""
+        val is2x2 = widgetInfo == null || !providerClass.contains("2x1", ignoreCase = true)
+        val isKitchen = providerClass.contains("Pending", ignoreCase = true)
 
         setContent {
             INFUSION_POSTheme {
                 WidgetConfigScreen(
+                    is2x2 = is2x2,
+                    isKitchen = isKitchen,
                     onDismiss = { finish() },
                     onSave = { themeMode, opacity ->
                         val prefsManager = AppPreferencesManager(this)
@@ -115,6 +121,8 @@ class WidgetConfigActivity : ComponentActivity() {
 
 @Composable
 fun WidgetConfigScreen(
+    is2x2: Boolean = true,
+    isKitchen: Boolean = false,
     onDismiss: () -> Unit,
     onSave: (String, Float) -> Unit
 ) {
@@ -233,7 +241,9 @@ fun WidgetConfigScreen(
                 widgetThemeMode = widgetThemeMode,
                 isBackgroundOn = isBackgroundOn,
                 transparencyPercent = transparencyPercent,
-                isDarkSystem = isDark
+                isDarkSystem = isDark,
+                is2x2 = is2x2,
+                isKitchen = isKitchen
             )
 
             // 2. Card 1 — Background Switch Row
@@ -382,7 +392,9 @@ private fun WidgetWallpaperPreview(
     widgetThemeMode: String,
     isBackgroundOn: Boolean,
     transparencyPercent: Float,
-    isDarkSystem: Boolean
+    isDarkSystem: Boolean,
+    is2x2: Boolean = true,
+    isKitchen: Boolean = false
 ) {
     val effectiveThemeMode = when (widgetThemeMode) {
         "LIGHT" -> "LIGHT"
@@ -420,7 +432,7 @@ private fun WidgetWallpaperPreview(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .height(200.dp)
+            .height(if (is2x2) 220.dp else 180.dp)
             .clip(RoundedCornerShape(28.dp))
             .background(
                 brush = Brush.radialGradient(
@@ -457,28 +469,149 @@ private fun WidgetWallpaperPreview(
             }
         }
 
-        Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(999.dp))
-                .background(previewBgColor)
-                .padding(horizontal = 24.dp, vertical = 12.dp),
-            contentAlignment = Alignment.CenterStart
-        ) {
-            Column {
-                Text(
-                    text = "TOTAL SALES",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = previewSubTextColor,
-                    letterSpacing = 0.5.sp
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = "₱1,733.00",
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = previewMainTextColor
-                )
+        if (is2x2) {
+            // 2x2 Card Dashboard Preview
+            Box(
+                modifier = Modifier
+                    .width(180.dp)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(previewBgColor)
+                    .padding(14.dp)
+            ) {
+                Column {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .background(if (isKitchen) Color(0xFFFFF4E0) else Color(0xFFE6F7F0)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = if (isKitchen) "🍳" else "📈",
+                                fontSize = 11.sp
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.width(6.dp))
+
+                        Text(
+                            text = if (isKitchen) "Kitchen Queue" else "Infusion POS",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = previewMainTextColor,
+                            modifier = Modifier.weight(1f)
+                        )
+
+                        Box(
+                            modifier = Modifier
+                                .size(20.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFFF1F3F5)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "↻",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = previewSubTextColor
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    Text(
+                        text = if (isKitchen) "Pending Queue" else "Today's Sales",
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = previewSubTextColor
+                    )
+
+                    Spacer(modifier = Modifier.height(2.dp))
+
+                    Text(
+                        text = if (isKitchen) "3 Orders" else "₱1,733.00",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = previewMainTextColor
+                    )
+
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (effectiveThemeMode == "DARK") Color(0xFF2C3038) else Color(0xFFF1F3F5))
+                            .padding(horizontal = 8.dp, vertical = 5.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = if (isKitchen) "Unpaid" else "Completed",
+                                fontSize = 10.sp,
+                                color = previewSubTextColor
+                            )
+                            Text(
+                                text = if (isKitchen) "₱350.00" else "12",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isKitchen) Color(0xFFD97706) else Color(0xFF10B981)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(28.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (isKitchen) Color(0xFFF59E0B) else Color(0xFF10B981)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = if (isKitchen) "Open Kitchen" else "Express Checkout",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                    }
+                }
+            }
+        } else {
+            // 2x1 Horizontal Pill Preview
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(previewBgColor)
+                    .padding(horizontal = 24.dp, vertical = 12.dp),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                Column {
+                    Text(
+                        text = if (isKitchen) "KITCHEN QUEUE" else "TOTAL SALES",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = previewSubTextColor,
+                        letterSpacing = 0.5.sp
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = if (isKitchen) "3 Orders" else "₱1,733.00",
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = previewMainTextColor
+                    )
+                }
             }
         }
     }
