@@ -11000,6 +11000,8 @@ fun SettingsTab(
     var updateStatusText by rememberSaveable { mutableStateOf<String?>(null) }
     var isCheckingUpdate by rememberSaveable { mutableStateOf(false) }
     var isDownloadingUpdate by rememberSaveable { mutableStateOf(false) }
+    var updateDownloadProgress by rememberSaveable { mutableFloatStateOf(0f) }
+    var updateDownloadDetails by rememberSaveable { mutableStateOf<String?>(null) }
 
     val launchApkInstallerFile: (java.io.File) -> Unit = remember(context) {
         { apkFile ->
@@ -14388,20 +14390,55 @@ fun SettingsTab(
                                                 }
                                                 isCheckingUpdate = false
                                                 isDownloadingUpdate = true
-                                                updateStatusText = "Downloading..."
+                                                updateDownloadProgress = 0f
+                                                updateDownloadDetails = null
+                                                updateStatusText = "Downloading update..."
 
                                                 val cacheFile = java.io.File(context.cacheDir, "update.apk")
                                                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                                                     val apkConn = (java.net.URL(apkUrl).openConnection() as java.net.HttpURLConnection).apply {
                                                         connectTimeout = 15000
                                                         readTimeout = 60000
+                                                        setRequestProperty("Accept-Encoding", "identity")
                                                     }
                                                     if (apkConn.responseCode != 200) {
                                                         throw Exception("Server returned HTTP ${apkConn.responseCode} while downloading APK")
                                                     }
+                                                    val contentLength = apkConn.contentLengthLong
+
                                                     apkConn.inputStream.use { input ->
                                                         java.io.FileOutputStream(cacheFile).use { output ->
-                                                            input.copyTo(output)
+                                                            val buffer = ByteArray(8192)
+                                                            var totalRead = 0L
+                                                            var bytesRead: Int
+                                                            var lastUIUpdateMs = 0L
+
+                                                            while (input.read(buffer).also { bytesRead = it } != -1) {
+                                                                output.write(buffer, 0, bytesRead)
+                                                                totalRead += bytesRead
+
+                                                                val now = System.currentTimeMillis()
+                                                                if (now - lastUIUpdateMs > 100 || (contentLength > 0L && totalRead == contentLength)) {
+                                                                    lastUIUpdateMs = now
+                                                                    if (contentLength > 0L) {
+                                                                        val progress = (totalRead.toFloat() / contentLength.toFloat()).coerceIn(0f, 1f)
+                                                                        val percent = (progress * 100).toInt()
+                                                                        val downloadedMb = String.format(java.util.Locale.US, "%.1f", totalRead / (1024f * 1024f))
+                                                                        val totalMb = String.format(java.util.Locale.US, "%.1f", contentLength / (1024f * 1024f))
+                                                                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                                                            updateDownloadProgress = progress
+                                                                            updateDownloadDetails = "$downloadedMb MB / $totalMb MB ($percent%)"
+                                                                            updateStatusText = "Downloading update ($percent%)..."
+                                                                        }
+                                                                    } else {
+                                                                        val downloadedMb = String.format(java.util.Locale.US, "%.1f", totalRead / (1024f * 1024f))
+                                                                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                                                            updateDownloadDetails = "$downloadedMb MB downloaded"
+                                                                            updateStatusText = "Downloading update ($downloadedMb MB)..."
+                                                                        }
+                                                                    }
+                                                                }
+                                                            }
                                                         }
                                                     }
                                                 }
@@ -14452,7 +14489,7 @@ fun SettingsTab(
                                 Text(
                                     text = when {
                                         isCheckingUpdate -> "Checking..."
-                                        isDownloadingUpdate -> "Downloading..."
+                                        isDownloadingUpdate -> "Downloading ${(updateDownloadProgress * 100).toInt().coerceIn(0, 100)}%"
                                         else -> "Check Cloud Update"
                                     },
                                     fontSize = (11 * uiScale).sp,
@@ -14492,6 +14529,75 @@ fun SettingsTab(
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1
                                 )
+                            }
+                        }
+                    }
+
+                    if (isDownloadingUpdate) {
+                        Card(
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+                            ),
+                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = (8 * uiScale).dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = (14 * uiScale).dp, vertical = (10 * uiScale).dp),
+                                verticalArrangement = Arrangement.spacedBy((6 * uiScale).dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy((6 * uiScale).dp)
+                                    ) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size((14 * uiScale).dp),
+                                            color = MaterialTheme.colorScheme.primary,
+                                            strokeWidth = 2.dp
+                                        )
+                                        Text(
+                                            text = "Downloading Cloud Update...",
+                                            fontSize = (12 * uiScale).sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+
+                                    Text(
+                                        text = "${(updateDownloadProgress * 100).toInt().coerceIn(0, 100)}%",
+                                        fontSize = (13 * uiScale).sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+
+                                LinearProgressIndicator(
+                                    progress = { updateDownloadProgress.coerceIn(0f, 1f) },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height((8 * uiScale).dp)
+                                        .clip(com.example.infusion_pos.shared.theme.OneUiTokens.PillShape),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    trackColor = MaterialTheme.colorScheme.surfaceVariant
+                                )
+
+                                updateDownloadDetails?.let { details ->
+                                    Text(
+                                        text = details,
+                                        fontSize = (11 * uiScale).sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.align(Alignment.End)
+                                    )
+                                }
                             }
                         }
                     }
