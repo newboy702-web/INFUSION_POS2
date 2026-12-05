@@ -1199,6 +1199,7 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
         try { db.execSQL("ALTER TABLE order_history ADD COLUMN cashier_name TEXT NOT NULL DEFAULT 'Admin'") } catch (_: Exception) {}
         try { db.execSQL("ALTER TABLE order_history ADD COLUMN is_synced INTEGER NOT NULL DEFAULT 0") } catch (_: Exception) {}
         try { db.execSQL("ALTER TABLE inventory_materials ADD COLUMN min_stock_alert REAL NOT NULL DEFAULT 10.0") } catch (_: Exception) {}
+        try { db.execSQL("UPDATE products SET name = 'Turkish Coffee', category = 'Classic Coffee' WHERE name LIKE '%قهوة%' OR name LIKE '%تركي%' OR name = 'قهوة تركي'") } catch (_: Exception) {}
     }
 
     fun authenticateUser(username: String, passwordAttempt: String): User? {
@@ -1446,7 +1447,15 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
         val cursor = db.rawQuery("SELECT p.id, p.name, p.hot_price, p.iced_price, p.category FROM products p LEFT JOIN categories c ON p.category = c.name WHERE (p.is_deleted = 0 OR p.is_deleted IS NULL) AND (c.is_deleted = 0 OR c.is_deleted IS NULL) ORDER BY COALESCE(c.sort_order, 999), p.category, p.name", null)
         cursor.use {
             while (it.moveToNext()) {
-                list.add(Product(it.getInt(0), it.getString(1), it.getDouble(2), it.getDouble(3), it.getString(4)))
+                var pName = it.getString(1)
+                var pCat = it.getString(4)
+                if (pName.contains("قهوة") || pName.contains("تركي") || pName == "قهوة تركي") {
+                    pName = "Turkish Coffee"
+                    if (pCat == "Non-Coffee" || pCat.isBlank()) {
+                        pCat = "Classic Coffee"
+                    }
+                }
+                list.add(Product(it.getInt(0), pName, it.getDouble(2), it.getDouble(3), pCat))
             }
         }
         return list
@@ -2461,6 +2470,14 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
                 val validLocalIds = mutableSetOf<Int>()
                 for (cp in cloudProducts) {
                     if (cp.name.isBlank() || cp.name.startsWith("PROD_") || cp.name.startsWith("CAT_")) continue
+                    var targetName = cp.name
+                    var targetCategory = cp.category
+                    if (targetName.contains("قهوة") || targetName.contains("تركي") || targetName == "قهوة تركي") {
+                        targetName = "Turkish Coffee"
+                        if (targetCategory == "Non-Coffee" || targetCategory.isBlank()) {
+                            targetCategory = "Classic Coffee"
+                        }
+                    }
                     try {
                         var existingId = -1
                         if (cp.id > 0) {
@@ -2468,15 +2485,15 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
                             idCursor.use { if (it.moveToFirst()) existingId = it.getInt(0) }
                         }
                         if (existingId <= 0) {
-                            val nameCursor = rawQuery("SELECT id FROM products WHERE name = ?", arrayOf(cp.name))
+                            val nameCursor = rawQuery("SELECT id FROM products WHERE name = ? OR name = ?", arrayOf(targetName, cp.name))
                             nameCursor.use { if (it.moveToFirst()) existingId = it.getInt(0) }
                         }
 
                         if (existingId > 0) {
-                            execSQL("UPDATE products SET name = ?, hot_price = ?, iced_price = ?, category = ? WHERE id = ?", arrayOf<Any>(cp.name, cp.hotPrice, cp.icedPrice, cp.category, existingId))
+                            execSQL("UPDATE products SET name = ?, hot_price = ?, iced_price = ?, category = ? WHERE id = ?", arrayOf<Any>(targetName, cp.hotPrice, cp.icedPrice, targetCategory, existingId))
                             validLocalIds.add(existingId)
                         } else {
-                            execSQL("INSERT OR IGNORE INTO products (id, name, hot_price, iced_price, category) VALUES (?, ?, ?, ?, ?)", arrayOf<Any>(cp.id, cp.name, cp.hotPrice, cp.icedPrice, cp.category))
+                            execSQL("INSERT OR IGNORE INTO products (id, name, hot_price, iced_price, category) VALUES (?, ?, ?, ?, ?)", arrayOf<Any>(cp.id, targetName, cp.hotPrice, cp.icedPrice, targetCategory))
                             val lastIdCursor = rawQuery("SELECT last_insert_rowid()", null)
                             lastIdCursor.use {
                                 if (it.moveToFirst()) validLocalIds.add(it.getInt(0))
@@ -10974,6 +10991,7 @@ fun SettingsTab(
     var isProductManagementExpanded by rememberSaveable { mutableStateOf(false) }
     var isSpecificExportExpanded by rememberSaveable { mutableStateOf(false) }
     var productSettingsSearchQuery by rememberSaveable { mutableStateOf("") }
+    var productSettingsCategoryFilter by rememberSaveable { mutableStateOf("All") }
 
     var draggedCategoryId by remember { mutableStateOf<Int?>(null) }
     var totalDragYDp by remember { mutableFloatStateOf(0f) }
@@ -12285,18 +12303,105 @@ fun SettingsTab(
                 modifier = Modifier.fillMaxWidth()
             )
 
-            Spacer(modifier = Modifier.height((10 * uiScale).dp))
+            Spacer(modifier = Modifier.height((8 * uiScale).dp))
 
-            val filteredSettingsProducts = remember(products, productSettingsSearchQuery) {
-                if (productSettingsSearchQuery.isBlank()) {
-                    products
-                } else {
-                    products.filter { p ->
-                        p.name.contains(productSettingsSearchQuery, ignoreCase = true) ||
-                        p.category.contains(productSettingsSearchQuery, ignoreCase = true)
+            val availableCategoryNames = remember(categories, products) {
+                val list = mutableListOf("All")
+                val configuredCats = categories.map { it.name }
+                val extraCats = products.map { it.category }.distinct()
+                (configuredCats + extraCats).forEach { cat ->
+                    if (cat.isNotBlank() && !list.contains(cat)) {
+                        list.add(cat)
                     }
                 }
+                list
             }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                availableCategoryNames.forEach { catName ->
+                    val count = if (catName == "All") {
+                        products.size
+                    } else {
+                        products.count { it.category.equals(catName, ignoreCase = true) }
+                    }
+                    val isSel = (productSettingsCategoryFilter == catName)
+                    val labelText = if (catName == "All") "All ($count)" else "$catName ($count)"
+
+                    FilterChip(
+                        selected = isSel,
+                        onClick = { productSettingsCategoryFilter = catName },
+                        label = {
+                            Text(
+                                text = labelText,
+                                fontSize = (12.5 * uiScale).sp,
+                                fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium
+                            )
+                        },
+                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                        modifier = Modifier.height((36 * uiScale).dp),
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = Color.White,
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                            labelColor = MaterialTheme.colorScheme.onSurface
+                        ),
+                        border = null
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height((10 * uiScale).dp))
+
+            val filteredSettingsProducts = remember(products, productSettingsSearchQuery, productSettingsCategoryFilter) {
+                products.filter { p ->
+                    val matchesCat = (productSettingsCategoryFilter == "All" || p.category.equals(productSettingsCategoryFilter, ignoreCase = true))
+                    val matchesQuery = productSettingsSearchQuery.isBlank() ||
+                            p.name.contains(productSettingsSearchQuery, ignoreCase = true) ||
+                            p.category.contains(productSettingsSearchQuery, ignoreCase = true)
+                    matchesCat && matchesQuery
+                }
+            }
+
+            if (filteredSettingsProducts.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy((6 * uiScale).dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.inventory),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                            modifier = Modifier.size((40 * uiScale).dp)
+                        )
+                        Text(
+                            text = if (productSettingsCategoryFilter != "All") "No products in '$productSettingsCategoryFilter'" else "No matching products found",
+                            fontSize = (14 * uiScale).sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (productSettingsCategoryFilter != "All" || productSettingsSearchQuery.isNotBlank()) {
+                            TextButton(onClick = {
+                                productSettingsCategoryFilter = "All"
+                                productSettingsSearchQuery = ""
+                            }) {
+                                Text("Clear Filters", fontSize = (13 * uiScale).sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            } else {
 
             LazyColumn(
                 modifier = Modifier.fillMaxSize().weight(1f),
@@ -12347,6 +12452,7 @@ fun SettingsTab(
                         }
                     }
                 }
+            }
             }
         }
 

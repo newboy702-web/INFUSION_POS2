@@ -169,6 +169,12 @@ object FirestoreSyncManager {
                     try {
                         val item = doc.toObject(FirestoreProduct::class.java)
                         if (item != null) {
+                            if (item.name.contains("قهوة") || item.name.contains("تركي") || item.name == "قهوة تركي") {
+                                item.name = "Turkish Coffee"
+                                if (item.category == "Non-Coffee" || item.category.isBlank()) {
+                                    item.category = "Classic Coffee"
+                                }
+                            }
                             if (item.docId.isBlank()) item.docId = doc.id
                             list.add(item)
                         }
