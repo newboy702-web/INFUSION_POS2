@@ -73,7 +73,7 @@ object SalesWidgetDataProvider {
             val dbHelper = DatabaseHelper(context)
             val db = dbHelper.readableDatabase
             val cursor = db.rawQuery(
-                "SELECT total, payment_method FROM order_history WHERE is_voided = 0 AND (timestamp LIKE ? OR timestamp LIKE ?)",
+                "SELECT total, payment_method FROM order_history WHERE (is_voided = 0 OR is_voided IS NULL) AND (is_deleted = 0 OR is_deleted IS NULL) AND (timestamp LIKE ? OR timestamp LIKE ?)",
                 arrayOf("$todayDateStr%", "%$todayDateStr%")
             )
             cursor.use {

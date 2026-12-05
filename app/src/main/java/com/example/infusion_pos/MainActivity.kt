@@ -13,6 +13,7 @@ import android.content.pm.PackageManager
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import com.example.infusion_pos.shared.theme.OneUiTokens
+import com.example.infusion_pos.ui.theme.PosAccentOption
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -30,7 +31,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
@@ -63,8 +63,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import android.net.ConnectivityManager
@@ -117,7 +115,6 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import kotlin.math.abs
-import kotlin.math.roundToInt
 import android.graphics.Paint
 import android.graphics.pdf.PdfDocument
 import android.widget.Toast
@@ -298,7 +295,7 @@ data class OrderHistoryItem(
     val grossAmount: Double = total,
     val feePercentage: Double = 0.0,
     val feeAmount: Double = 0.0,
-    val netAmount: Double = if (grossAmount > 0) Math.max(0.0, grossAmount - feeAmount) else total
+    val netAmount: Double = ((if (grossAmount > 0) grossAmount else total) - feeAmount).coerceAtLeast(0.0)
 )
 
 data class RawMaterialItem(
@@ -556,16 +553,14 @@ fun sendLowStockNotification(context: Context, lowStockItems: List<RawMaterialIt
     prefs.setLastLowStockFingerprint(currentFingerprint)
     prefs.setLastLowStockNotifiedTime(now)
 
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        val channel = NotificationChannel(
-            "low_stock_channel",
-            "Low Stock Inventory Alerts",
-            NotificationManager.IMPORTANCE_HIGH
-        ).apply {
-            description = "Notifications for critically low inventory items"
-        }
-        manager.createNotificationChannel(channel)
+    val channel = NotificationChannel(
+        "low_stock_channel",
+        "Low Stock Inventory Alerts",
+        NotificationManager.IMPORTANCE_HIGH
+    ).apply {
+        description = "Notifications for critically low inventory items"
     }
+    manager.createNotificationChannel(channel)
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         if (androidx.core.content.ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -644,17 +639,17 @@ fun getPrimaryColorForTheme(context: Context): Int {
     return try {
         val prefs = AppPreferencesManager(context)
         val accent = prefs.getThemeAccent()
-        if (accent == com.example.infusion_pos.ui.theme.PosAccentOption.CUSTOM) {
+        if (accent == PosAccentOption.CUSTOM) {
             val hex = prefs.getCustomAccentColorHex()
             android.graphics.Color.parseColor(if (hex.startsWith("#")) hex else "#$hex")
         } else {
             when (accent) {
-                com.example.infusion_pos.ui.theme.PosAccentOption.CLASSIC_DARK -> 0xFF2E3B40.toInt()
-                com.example.infusion_pos.ui.theme.PosAccentOption.OCEAN_BLUE -> 0xFF2B6CB0.toInt()
-                com.example.infusion_pos.ui.theme.PosAccentOption.EMERALD_GREEN -> 0xFF2F855A.toInt()
-                com.example.infusion_pos.ui.theme.PosAccentOption.WARM_AMBER -> 0xFFDD6B20.toInt()
-                com.example.infusion_pos.ui.theme.PosAccentOption.KHAKI, com.example.infusion_pos.ui.theme.PosAccentOption.CRIMSON_RED -> 0xFF8C7A6B.toInt()
-                com.example.infusion_pos.ui.theme.PosAccentOption.ROYAL_PURPLE -> 0xFF6B46C1.toInt()
+                PosAccentOption.CLASSIC_DARK -> 0xFF2E3B40.toInt()
+                PosAccentOption.OCEAN_BLUE -> 0xFF2B6CB0.toInt()
+                PosAccentOption.EMERALD_GREEN -> 0xFF2F855A.toInt()
+                PosAccentOption.WARM_AMBER -> 0xFFDD6B20.toInt()
+                PosAccentOption.KHAKI, PosAccentOption.CRIMSON_RED -> 0xFF8C7A6B.toInt()
+                PosAccentOption.ROYAL_PURPLE -> 0xFF6B46C1.toInt()
                 else -> 0xFF2E3B40.toInt()
             }
         }
@@ -804,7 +799,7 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
             }
             try {
                 db.execSQL("UPDATE order_history SET gross_amount = total WHERE (gross_amount = 0.0 OR gross_amount IS NULL) AND total > 0.0")
-                val cursor = db.rawQuery("SELECT id, total, payment_method FROM order_history WHERE total > 0.0", null)
+                val cursor = db.rawQuery("SELECT id, total, payment_method FROM order_history WHERE total > 0.0 AND (gross_amount = 0.0 OR net_amount = 0.0)", null)
                 cursor.use {
                     while (it.moveToNext()) {
                         val recId = it.getInt(0)
@@ -3123,9 +3118,9 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
                     val cloudId = it.getString(9) ?: ""
                     val gross = if (it.getDouble(10) > 0) it.getDouble(10) else totalVal
                     val feeCalc = PaymentFeeCalculator.calculateFee(gross, payMethod)
-                    val feePct = it.getDouble(11)
-                    val feeAmt = it.getDouble(12)
-                    val net = it.getDouble(13)
+                    val feePct = if (it.getDouble(11) > 0) it.getDouble(11) else feeCalc.feePercentage
+                    val feeAmt = if (it.getDouble(12) > 0) it.getDouble(12) else feeCalc.feeAmount
+                    val net = if (it.getDouble(13) > 0) it.getDouble(13) else (gross - feeAmt).coerceAtLeast(0.0)
                     list.add(OrderHistoryItem(id, custName, items, totalVal, payMethod, rawTs, isVoid, cashier, isSynced, cloudId, gross, feePct, feeAmt, net))
                 }
             }
@@ -4292,7 +4287,7 @@ val PosModeOptionSaver = Saver<PosModeOption, String>(
 class MainActivity : ComponentActivity() {
     private lateinit var dbHelper: DatabaseHelper
     private lateinit var prefsManager: AppPreferencesManager
-    private var networkCallback: android.net.ConnectivityManager.NetworkCallback? = null
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -4421,7 +4416,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onNewIntent(intent: android.content.Intent) {
+    override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
     }
@@ -4543,7 +4538,6 @@ fun InfusionPosApp(
     onModeChange: (PosModeOption) -> Unit
 ) {
     val context = LocalContext.current
-    val ctx = context
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     val tabHistory = rememberSaveable(saver = androidx.compose.runtime.saveable.listSaver(
         save = { it.toList() },
