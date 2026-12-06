@@ -176,6 +176,10 @@ object FirestoreSyncManager {
                                 }
                             }
                             if (item.docId.isBlank()) item.docId = doc.id
+                            if (item.id <= 0) {
+                                item.id = item.docId.removePrefix("PROD_").toIntOrNull()
+                                    ?: (kotlin.math.abs(item.name.hashCode()) % 1000000 + 1)
+                            }
                             list.add(item)
                         }
                     } catch (e: Exception) {
@@ -216,6 +220,10 @@ object FirestoreSyncManager {
                         val item = doc.toObject(FirestoreCategory::class.java)
                         if (item != null) {
                             if (item.docId.isBlank()) item.docId = doc.id
+                            if (item.id <= 0) {
+                                item.id = item.docId.removePrefix("CAT_").toIntOrNull()
+                                    ?: (kotlin.math.abs(item.name.hashCode()) % 1000000 + 1)
+                            }
                             list.add(item)
                         }
                     } catch (e: Exception) {
@@ -293,11 +301,50 @@ object FirestoreSyncManager {
                 val list = mutableListOf<FirestoreOrder>()
                 for (doc in snapshots.documents) {
                     try {
-                        val item = doc.toObject(FirestoreOrder::class.java)
-                        if (item != null) {
-                            if (item.id.isBlank()) item.id = doc.id
-                            list.add(item)
+                        var item: FirestoreOrder? = null
+                        try {
+                            item = doc.toObject(FirestoreOrder::class.java)
+                        } catch (e: Exception) {
+                            Log.w("AutoSync", "Direct toObject failed for order ${doc.id}, using fallback parser: ${e.message}")
                         }
+
+                        if (item == null) {
+                            val docIdStr = doc.getString("id") ?: doc.id
+                            val custName = doc.getString("customerName") ?: "Walk-in Customer"
+                            val summary = doc.getString("itemsSummary") ?: ""
+                            val totalVal = doc.getDouble("totalAmount") ?: doc.getDouble("total") ?: doc.getLong("totalAmount")?.toDouble() ?: 0.0
+                            val pay = doc.getString("paymentMethod") ?: "Cash"
+                            val cash = doc.getString("cashierName") ?: "Admin"
+                            val tsVal = doc.getLong("timestamp") ?: doc.getString("timestamp")?.toLongOrNull() ?: System.currentTimeMillis()
+                            val dateFmt = doc.getString("dateFormatted") ?: ""
+                            val voided = doc.getBoolean("isVoided") ?: false
+                            val store = doc.getString("storeId") ?: validStoreId
+                            val term = doc.getString("terminalId") ?: "TERMINAL_POS_01"
+                            val grossVal = doc.getDouble("grossAmount") ?: totalVal
+                            val feePctVal = doc.getDouble("feePercentage") ?: 0.0
+                            val feeAmtVal = doc.getDouble("feeAmount") ?: 0.0
+                            val netVal = doc.getDouble("netAmount") ?: (grossVal - feeAmtVal)
+
+                            item = FirestoreOrder(
+                                id = docIdStr,
+                                customerName = custName,
+                                itemsSummary = summary,
+                                totalAmount = totalVal,
+                                paymentMethod = pay,
+                                cashierName = cash,
+                                timestamp = tsVal,
+                                dateFormatted = dateFmt,
+                                isVoided = voided,
+                                storeId = store,
+                                terminalId = term,
+                                grossAmount = grossVal,
+                                feePercentage = feePctVal,
+                                feeAmount = feeAmtVal,
+                                netAmount = netVal
+                            )
+                        }
+                        if (item.id.isBlank()) item.id = doc.id
+                        list.add(item)
                     } catch (e: Exception) {
                         e.printStackTrace()
                     }

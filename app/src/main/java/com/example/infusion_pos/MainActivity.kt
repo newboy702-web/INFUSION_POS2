@@ -2608,10 +2608,11 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
                             if (it.moveToFirst()) existingId = it.getInt(0)
                         }
                         val isVoidInt = if (co.isVoided) 1 else 0
-                        val displayCashier = if (co.terminalId.isNotBlank() && !co.cashierName.contains(co.terminalId)) {
-                            "${co.cashierName} (${co.terminalId})"
+                        val cleanCashier = if (co.cashierName.isNotBlank()) co.cashierName.substringBefore("(").trim() else "Admin"
+                        val displayCashier = if (co.terminalId.isNotBlank() && !cleanCashier.contains(co.terminalId)) {
+                            "$cleanCashier (${co.terminalId})"
                         } else {
-                            co.cashierName
+                            cleanCashier
                         }
                         val gross = if (co.grossAmount > 0) co.grossAmount else co.totalAmount
                         val feeCalc = PaymentFeeCalculator.calculateFee(gross, co.paymentMethod)
@@ -4739,7 +4740,11 @@ fun InfusionPosApp(
 
         val pReg = com.example.infusion_pos.sync.FirestoreSyncManager.listenToProductsRealtime(storeId) { cloudProducts ->
             scope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                dbHelper.syncProductsFromCloud(cloudProducts)
+                if (cloudProducts.isEmpty() && dbHelper.getAllProducts().isNotEmpty()) {
+                    dbHelper.syncAllSetupToCloud(context)
+                } else {
+                    dbHelper.syncProductsFromCloud(cloudProducts)
+                }
                 withContext(kotlinx.coroutines.Dispatchers.Main) {
                     refreshTrigger++
                 }
@@ -4747,7 +4752,11 @@ fun InfusionPosApp(
         }
         val cReg = com.example.infusion_pos.sync.FirestoreSyncManager.listenToCategoriesRealtime(storeId) { cloudCategories ->
             scope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                dbHelper.syncCategoriesFromCloud(cloudCategories)
+                if (cloudCategories.isEmpty() && dbHelper.getCategories().isNotEmpty()) {
+                    dbHelper.syncAllSetupToCloud(context)
+                } else {
+                    dbHelper.syncCategoriesFromCloud(cloudCategories)
+                }
                 withContext(kotlinx.coroutines.Dispatchers.Main) {
                     refreshTrigger++
                 }

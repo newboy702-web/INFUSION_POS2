@@ -24,6 +24,7 @@ dependencies {
 compose.desktop {
     application {
         mainClass = "com.infusion.desktop.MainKt"
+        javaHome = "C:/Users/lenovo/.gradle/jdks/eclipse_adoptium-17-amd64-windows.2"
         nativeDistributions {
             targetFormats(
                 org.jetbrains.compose.desktop.application.dsl.TargetFormat.Exe,

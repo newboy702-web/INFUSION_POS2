@@ -60,3 +60,20 @@ data class RecipeBOMItem(
     val unit: String,
     val variantType: String = "All"
 )
+
+data class OrderHistoryItem(
+    val id: Int,
+    val customerName: String,
+    val itemsSummary: String,
+    val total: Double,
+    val paymentMethod: String,
+    val timestamp: String,
+    val isVoided: Boolean = false,
+    val cashierName: String = "Admin",
+    val isSynced: Boolean = false,
+    val cloudId: String = "",
+    val grossAmount: Double = total,
+    val feePercentage: Double = 0.0,
+    val feeAmount: Double = 0.0,
+    val netAmount: Double = ((if (grossAmount > 0) grossAmount else total) - feeAmount).coerceAtLeast(0.0)
+)

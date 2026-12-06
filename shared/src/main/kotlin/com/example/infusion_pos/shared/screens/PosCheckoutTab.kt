@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -98,10 +99,12 @@ fun PosCheckoutTab(
     ) {
         val screenWidthDp = maxWidth.value
         val isPortrait = screenWidthDp < 800f
+        val menuPaneWidthDp = if (isPortrait) screenWidthDp else (screenWidthDp * 0.58f)
 
         val categoryColumns = when {
-            screenWidthDp < 600f -> 2
-            screenWidthDp < 900f -> 3
+            menuPaneWidthDp < 320f -> 1
+            menuPaneWidthDp < 520f -> 2
+            menuPaneWidthDp < 750f -> 3
             else -> 4
         }
 
@@ -117,15 +120,27 @@ fun PosCheckoutTab(
                 contentPadding = (12 * uiScale).dp
             ) {
                 Column(modifier = Modifier.fillMaxSize()) {
-                    PosSearchBar(
-                        query = searchQuery,
-                        onQueryChange = { searchQuery = it },
-                        placeholderText = "Search menu items...",
-                        uiScale = uiScale,
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(bottom = (8 * uiScale).dp)
-                    )
+                            .padding(bottom = (8 * uiScale).dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Menu Categories",
+                            fontSize = (18 * uiScale).sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        PosSearchBar(
+                            query = searchQuery,
+                            onQueryChange = { searchQuery = it },
+                            placeholderText = "Search menu it...",
+                            uiScale = uiScale,
+                            modifier = Modifier.width((240 * uiScale).dp)
+                        )
+                    }
 
                     // Touch-Friendly Capsule Category Filters Row
                     LazyRow(
@@ -265,22 +280,14 @@ fun PosCheckoutTab(
                                                     val priceText = if (product.hotPrice > 0 && product.icedPrice > 0) {
                                                         "H:₱${product.hotPrice.toInt()} | I:₱${product.icedPrice.toInt()}"
                                                     } else {
-                                                        "₱${(if (product.hotPrice > 0) product.hotPrice else product.icedPrice).toInt()}"
+                                                        "Price: ₱${(if (product.hotPrice > 0) product.hotPrice else product.icedPrice).toInt()}"
                                                     }
-                                                    Surface(
-                                                        color = MaterialTheme.colorScheme.primaryContainer,
-                                                        shape = OneUiTokens.PillShape,
-                                                        shadowElevation = 0.dp,
-                                                        tonalElevation = 0.dp
-                                                    ) {
-                                                        Text(
-                                                            text = priceText,
-                                                            fontSize = (11.5 * uiScale).sp,
-                                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                            fontWeight = FontWeight.Bold,
-                                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                                        )
-                                                    }
+                                                    Text(
+                                                        text = priceText,
+                                                        fontSize = (12 * uiScale).sp,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        fontWeight = FontWeight.Medium
+                                                    )
                                                 }
                                             }
                                         }
@@ -453,10 +460,10 @@ fun PosCheckoutTab(
                     ) {
                         val grandTotal = cartItems.sumOf { item -> item.qty * item.price }
                         Text(
-                            text = "Total: ₱${grandTotal.toInt()}",
+                            text = "Total: ₱${String.format(java.util.Locale.US, "%.2f", grandTotal)}",
                             fontSize = (22 * uiScale).sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color(0xFF287D55),
                             modifier = Modifier.align(Alignment.End)
                         )
 
@@ -468,22 +475,22 @@ fun PosCheckoutTab(
                         ) {
                             OneUiPillButton(
                                 onClick = onClearCart,
-                                text = "Clear 🗑️",
+                                text = "Clear",
                                 colors = ButtonDefaults.buttonColors(containerColor = PaletteRed, contentColor = Color.White),
                                 height = (48 * uiScale).dp,
                                 modifier = Modifier.weight(1f)
                             )
                             OneUiPillButton(
                                 onClick = onSaveTabClick,
-                                text = "Save 📋",
+                                text = "Save",
                                 colors = ButtonDefaults.buttonColors(containerColor = PaletteAmber, contentColor = Color.White),
                                 height = (48 * uiScale).dp,
                                 modifier = Modifier.weight(1f)
                             )
                             OneUiPillButton(
                                 onClick = onPayClick,
-                                text = "Charge 💳",
-                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = Color.White),
+                                text = "Charge",
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF287D55), contentColor = Color.White),
                                 height = (48 * uiScale).dp,
                                 modifier = Modifier.weight(1.2f)
                             )
