@@ -3,7 +3,10 @@ package com.example.infusion_pos.shared.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -35,12 +38,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlinx.coroutines.launch
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -140,18 +147,39 @@ fun PosCheckoutTab(
                         )
                     }
 
-                    LazyRow(
+                    val categoryScrollState = rememberScrollState()
+                    val categoryCoroutineScope = rememberCoroutineScope()
+
+                    // Touch & Mouse Wheel Scrollable Category Filters Row
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(bottom = (10 * uiScale).dp),
+                            .padding(bottom = (10 * uiScale).dp)
+                            .horizontalScroll(categoryScrollState)
+                            .pointerInput(Unit) {
+                                awaitPointerEventScope {
+                                    while (true) {
+                                        val event = awaitPointerEvent()
+                                        if (event.type == PointerEventType.Scroll) {
+                                            val changes = event.changes
+                                            for (change in changes) {
+                                                val scrollDelta = change.scrollDelta
+                                                val delta = if (scrollDelta.y != 0f) scrollDelta.y else scrollDelta.x
+                                                if (delta != 0f) {
+                                                    categoryCoroutineScope.launch {
+                                                        categoryScrollState.scrollBy(delta * 45f)
+                                                    }
+                                                    change.consume()
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            },
                         horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        items(
-                            items = categoriesList,
-                            key = { catName -> catName },
-                            contentType = { "category_chip" }
-                        ) { catName ->
+                        categoriesList.forEach { catName ->
                             val isSelected = selectedCategoryShortcut == catName
                             FilterChip(
                                 selected = isSelected,

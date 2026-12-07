@@ -16,12 +16,28 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.text.style.TextOverflow
@@ -43,6 +59,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -447,7 +466,19 @@ fun SharedPosScreen(
                             onDeletePendingOrder = { order ->
                                 val pId = order.id
                                 pendingOrders.remove(order)
-                                notificationMessage = "Deleted pending tab for '${order.customerName}'."
+                                notificationMessage = "Cancelled pending order for '${order.customerName}'."
+                                coroutineScope.launch {
+                                    DesktopFirestoreSync.deletePendingOrderFromFirestore(pId, storeIdInput)
+                                }
+                            },
+                            onPayPendingOrder = { order ->
+                                val pId = order.id
+                                cartItems.clear()
+                                cartItems.addAll(parsePendingOrderItems(order, productsList))
+                                pendingOrders.remove(order)
+                                selectedTab = 0
+                                cashTenderedInput = ""
+                                showPayDialog = true
                                 coroutineScope.launch {
                                     DesktopFirestoreSync.deletePendingOrderFromFirestore(pId, storeIdInput)
                                 }
@@ -1145,140 +1176,348 @@ fun SharedLoginScreen(
     }
 }
 
+fun formatOrderTimeAndRelative(timestampStr: String, now: Long = System.currentTimeMillis()): Pair<String, String> {
+    if (timestampStr.isBlank()) return Pair("", "")
+    val dateFormats = listOf(
+        SimpleDateFormat("yyyy-MM-dd hh:mm a", Locale.US),
+        SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US),
+        SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US),
+        SimpleDateFormat("yyyy-MM-dd", Locale.US)
+    )
+    var parsedDate: Date? = null
+    val cleanTs = timestampStr.trim()
+    for (format in dateFormats) {
+        try {
+            val d = format.parse(cleanTs)
+            if (d != null) {
+                parsedDate = d
+                break
+            }
+        } catch (_: Exception) {}
+    }
+
+    if (parsedDate == null) {
+        return Pair(timestampStr, "")
+    }
+
+    val timeFormat = SimpleDateFormat("hh:mm a", Locale.US)
+    val formattedTime = timeFormat.format(parsedDate)
+
+    val diffMs = (now - parsedDate.time).coerceAtLeast(0)
+
+    val elapsedStr = when {
+        diffMs < 45_000 -> "Just now"
+        diffMs < 3600_000 -> {
+            val mins = diffMs / 60_000
+            if (mins <= 1) "1 min ago" else "$mins mins ago"
+        }
+        diffMs < 86400_000 -> {
+            val hours = diffMs / 3600_000
+            val mins = (diffMs % 3600_000) / 60_000
+            if (mins > 0) "${hours}h ${mins}m ago" else "${hours}h ago"
+        }
+        else -> {
+            val days = diffMs / 86400_000
+            if (days <= 1) "1 day ago" else "$days days ago"
+        }
+    }
+
+    return Pair(formattedTime, elapsedStr)
+}
+
 @Composable
 fun SharedPendingTabsView(
     pendingOrders: List<PendingOrder>,
     products: List<Product>,
     onLoadPendingOrder: (PendingOrder) -> Unit,
-    onDeletePendingOrder: (PendingOrder) -> Unit
+    onDeletePendingOrder: (PendingOrder) -> Unit,
+    onPayPendingOrder: (PendingOrder) -> Unit = {}
 ) {
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+        // Header Row with Title and Green Capsule Status
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 12.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Pending & Open Orders", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+            Text(
+                text = "Pending",
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+
             if (pendingOrders.isNotEmpty()) {
                 Surface(
                     color = MaterialTheme.colorScheme.primaryContainer,
-                    shape = RoundedCornerShape(12.dp)
+                    shape = OneUiTokens.PillShape,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
                 ) {
-                    Text(
-                        text = "${pendingOrders.size} ${if (pendingOrders.size == 1) "Order" else "Orders"}",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .background(MaterialTheme.colorScheme.primary, CircleShape)
+                        )
+                        Text(
+                            text = "${pendingOrders.size} ${if (pendingOrders.size == 1) "Order Pending" else "Orders Pending"}",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
                 }
             }
         }
-        Spacer(modifier = Modifier.height(12.dp))
 
         if (pendingOrders.isEmpty()) {
             Box(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        "No pending or open orders.",
-                        fontSize = 15.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Text(
+                    text = "No pending or open orders.",
+                    fontSize = 15.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = FontWeight.Medium
+                )
             }
         } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            val currentTimeMillis = remember { System.currentTimeMillis() }
+
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(
                     items = pendingOrders,
                     key = { order -> order.id },
                     contentType = { "pending_order_item" }
                 ) { order ->
                     val orderItems = remember(order) { parsePendingOrderItems(order, products) }
+                    val (formattedTime, elapsedTime) = remember(order.timestamp, currentTimeMillis) {
+                        formatOrderTimeAndRelative(order.timestamp, currentTimeMillis)
+                    }
+                    val totalQty = remember(orderItems) { orderItems.sumOf { it.qty } }
+
                     Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .border(0.8.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(10.dp)),
+                        modifier = Modifier.fillMaxWidth(),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        shape = RoundedCornerShape(10.dp)
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                        shape = OneUiTokens.FocusBlockShape,
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                     ) {
-                        Column(modifier = Modifier.padding(14.dp)) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            // Header Row 1: Customer Title & Total Price
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Column {
-                                    Text(
-                                        text = order.customerName,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 16.sp,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = "Saved at ${order.timestamp}",
-                                        fontSize = 11.5.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
                                 Text(
-                                    text = "₱${order.totalAmount.toInt()}",
+                                    text = if (order.customerName.startsWith("Customer", ignoreCase = true) || order.customerName.startsWith("Table", ignoreCase = true))
+                                        order.customerName
+                                    else
+                                        "Customer: ${order.customerName}",
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 17.sp,
+                                    fontSize = 15.5.sp,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+
+                                Text(
+                                    text = "₱${String.format(Locale.US, "%.2f", order.totalAmount)}",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 16.5.sp,
                                     color = MaterialTheme.colorScheme.primary
                                 )
                             }
-                            Spacer(modifier = Modifier.height(8.dp))
-                            HorizontalDivider(thickness = 0.5.dp, color = Color.LightGray)
-                            Spacer(modifier = Modifier.height(8.dp))
 
-                            // Order items summary
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                orderItems.forEach { item ->
+                            // Header Row 2: Cashier Badge & Ordered Timestamp
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Person,
+                                        contentDescription = "Cashier",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Text(
+                                        text = "Cashier: ${order.cashierName}",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+
+                                if (elapsedTime.isNotBlank() || formattedTime.isNotBlank()) {
                                     Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
                                         Text(
-                                            "${item.name} (${item.variant}) x${item.qty}",
-                                            fontSize = 13.sp,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Text(
-                                            "₱${(item.qty * item.price).toInt()}",
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.Medium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            text = buildString {
+                                                if (elapsedTime.isNotBlank()) append(elapsedTime)
+                                                if (formattedTime.isNotBlank()) {
+                                                    if (elapsedTime.isNotBlank()) append(" • ")
+                                                    append(formattedTime)
+                                                }
+                                            },
+                                            fontSize = 12.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1
                                         )
                                     }
                                 }
                             }
 
-                            Spacer(modifier = Modifier.height(12.dp))
+                            HorizontalDivider(
+                                thickness = 0.5.dp,
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                            )
 
-                            // Action buttons
+                            // Middle Section: Items Breakdown Box
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+                                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    orderItems.forEach { itemDetail ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Surface(
+                                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
+                                                    shape = OneUiTokens.PillShape
+                                                ) {
+                                                    Text(
+                                                        text = "${itemDetail.qty}x",
+                                                        fontSize = 12.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = MaterialTheme.colorScheme.primary,
+                                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                                    )
+                                                }
+
+                                                Text(
+                                                    text = buildString {
+                                                        append(itemDetail.name)
+                                                        if (itemDetail.variant.isNotBlank()) {
+                                                            append(" (${itemDetail.variant})")
+                                                        }
+                                                    },
+                                                    fontSize = 13.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+
+                                            Text(
+                                                text = "₱${String.format(Locale.US, "%.2f", itemDetail.price * itemDetail.qty)}",
+                                                fontSize = 12.5.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            HorizontalDivider(
+                                thickness = 0.5.dp,
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                            )
+
+                            // Bottom Section: Items Count & Action Buttons
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Button(
-                                    onClick = { onLoadPendingOrder(order) },
-                                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                                    shape = OneUiTokens.PillShape,
-                                    modifier = Modifier.weight(1f).height(38.dp)
-                                ) {
-                                    Text("Load to Checkout", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Text(
+                                    text = "$totalQty ${if (totalQty == 1) "item" else "items"} total",
+                                    fontSize = 12.5.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontWeight = FontWeight.Medium
+                                )
+
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    // 1. Cancel Button (Red)
+                                    Button(
+                                        onClick = { onDeletePendingOrder(order) },
+                                        colors = ButtonDefaults.buttonColors(containerColor = PaletteRed),
+                                        shape = OneUiTokens.PillShape,
+                                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                                        modifier = Modifier.height(38.dp)
+                                    ) {
+                                        Text("Cancel", fontSize = 12.5.sp, color = Color.White, fontWeight = FontWeight.Bold)
+                                    }
+
+                                    // 2. Edit Button (Amber)
+                                    Button(
+                                        onClick = { onLoadPendingOrder(order) },
+                                        colors = ButtonDefaults.buttonColors(containerColor = PaletteAmber),
+                                        shape = OneUiTokens.PillShape,
+                                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                                        modifier = Modifier.height(38.dp)
+                                    ) {
+                                        Text("Edit", fontSize = 12.5.sp, color = Color.White, fontWeight = FontWeight.Bold)
+                                    }
+
+                                    // 3. Charge Button (Green)
+                                    Button(
+                                        onClick = { onPayPendingOrder(order) },
+                                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                                        shape = OneUiTokens.PillShape,
+                                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                                        modifier = Modifier.height(38.dp)
+                                    ) {
+                                        Text("Charge", fontSize = 12.5.sp, color = Color.White, fontWeight = FontWeight.Bold)
+                                    }
                                 }
-                                Button(
-                                    onClick = { onDeletePendingOrder(order) },
-                                    colors = ButtonDefaults.buttonColors(containerColor = PaletteRed),
-                                    shape = OneUiTokens.PillShape,
-                                    modifier = Modifier.weight(0.5f).height(38.dp)
-                                ) {
-                                    Text("Delete", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
                             }
                         }
                     }
@@ -1656,9 +1895,35 @@ fun SharedRecipeBomView(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        // Category Filter Chips Row
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(bomCategoryOptions) { catName ->
+        val bomCatScrollState = rememberScrollState()
+        val bomCatScope = rememberCoroutineScope()
+
+        // Category Filter Chips Row (Scrollable)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(bomCatScrollState)
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            if (event.type == PointerEventType.Scroll) {
+                                val changes = event.changes
+                                for (change in changes) {
+                                    val scrollDelta = change.scrollDelta
+                                    val delta = if (scrollDelta.y != 0f) scrollDelta.y else scrollDelta.x
+                                    if (delta != 0f) {
+                                        bomCatScope.launch { bomCatScrollState.scrollBy(delta * 45f) }
+                                        change.consume()
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            bomCategoryOptions.forEach { catName ->
                 val isSel = selectedCategoryFilter == catName
                 FilterChip(
                     selected = isSel,
@@ -2241,6 +2506,8 @@ fun SharedSettingsView(
     var editingUser by remember { mutableStateOf<User?>(null) }
     var showAddProductDialog by remember { mutableStateOf(false) }
     var showAddCategoryDialog by remember { mutableStateOf(false) }
+    var editingCategory by remember { mutableStateOf<CategoryItem?>(null) }
+    var pendingDeleteCategory by remember { mutableStateOf<CategoryItem?>(null) }
     var editingProduct by remember { mutableStateOf<Product?>(null) }
     var pendingDeleteProduct by remember { mutableStateOf<Product?>(null) }
 
@@ -2262,9 +2529,290 @@ fun SharedSettingsView(
     var selectedCategoryFilter by remember { mutableStateOf("All") }
 
     when (settingsSubScreen) {
-        "PRODUCT_CATALOG" -> {
-            val availableCategoryNames = remember(categories) {
-                listOf("All") + categories.map { it.name }.distinct()
+        "PRODUCT_HUB" -> {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                // Header Bar
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = { settingsSubScreen = "MAIN" }) {
+                        Icon(
+                            imageVector = Icons.Default.ArrowBack,
+                            contentDescription = "Back",
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Product Management",
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+
+                // Card 1: Category Management
+                Card(
+                    shape = OneUiTokens.FocusBlockShape,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(OneUiTokens.FocusBlockShape)
+                        .clickable { settingsSubScreen = "CATEGORIES" }
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            Box(
+                                modifier = Modifier
+                                    .size(42.dp)
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f), CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.List,
+                                    contentDescription = "Category Management",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(16.dp))
+                            Column {
+                                Text(
+                                    text = "Category Management",
+                                    fontSize = 15.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Spacer(modifier = Modifier.height(3.dp))
+                                Text(
+                                    text = "${categories.size} categories configured • Drag to reorder",
+                                    fontSize = 12.5.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        Icon(
+                            imageVector = Icons.Default.KeyboardArrowRight,
+                            contentDescription = "Open",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+
+                // Card 2: Product Management
+                Card(
+                    shape = OneUiTokens.FocusBlockShape,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(OneUiTokens.FocusBlockShape)
+                        .clickable { settingsSubScreen = "PRODUCTS" }
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            Box(
+                                modifier = Modifier
+                                    .size(42.dp)
+                                    .background(Color(0xFFFB8C00).copy(alpha = 0.14f), CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.ShoppingCart,
+                                    contentDescription = "Product Management",
+                                    tint = Color(0xFFFB8C00),
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(16.dp))
+                            Column {
+                                Text(
+                                    text = "Product Management",
+                                    fontSize = 15.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Spacer(modifier = Modifier.height(3.dp))
+                                Text(
+                                    text = "${products.size} menu products • Hot/Iced prices",
+                                    fontSize = 12.5.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        Icon(
+                            imageVector = Icons.Default.KeyboardArrowRight,
+                            contentDescription = "Open",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.weight(1f))
+
+                Button(
+                    onClick = { settingsSubScreen = "MAIN" },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                    shape = OneUiTokens.PillShape,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                ) {
+                    Text("Done", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        "CATEGORIES" -> {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(16.dp)
+            ) {
+                // Header
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { settingsSubScreen = "PRODUCT_HUB" }) {
+                            Icon(
+                                imageVector = Icons.Default.ArrowBack,
+                                contentDescription = "Back",
+                                tint = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Category Management",
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+
+                    OneUiPillButton(
+                        onClick = { showAddCategoryDialog = true },
+                        text = "+ Add Category",
+                        height = 38.dp,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = Color.White
+                        )
+                    )
+                }
+
+                // Category List
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    itemsIndexed(categories) { index, cat ->
+                        Card(
+                            shape = OneUiTokens.FocusBlockShape,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                            modifier = Modifier.fillMaxWidth().clip(OneUiTokens.FocusBlockShape)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "${index + 1}. ${cat.name}",
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f)
+                                )
+
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    IconButton(
+                                        onClick = { editingCategory = cat },
+                                        modifier = Modifier.size(28.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Edit,
+                                            contentDescription = "Edit Category",
+                                            tint = PaletteAmber,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+
+                                    IconButton(
+                                        onClick = { pendingDeleteCategory = cat },
+                                        modifier = Modifier.size(28.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Delete,
+                                            contentDescription = "Delete Category",
+                                            tint = PaletteRed,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+
+                                    Icon(
+                                        imageVector = Icons.Default.Menu,
+                                        contentDescription = "Reorder",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(start = 6.dp).size(20.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        "PRODUCTS" -> {
+            val availableCategoryNames = remember(categories, products) {
+                val list = mutableListOf("All")
+                val configuredCats = categories.map { it.name }
+                val extraCats = products.map { it.category }.distinct()
+                (configuredCats + extraCats).forEach { cat ->
+                    if (cat.isNotBlank() && !list.contains(cat)) {
+                        list.add(cat)
+                    }
+                }
+                list
             }
 
             val filteredProducts = remember(products, productSearchQuery, selectedCategoryFilter) {
@@ -2282,113 +2830,111 @@ fun SharedSettingsView(
                     .fillMaxSize()
                     .padding(16.dp)
             ) {
+                // Header Bar
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        OneUiPillButton(
-                            onClick = { settingsSubScreen = "MAIN" },
-                            text = "← Back to Settings",
-                            height = 38.dp,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                contentColor = MaterialTheme.colorScheme.onSurface
+                        IconButton(onClick = { settingsSubScreen = "PRODUCT_HUB" }) {
+                            Icon(
+                                imageVector = Icons.Default.ArrowBack,
+                                contentDescription = "Back",
+                                tint = MaterialTheme.colorScheme.onSurface
                             )
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            "Product Catalog & Price Management",
-                            fontSize = 18.sp,
+                            text = "Product Management",
+                            fontSize = 20.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                     }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OneUiPillButton(
-                            onClick = { showAddCategoryDialog = true },
-                            text = "+ Add Category",
-                            height = 38.dp,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                contentColor = MaterialTheme.colorScheme.onSurface
-                            )
+                    OneUiPillButton(
+                        onClick = { showAddProductDialog = true },
+                        text = "+ Add Product",
+                        height = 38.dp,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = Color.White
                         )
-                        OneUiPillButton(
-                            onClick = { showAddProductDialog = true },
-                            text = "+ Add Product",
-                            height = 38.dp,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.primary,
-                                contentColor = Color.White
-                            )
-                        )
-                    }
+                    )
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
-
+                // Search Bar
                 PosSearchBar(
                     query = productSearchQuery,
                     onQueryChange = { productSearchQuery = it },
-                    placeholderText = "Search products by name or category...",
+                    placeholderText = "Search products or categories...",
                     uiScale = 1.0f,
                     modifier = Modifier.fillMaxWidth()
                 )
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(availableCategoryNames) { catName ->
+                // Category Filter Pills Row
+                val prodCatScrollState = rememberScrollState()
+                val prodCatScope = rememberCoroutineScope()
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(prodCatScrollState)
+                        .pointerInput(Unit) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    if (event.type == PointerEventType.Scroll) {
+                                        val changes = event.changes
+                                        for (change in changes) {
+                                            val scrollDelta = change.scrollDelta
+                                            val delta = if (scrollDelta.y != 0f) scrollDelta.y else scrollDelta.x
+                                            if (delta != 0f) {
+                                                prodCatScope.launch { prodCatScrollState.scrollBy(delta * 45f) }
+                                                change.consume()
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    availableCategoryNames.forEach { catName ->
+                        val count = if (catName == "All") {
+                            products.size
+                        } else {
+                            products.count { it.category.equals(catName, ignoreCase = true) }
+                        }
                         val isSel = selectedCategoryFilter == catName
+                        val labelText = if (catName == "All") "All ($count)" else "$catName ($count)"
+
                         FilterChip(
                             selected = isSel,
                             onClick = { selectedCategoryFilter = catName },
-                            label = { Text(catName, fontSize = 12.sp, fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium) },
+                            label = { Text(labelText, fontSize = 12.5.sp, fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium) },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                selectedLabelColor = Color.White
+                                selectedLabelColor = Color.White,
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                                labelColor = MaterialTheme.colorScheme.onSurface
                             ),
                             shape = OneUiTokens.PillShape,
-                            modifier = Modifier.height(34.dp)
+                            modifier = Modifier.height(36.dp),
+                            border = null
                         )
                     }
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                FocusBlockCard(title = "Categories Manager (${categories.size})") {
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.padding(vertical = 4.dp)
-                    ) {
-                        items(categories) { cat ->
-                            Surface(
-                                color = MaterialTheme.colorScheme.surfaceVariant,
-                                shape = OneUiTokens.PillShape
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(cat.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        "✕",
-                                        fontSize = 12.sp,
-                                        color = PaletteRed,
-                                        modifier = Modifier.clickable { onDeleteCategory(cat.id) }
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
+                // Products List
                 if (filteredProducts.isEmpty()) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Text("No products found matching your search.", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -2402,42 +2948,53 @@ fun SharedSettingsView(
                             items = filteredProducts,
                             key = { prod -> prod.id }
                         ) { prod ->
-                            Surface(
-                                color = MaterialTheme.colorScheme.surface,
-                                shape = RoundedCornerShape(8.dp),
-                                border = BorderStroke(0.8.dp, Color.LightGray),
-                                modifier = Modifier.fillMaxWidth()
+                            Card(
+                                shape = OneUiTokens.FocusBlockShape,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                                modifier = Modifier.fillMaxWidth().clip(OneUiTokens.FocusBlockShape)
                             ) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                        .padding(horizontal = 16.dp, vertical = 14.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text(prod.name, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface)
+                                        Text(prod.name, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface)
                                         val priceText = if (prod.hotPrice > 0 && prod.icedPrice > 0) {
                                             "Hot: ₱${prod.hotPrice.toInt()} | Iced: ₱${prod.icedPrice.toInt()}"
                                         } else {
                                             "Price: ₱${(if (prod.hotPrice > 0) prod.hotPrice else prod.icedPrice).toInt()}"
                                         }
-                                        Text("Category: ${prod.category} • $priceText", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("${prod.category} — $priceText", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
 
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        OneUiPillButton(
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        IconButton(
                                             onClick = { editingProduct = prod },
-                                            text = "Edit Price & Details",
-                                            height = 36.dp,
-                                            colors = ButtonDefaults.buttonColors(containerColor = PaletteAmber, contentColor = Color.White)
-                                        )
-                                        OneUiPillButton(
+                                            modifier = Modifier.size(28.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Edit,
+                                                contentDescription = "Edit Product",
+                                                tint = PaletteAmber,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                        IconButton(
                                             onClick = { pendingDeleteProduct = prod },
-                                            text = "Delete",
-                                            height = 36.dp,
-                                            colors = ButtonDefaults.buttonColors(containerColor = PaletteRed, contentColor = Color.White)
-                                        )
+                                            modifier = Modifier.size(28.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Delete,
+                                                contentDescription = "Delete Product",
+                                                tint = PaletteRed,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -2445,6 +3002,7 @@ fun SharedSettingsView(
                     }
                 }
             }
+        }
         }
         "USERS" -> {
             Column(
@@ -3048,146 +3606,168 @@ fun SharedSettingsView(
             }
         }
         else -> {
-            // Main Settings Navigation Hub Listing All 8 Sections
+            // Main Settings Navigation Hub Matching Android App Design
             LazyColumn(
                 modifier = Modifier.fillMaxSize().padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                // Helper composable for matching Android Settings item
+                @Composable
+                fun SettingsItemCard(
+                    title: String,
+                    subtitle: String,
+                    iconVector: androidx.compose.ui.graphics.vector.ImageVector,
+                    iconColor: Color,
+                    onClick: () -> Unit
+                ) {
+                    Card(
+                        shape = OneUiTokens.FocusBlockShape,
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(OneUiTokens.FocusBlockShape)
+                            .clickable { onClick() }
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(42.dp)
+                                        .background(iconColor.copy(alpha = 0.14f), CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = iconVector,
+                                        contentDescription = title,
+                                        tint = iconColor,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(16.dp))
+                                Column {
+                                    Text(
+                                        text = title,
+                                        fontSize = 14.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = subtitle,
+                                        fontSize = 12.5.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            Icon(
+                                imageVector = Icons.Default.KeyboardArrowRight,
+                                contentDescription = "Open",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                }
+
                 // 1. User Management
                 item {
-                    FocusBlockCard(
-                        title = "User & Cashier Management",
-                        modifier = Modifier.clickable { settingsSubScreen = "USERS" }
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("${usersList.size} active system users & cashiers", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text("›", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
+                    SettingsItemCard(
+                        title = "User Management",
+                        subtitle = "${usersList.size} active users",
+                        iconVector = Icons.Default.Person,
+                        iconColor = Color(0xFF00897B),
+                        onClick = { settingsSubScreen = "USERS" }
+                    )
                 }
 
-                // 2. Connections Setup
+                // 2. Connections
                 item {
-                    FocusBlockCard(
-                        title = "Connections & Hardware Setup",
-                        modifier = Modifier.clickable { settingsSubScreen = "CONNECTIONS" }
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("Thermal Printer Setup • Cloud Sync Configuration", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text("›", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
+                    SettingsItemCard(
+                        title = "Connections",
+                        subtitle = "Wi-Fi Printer • Cloud Sync ON",
+                        iconVector = Icons.Default.Share,
+                        iconColor = Color(0xFF1E88E5),
+                        onClick = { settingsSubScreen = "CONNECTIONS" }
+                    )
                 }
 
-                // 3. Reports & Data Export
+                // 3. Reports
                 item {
-                    FocusBlockCard(
-                        title = "Reports & Data Export",
-                        modifier = Modifier.clickable { settingsSubScreen = "EXPORT" }
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("Sales reports, item summaries & database exports", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text("›", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
+                    SettingsItemCard(
+                        title = "Reports",
+                        subtitle = "Database backup & reports",
+                        iconVector = Icons.Default.Edit,
+                        iconColor = Color(0xFF5E35B1),
+                        onClick = { settingsSubScreen = "EXPORT" }
+                    )
                 }
 
                 // 4. Product Management
                 item {
-                    FocusBlockCard(
-                        title = "Product Management & Catalog",
-                        modifier = Modifier.clickable { settingsSubScreen = "PRODUCT_CATALOG" }
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("${categories.size} Categories • ${products.size} Menu Products registered", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text("›", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
+                    SettingsItemCard(
+                        title = "Product Management",
+                        subtitle = "${products.size} menu items & categories",
+                        iconVector = Icons.Default.ShoppingCart,
+                        iconColor = Color(0xFFFB8C00),
+                        onClick = { settingsSubScreen = "PRODUCT_HUB" }
+                    )
                 }
 
                 // 5. Sound and Vibrations
                 item {
-                    FocusBlockCard(
-                        title = "Sound and Audio Alerts",
-                        modifier = Modifier.clickable { settingsSubScreen = "NOTIFICATION_SOUND" }
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            val soundStatus = if (soundEffectsEnabled) "Sound ON ($selectedSoundChoice)" else "Sound OFF"
-                            Text(soundStatus, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text("›", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
+                    val soundStatus = if (soundEffectsEnabled) "Sound & Vibration ON" else "Sound & Vibration OFF"
+                    SettingsItemCard(
+                        title = "Sound and Vibrations",
+                        subtitle = "System Default • $soundStatus",
+                        iconVector = Icons.Default.Notifications,
+                        iconColor = Color(0xFF2E7D32),
+                        onClick = { settingsSubScreen = "NOTIFICATION_SOUND" }
+                    )
                 }
 
                 // 6. Appearance
                 item {
-                    FocusBlockCard(
-                        title = "Appearance & UI Customization",
-                        modifier = Modifier.clickable { settingsSubScreen = "APPEARANCE" }
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("${selectedMode.name} Theme Mode • ${selectedAccent.name} Color Accent", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text("›", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
+                    val modeText = if (selectedMode.name.contains("DARK")) "Dark" else "Light"
+                    val accentText = selectedAccent.name.lowercase().split("_").joinToString(" ") { c -> c.replaceFirstChar { it.uppercase() } }
+                    SettingsItemCard(
+                        title = "Appearance",
+                        subtitle = "$modeText • $accentText • Medium",
+                        iconVector = Icons.Default.Settings,
+                        iconColor = Color(0xFFE91E63),
+                        onClick = { settingsSubScreen = "APPEARANCE" }
+                    )
                 }
 
                 // 7. Recycle Bin
                 item {
-                    FocusBlockCard(
+                    SettingsItemCard(
                         title = "Recycle Bin",
-                        modifier = Modifier.clickable { settingsSubScreen = "RECYCLE_BIN" }
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("${deletedProducts.size} deleted items in trash", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text("›", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
+                        subtitle = "Deleted items & categories",
+                        iconVector = Icons.Default.Delete,
+                        iconColor = Color(0xFFFFB300),
+                        onClick = { settingsSubScreen = "RECYCLE_BIN" }
+                    )
                 }
 
                 // 8. About
                 item {
-                    FocusBlockCard(
-                        title = "About Infusion POS System",
-                        modifier = Modifier.clickable { settingsSubScreen = "ABOUT" }
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("Version 1.0.0 • System Health & Status", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text("›", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
+                    SettingsItemCard(
+                        title = "About",
+                        subtitle = "Version 6.0.3",
+                        iconVector = Icons.Default.Info,
+                        iconColor = Color(0xFF546E7A),
+                        onClick = { settingsSubScreen = "ABOUT" }
+                    )
                 }
             }
         }
@@ -3449,8 +4029,34 @@ fun SharedSettingsView(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(availableCategoryNames) { catName ->
+                val prodCatScrollState2 = rememberScrollState()
+                val prodCatScope2 = rememberCoroutineScope()
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(prodCatScrollState2)
+                        .pointerInput(Unit) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    if (event.type == PointerEventType.Scroll) {
+                                        val changes = event.changes
+                                        for (change in changes) {
+                                            val scrollDelta = change.scrollDelta
+                                            val delta = if (scrollDelta.y != 0f) scrollDelta.y else scrollDelta.x
+                                            if (delta != 0f) {
+                                                prodCatScope2.launch { prodCatScrollState2.scrollBy(delta * 45f) }
+                                                change.consume()
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    availableCategoryNames.forEach { catName ->
                         val isSel = selectedCategoryFilter == catName
                         FilterChip(
                             selected = isSel,
@@ -3884,7 +4490,7 @@ fun SharedSettingsView(
                 item {
                     FocusBlockCard(
                         title = "Product Catalog Management",
-                        modifier = Modifier.clickable { settingsSubScreen = "PRODUCT_CATALOG" }
+                        modifier = Modifier.clickable { settingsSubScreen = "PRODUCT_HUB" }
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -3896,7 +4502,7 @@ fun SharedSettingsView(
                                 Text("${categories.size} Categories • ${products.size} Menu Products registered", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             OneUiPillButton(
-                                onClick = { settingsSubScreen = "PRODUCT_CATALOG" },
+                                onClick = { settingsSubScreen = "PRODUCT_HUB" },
                                 text = "Manage Products & Prices →",
                                 height = 38.dp
                             )
