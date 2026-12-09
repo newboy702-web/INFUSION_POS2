@@ -3219,81 +3219,48 @@ fun SharedInventoryView(
         list
     }
 
-    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        // Top Header Row with Title & Add Item Button
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            PosSearchBar(
-                query = searchQuery,
-                onQueryChange = { searchQuery = it },
-                placeholderText = "Search inventory items or SKU...",
-                uiScale = 1.0f,
-                modifier = Modifier.weight(1f)
+            Text(
+                text = "Inventory",
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
             )
-            Spacer(modifier = Modifier.width(12.dp))
+
             Button(
                 onClick = { showAddDialog = true },
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                shape = RoundedCornerShape(6.dp),
-                modifier = Modifier.height(42.dp)
+                shape = OneUiTokens.PillShape,
+                modifier = Modifier.height(38.dp)
             ) {
-                Text("+ Add Material", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                Icon(
+                    painter = painterResource("drawable/add.xml"),
+                    contentDescription = "Add Item",
+                    tint = Color.White,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("+ Add Item", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color.White)
             }
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
-
-        // Inventory Financial & Stock Summary Banner
-        val lowStockCount = remember(rawMaterials) { rawMaterials.count { it.stockQty <= it.minStockAlert } }
-        val totalValuation = remember(rawMaterials) { rawMaterials.sumOf { it.stockQty * it.costPrice } }
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(14.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text("Inventory Stock & Valuation Summary", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                    Text("${rawMaterials.size} Total Materials • Total Stock Valuation: ₱${String.format(Locale.US, "%.2f", totalValuation)}", fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-
-                if (lowStockCount > 0) {
-                    Surface(
-                        color = PaletteRed.copy(alpha = 0.15f),
-                        shape = RoundedCornerShape(6.dp)
-                    ) {
-                        Text(
-                            text = "$lowStockCount LOW STOCK ALERT${if (lowStockCount > 1) "S" else ""}",
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = PaletteRed,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                        )
-                    }
-                } else {
-                    Surface(
-                        color = PaletteGreen.copy(alpha = 0.15f),
-                        shape = RoundedCornerShape(6.dp)
-                    ) {
-                        Text(
-                            text = "ALL STOCKS HEALTHY",
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = PaletteGreen,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                        )
-                    }
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
+        // Search Bar Spanning Width
+        PosSearchBar(
+            query = searchQuery,
+            onQueryChange = { searchQuery = it },
+            placeholderText = "Search SKU, item name, or category...",
+            uiScale = 1.0f,
+            modifier = Modifier.fillMaxWidth()
+        )
 
         // Category Filter Chips
         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -3316,79 +3283,192 @@ fun SharedInventoryView(
             }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
-
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(
-                items = filteredMaterials,
-                key = { mat -> mat.id },
-                contentType = { "inventory_material_item" }
-            ) { mat ->
-                val isLowStock = mat.stockQty <= mat.minStockAlert
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(
-                            0.8.dp,
-                            if (isLowStock) PaletteRed.copy(alpha = 0.8f) else Color.LightGray,
-                            RoundedCornerShape(8.dp)
-                        ),
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (isLowStock) PaletteRed.copy(alpha = 0.05f) else MaterialTheme.colorScheme.surfaceVariant
-                    )
+        // High Density Inventory Table Container
+        Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            shape = OneUiTokens.FocusBlockShape,
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+            modifier = Modifier.fillMaxWidth().weight(1f)
+        ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                // Table Column Header Row
+                Surface(
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(mat.name, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface)
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Surface(
-                                    color = if (isLowStock) PaletteRed else PaletteGreen,
-                                    shape = RoundedCornerShape(10.dp)
-                                ) {
-                                    Text(
-                                        text = if (isLowStock) "LOW STOCK" else "IN STOCK",
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color.White,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                    )
-                                }
-                            }
-                            Text("Category: ${mat.category} • SKU: ${mat.sku.ifBlank { "N/A" }}", fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text("Stock Level: ${mat.stockQty} ${mat.unit} (Alert threshold: ${mat.minStockAlert} ${mat.unit}) • Cost: ₱${mat.costPrice}/${mat.unit}", fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
+                        Text("SKU / Item ID", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1.0f))
+                        Text("Item Name", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1.4f))
+                        Text("Category", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1.3f))
+                        Text("Unit", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(0.6f))
+                        Text("Current Stock", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1.0f))
+                        Text("Reorder Threshold", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1.2f))
+                        Text("Unit Cost", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1.0f))
+                        Text("Status", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1.1f))
+                        Text("Actions", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(0.8f))
+                    }
+                }
 
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Button(
-                                onClick = { restockingMaterial = mat },
-                                colors = ButtonDefaults.buttonColors(containerColor = PaletteGreen),
-                                shape = RoundedCornerShape(4.dp),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                modifier = Modifier.height(36.dp)
-                            ) {
-                                Text("Restock", fontSize = 12.sp, color = Color.White, fontWeight = FontWeight.Bold)
-                            }
-                            OutlinedButton(
-                                onClick = { editingMaterial = mat },
-                                shape = RoundedCornerShape(4.dp),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                modifier = Modifier.height(36.dp)
-                            ) {
-                                Text("Edit", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                            }
-                            Button(
-                                onClick = { pendingDeleteMaterial = mat },
-                                colors = ButtonDefaults.buttonColors(containerColor = PaletteRed),
-                                shape = RoundedCornerShape(4.dp),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                modifier = Modifier.height(36.dp)
-                            ) {
-                                Text("Delete", fontSize = 12.sp, color = Color.White, fontWeight = FontWeight.Bold)
+                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+
+                if (filteredMaterials.isEmpty()) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text("No inventory items found.", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                } else {
+                    LazyColumn(modifier = Modifier.fillMaxSize()) {
+                        items(
+                            items = filteredMaterials,
+                            key = { mat -> mat.id },
+                            contentType = { "inventory_table_row" }
+                        ) { mat ->
+                            val isOut = mat.stockQty <= 0.0
+                            val isLow = !isOut && mat.stockQty <= mat.minStockAlert
+
+                            val formattedSku = mat.sku.ifBlank { "RAW-${String.format(Locale.US, "%03d", mat.id)}" }
+                            val formattedStock = if (mat.stockQty % 1.0 == 0.0) "${mat.stockQty.toInt()}" else String.format(Locale.US, "%.1f", mat.stockQty)
+                            val formattedThreshold = if (mat.minStockAlert % 1.0 == 0.0) "${mat.minStockAlert.toInt()} ${mat.unit}" else "${mat.minStockAlert} ${mat.unit}"
+                            val formattedCost = if (mat.costPrice > 0.0) "₱${String.format(Locale.US, "%.2f", mat.costPrice)}" else "—"
+
+                            Column {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    // SKU / Item ID
+                                    Text(
+                                        text = formattedSku,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.weight(1.0f)
+                                    )
+
+                                    // Item Name
+                                    Text(
+                                        text = mat.name,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.weight(1.4f)
+                                    )
+
+                                    // Category
+                                    Box(modifier = Modifier.weight(1.3f)) {
+                                        Surface(
+                                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                                            shape = OneUiTokens.PillShape
+                                        ) {
+                                            Text(
+                                                text = "${mat.category} ›",
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                            )
+                                        }
+                                    }
+
+                                    // Unit
+                                    Text(
+                                        text = mat.unit,
+                                        fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.weight(0.6f)
+                                    )
+
+                                    // Current Stock
+                                    Text(
+                                        text = formattedStock,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isOut || isLow) PaletteRed else MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.weight(1.0f)
+                                    )
+
+                                    // Reorder Threshold
+                                    Text(
+                                        text = formattedThreshold,
+                                        fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.weight(1.2f)
+                                    )
+
+                                    // Unit Cost
+                                    Text(
+                                        text = formattedCost,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = if (mat.costPrice > 0.0) FontWeight.Bold else FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.weight(1.0f)
+                                    )
+
+                                    // Status Badge
+                                    Box(modifier = Modifier.weight(1.1f)) {
+                                        val statusText = when {
+                                            isOut -> "Out of Stock"
+                                            isLow -> "Low Stock"
+                                            else -> "In Stock"
+                                        }
+                                        val statusBg = when {
+                                            isOut -> PaletteRed
+                                            isLow -> PaletteAmber
+                                            else -> PaletteGreen
+                                        }
+
+                                        Surface(
+                                            color = statusBg,
+                                            shape = OneUiTokens.PillShape
+                                        ) {
+                                            Text(
+                                                text = statusText,
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color.White,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                            )
+                                        }
+                                    }
+
+                                    // Actions (Restock + Edit)
+                                    Row(
+                                        modifier = Modifier.weight(0.8f),
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        IconButton(
+                                            onClick = { restockingMaterial = mat },
+                                            modifier = Modifier.size(28.dp)
+                                        ) {
+                                            Icon(
+                                                painter = painterResource("drawable/add.xml"),
+                                                contentDescription = "Stock In / Restock",
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+
+                                        IconButton(
+                                            onClick = { editingMaterial = mat },
+                                            modifier = Modifier.size(28.dp)
+                                        ) {
+                                            Icon(
+                                                painter = painterResource("drawable/edit.xml"),
+                                                contentDescription = "Edit Item",
+                                                tint = PaletteAmber,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+                                }
+
+                                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                             }
                         }
                     }
@@ -3396,6 +3476,7 @@ fun SharedInventoryView(
             }
         }
     }
+
 
     // Modal: Add New Material
     if (showAddDialog) {
