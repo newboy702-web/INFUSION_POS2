@@ -1,5 +1,6 @@
 package com.example.infusion_pos.shared.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -143,9 +144,9 @@ fun PosCheckoutTab(
                         PosSearchBar(
                             query = searchQuery,
                             onQueryChange = { searchQuery = it },
-                            placeholderText = "Search menu it...",
+                            placeholderText = "Search menu items or categories...",
                             uiScale = uiScale,
-                            modifier = Modifier.width((240 * uiScale).dp)
+                            modifier = Modifier.width((320 * uiScale).dp)
                         )
                     }
 
@@ -183,25 +184,20 @@ fun PosCheckoutTab(
                     ) {
                         categoriesList.forEach { catName ->
                             val isSelected = selectedCategoryShortcut == catName
-                            FilterChip(
-                                selected = isSelected,
+                            Surface(
                                 onClick = { selectedCategoryShortcut = catName },
-                                label = {
-                                    Text(
-                                        text = if (catName == "All") "All Items" else catName,
-                                        fontSize = (14 * uiScale).sp,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                                    )
-                                },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                    selectedLabelColor = Color.White,
-                                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                    labelColor = MaterialTheme.colorScheme.onSurface
-                                ),
                                 shape = OneUiTokens.PillShape,
-                                modifier = Modifier.height((38 * uiScale).dp)
-                            )
+                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)
+                            ) {
+                                Text(
+                                    text = if (catName == "All") "All Items" else catName,
+                                    fontSize = (13.5 * uiScale).sp,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.padding(horizontal = (14 * uiScale).dp, vertical = (8 * uiScale).dp)
+                                )
+                            }
                         }
                     }
 

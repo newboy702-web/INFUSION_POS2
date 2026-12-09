@@ -32,12 +32,14 @@ data class User(
     val role: String,
     val fullName: String,
     val themeAccent: String = "CLASSIC_DARK",
-    val themeMode: String = "LIGHT"
+    val themeMode: String = "LIGHT",
+    val passwordHash: String = ""
 )
 
 data class CategoryItem(
     val id: Int,
-    val name: String
+    val name: String,
+    val sortOrder: Int = 0
 )
 
 data class RawMaterialItem(

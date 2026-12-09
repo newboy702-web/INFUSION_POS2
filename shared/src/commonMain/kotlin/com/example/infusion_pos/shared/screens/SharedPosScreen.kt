@@ -102,6 +102,12 @@ import com.example.infusion_pos.shared.theme.AccentColorPresets
 import com.example.infusion_pos.shared.theme.InfusionTheme
 import com.example.infusion_pos.shared.theme.PaletteAmber
 import com.example.infusion_pos.shared.theme.PaletteGreen
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.ui.zIndex
 import com.example.infusion_pos.shared.theme.PaletteRed
 import com.example.infusion_pos.shared.theme.PosAccentOption
 import com.example.infusion_pos.shared.theme.PosModeOption
@@ -237,41 +243,74 @@ fun SharedPosScreen(
         }
     }
 
+    LaunchedEffect(Unit) {
+        com.example.infusion_pos.shared.sync.DesktopOrderBroadcastManager.startListening { newOrder ->
+            val idx = pendingOrders.indexOfFirst { it.id == newOrder.id }
+            if (idx >= 0) {
+                pendingOrders[idx] = newOrder
+            } else {
+                pendingOrders.add(0, newOrder)
+            }
+            notificationMessage = "🔔 New pending order received for '${newOrder.customerName}'!"
+        }
+    }
+
     LaunchedEffect(cloudSyncEnabled, storeIdInput, serverBaseUrlInput, apiKeyInput) {
         if (cloudSyncEnabled) {
-            while (true) {
-                try {
-                    val fetchedPending = DesktopFirestoreSync.fetchPendingOrdersFromFirestore(
-                        storeId = storeIdInput,
-                        apiKey = apiKeyInput,
-                        baseUrl = serverBaseUrlInput
-                    )
-                    fetchedPending.forEach { po ->
-                        val idx = pendingOrders.indexOfFirst { it.id == po.id }
-                        if (idx >= 0) {
-                            pendingOrders[idx] = po
-                        } else {
-                            pendingOrders.add(0, po)
+            // Dedicated high-frequency coroutine loop for Real-Time Pending Orders Sync
+            launch {
+                while (true) {
+                    try {
+                        val fetchedPending = DesktopFirestoreSync.fetchPendingOrdersFromFirestore(
+                            storeId = storeIdInput,
+                            apiKey = apiKeyInput,
+                            baseUrl = serverBaseUrlInput
+                        )
+                        if (fetchedPending != null) {
+                            val cloudIds = fetchedPending.map { it.id }.toSet()
+                            // Remove local pending orders no longer on Cloud
+                            pendingOrders.removeAll { local -> local.id !in cloudIds }
+                            // Add or update pending orders from Cloud
+                            fetchedPending.forEach { po ->
+                                val idx = pendingOrders.indexOfFirst { it.id == po.id }
+                                if (idx >= 0) {
+                                    if (pendingOrders[idx] != po) {
+                                        pendingOrders[idx] = po
+                                    }
+                                } else {
+                                    pendingOrders.add(0, po)
+                                }
+                            }
                         }
+                    } catch (e: Exception) {
+                        e.printStackTrace()
                     }
-
-                    val fetchedOrders = DesktopFirestoreSync.fetchOrdersFromFirestore(
-                        storeId = storeIdInput,
-                        apiKey = apiKeyInput,
-                        baseUrl = serverBaseUrlInput
-                    )
-                    fetchedOrders.forEach { fo ->
-                        val idx = orderHistoryList.indexOfFirst { it.id == fo.id }
-                        if (idx >= 0) {
-                            orderHistoryList[idx] = fo
-                        } else {
-                            orderHistoryList.add(0, fo)
-                        }
-                    }
-                } catch (e: Exception) {
-                    e.printStackTrace()
+                    kotlinx.coroutines.delay(2000L)
                 }
-                kotlinx.coroutines.delay(8000L)
+            }
+
+            // Secondary loop for Order History Sync
+            launch {
+                while (true) {
+                    try {
+                        val fetchedOrders = DesktopFirestoreSync.fetchOrdersFromFirestore(
+                            storeId = storeIdInput,
+                            apiKey = apiKeyInput,
+                            baseUrl = serverBaseUrlInput
+                        )
+                        fetchedOrders.forEach { fo ->
+                            val idx = orderHistoryList.indexOfFirst { it.id == fo.id }
+                            if (idx >= 0) {
+                                orderHistoryList[idx] = fo
+                            } else {
+                                orderHistoryList.add(0, fo)
+                            }
+                        }
+                    } catch (e: Exception) {
+                        e.printStackTrace()
+                    }
+                    kotlinx.coroutines.delay(5000L)
+                }
             }
         }
     }
@@ -389,25 +428,6 @@ fun SharedPosScreen(
                             }
                         }
                     }
-
-                // Notification Toast / Alert Banner
-                notificationMessage?.let { msg ->
-                    Surface(
-                        color = PaletteGreen,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { notificationMessage = null }
-                    ) {
-                        Text(
-                            text = msg,
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.5.sp,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(8.dp)
-                        )
-                    }
-                }
 
                 // Main Content Body based on Selected Tab
                 Box(
@@ -660,6 +680,49 @@ fun SharedPosScreen(
                             },
                             onShowNotification = { notificationMessage = it }
                         )
+                    }
+
+                    // Floating Pop-up Style Notification Toast
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = notificationMessage != null,
+                        enter = fadeIn() + slideInVertically(initialOffsetY = { -it }),
+                        exit = fadeOut() + slideOutVertically(targetOffsetY = { -it }),
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = 16.dp)
+                            .zIndex(100f)
+                    ) {
+                        notificationMessage?.let { msg ->
+                            Surface(
+                                color = PaletteGreen,
+                                shape = RoundedCornerShape(24.dp),
+                                shadowElevation = 8.dp,
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.35f)),
+                                modifier = Modifier
+                                    .padding(horizontal = 24.dp)
+                                    .clickable { notificationMessage = null }
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
+                                ) {
+                                    Text(
+                                        text = "✓",
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 15.sp
+                                    )
+                                    Text(
+                                        text = msg,
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.5.sp,
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -940,6 +1003,10 @@ fun SharedPosScreen(
                                 )
                                 pendingOrders.add(0, newOrder)
                                 notificationMessage = "Pending tab saved for '${customerNameInput.trim()}'!"
+                                coroutineScope.launch {
+                                    DesktopFirestoreSync.syncPendingOrderToFirestore(newOrder, user?.fullName ?: "Admin", storeIdInput, apiKeyInput, serverBaseUrlInput)
+                                    com.example.infusion_pos.shared.sync.DesktopOrderBroadcastManager.sendOrderBroadcast(newOrder)
+                                }
                                 cartItems.clear()
                                 customerNameInput = ""
                                 showSaveDialog = false
@@ -971,7 +1038,7 @@ fun parsePendingOrderItems(order: PendingOrder, products: List<Product>): List<C
             val pId = sub[0].toIntOrNull() ?: 0
             val qty = sub[1].toIntOrNull() ?: 1
             val variant = if (sub.size >= 3) sub[2] else "Hot"
-            val product = products.find { it.id == pId }
+            val product = products.find { it.id == pId || it.name.trim().equals(sub[0].trim(), ignoreCase = true) }
             if (product != null) {
                 val price = if (variant == "Hot") product.hotPrice else product.icedPrice
                 items.add(CartItem(product.id, product.name, variant, qty, price))
@@ -3255,7 +3322,7 @@ fun SharedSettingsView(
                                     apiKey = apiKeyInput,
                                     baseUrl = serverBaseUrlInput
                                 )
-                                fetchedPending.forEach { po ->
+                                fetchedPending?.forEach { po ->
                                     val idx = pendingOrders.indexOfFirst { it.id == po.id }
                                     val mutList = pendingOrders as? MutableList<PendingOrder>
                                     if (idx >= 0 && mutList != null) {
@@ -3289,7 +3356,7 @@ fun SharedSettingsView(
                                 pendingOrders.forEach { pending ->
                                     DesktopFirestoreSync.syncPendingOrderToFirestore(pending, "Admin", storeIdInput, apiKeyInput, serverBaseUrlInput)
                                 }
-                                onShowNotification("Synced! Pulled ${fetchedPending.size} pending tabs & ${fetchedOrders.size} sales orders.")
+                                onShowNotification("Synced! Pulled ${fetchedPending?.size ?: 0} pending tabs & ${fetchedOrders.size} sales orders.")
                             }
                         },
                         text = "Sync Now with Cloud",

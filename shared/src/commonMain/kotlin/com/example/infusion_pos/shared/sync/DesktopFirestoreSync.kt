@@ -57,37 +57,71 @@ object DesktopFirestoreSync {
         val cleanPath = if (path.startsWith("/")) path else "/$path"
         val separator = if (cleanPath.contains("?")) "&" else "?"
 
-        val queryParams = "pageSize=300"
-        val paramString = "$separator$queryParams"
-        val keySeparator = "&"
-
         return if (effectiveUrl.contains("firestore.googleapis.com") && !effectiveKey.startsWith("Bearer", ignoreCase = true)) {
-            "$effectiveUrl$cleanPath$paramString${keySeparator}key=$effectiveKey"
+            "$effectiveUrl$cleanPath${separator}key=$effectiveKey"
         } else {
-            "$effectiveUrl$cleanPath$paramString"
+            "$effectiveUrl$cleanPath"
         }
     }
 
     private fun splitFirestoreDocuments(jsonResponse: String): List<String> {
         if (jsonResponse.isBlank()) return emptyList()
+        val documents = mutableListOf<String>()
 
-        val docMarkerRegex = Regex("""(?=\s*\{\s*"name"\s*:\s*"(?:projects|databases|stores)/)|\{\s*"name"\s*:\s*"(?:projects|databases|stores)/""")
-        val blocksByMarker = jsonResponse.split(docMarkerRegex).filter {
-            it.contains("fields") || it.contains("stringValue") || it.contains("integerValue") || it.contains("doubleValue")
-        }
-        if (blocksByMarker.isNotEmpty()) {
-            return blocksByMarker
+        var searchIndex = 0
+        while (searchIndex < jsonResponse.length) {
+            val namePos = jsonResponse.indexOf("\"name\"", searchIndex)
+            if (namePos == -1) break
+
+            val openBracePos = jsonResponse.lastIndexOf('{', namePos)
+            if (openBracePos == -1) {
+                searchIndex = namePos + 6
+                continue
+            }
+
+            var depth = 0
+            var closeBracePos = -1
+            var inString = false
+            var escape = false
+
+            for (i in openBracePos until jsonResponse.length) {
+                val c = jsonResponse[i]
+                if (escape) {
+                    escape = false
+                    continue
+                }
+                if (c == '\\') {
+                    escape = true
+                    continue
+                }
+                if (c == '"') {
+                    inString = !inString
+                    continue
+                }
+                if (!inString) {
+                    if (c == '{') depth++
+                    if (c == '}') {
+                        depth--
+                        if (depth == 0) {
+                            closeBracePos = i
+                            break
+                        }
+                    }
+                }
+            }
+
+            if (closeBracePos > openBracePos) {
+                val docBlock = jsonResponse.substring(openBracePos, closeBracePos + 1)
+                if (docBlock.contains("fields") || docBlock.contains("stringValue") || docBlock.contains("integerValue") || docBlock.contains("doubleValue")) {
+                    documents.add(docBlock)
+                }
+                searchIndex = closeBracePos + 1
+            } else {
+                searchIndex = namePos + 6
+            }
         }
 
-        val timeMarkerRegex = Regex("""(?=\s*"(?:createTime|updateTime)"\s*:)""")
-        val blocksByTime = jsonResponse.split(timeMarkerRegex).filter {
-            it.contains("fields") || it.contains("stringValue") || it.contains("integerValue") || it.contains("doubleValue")
-        }
-        if (blocksByTime.isNotEmpty()) {
-            return blocksByTime
-        }
-
-        return jsonResponse.split(Regex("""(?=\s*\{\s*"id"\s*:)""")).filter { it.contains("id") || it.contains("name") }
+        return documents
     }
 
     suspend fun syncOrderToFirestore(
@@ -191,13 +225,13 @@ object DesktopFirestoreSync {
         storeId: String = "STORE_MAIN_01",
         apiKey: String = REAL_API_KEY,
         baseUrl: String = REAL_FIRESTORE_URL
-    ): List<PendingOrder> = withContext(Dispatchers.IO) {
+    ): List<PendingOrder>? = withContext(Dispatchers.IO) {
         val resultList = mutableListOf<PendingOrder>()
         try {
             val validStoreId = if (storeId.isBlank()) "STORE_MAIN_01" else storeId.trim()
             val effectiveKey = getEffectiveApiKey(apiKey)
             val urlString = buildUrl(baseUrl, apiKey, "/stores/$validStoreId/pending_orders")
-            val jsonResponse = fetchHttpGet(urlString, effectiveKey) ?: return@withContext resultList
+            val jsonResponse = fetchHttpGet(urlString, effectiveKey) ?: return@withContext null
 
             val docBlocks = splitFirestoreDocuments(jsonResponse)
             docBlocks.forEach { docJson ->
@@ -215,10 +249,11 @@ object DesktopFirestoreSync {
                     resultList.add(PendingOrder(idInt, customerName, ts, rawCart, total))
                 }
             }
+            resultList
         } catch (e: Exception) {
             e.printStackTrace()
+            null
         }
-        resultList
     }
 
     suspend fun fetchOrdersFromFirestore(
@@ -500,7 +535,7 @@ object DesktopFirestoreSync {
             conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) InfusionPOS-Desktop/1.0")
             conn.setRequestProperty("Accept", "application/json")
 
-            if (apiKey.isNotBlank()) {
+            if (apiKey.isNotBlank() && !urlString.contains("firestore.googleapis.com")) {
                 if (apiKey.startsWith("Bearer ", ignoreCase = true)) {
                     conn.setRequestProperty("Authorization", apiKey)
                 } else if (!urlString.contains("key=")) {
@@ -511,9 +546,6 @@ object DesktopFirestoreSync {
             val code = conn.responseCode
             if (code in 200..299) {
                 conn.inputStream.bufferedReader(StandardCharsets.UTF_8).use { it.readText() }
-            } else if (code == 400 && urlString.contains("pageSize=")) {
-                val cleanUrl = urlString.replace(Regex("""[?&]pageSize=\d+"""), "")
-                fetchHttpGet(cleanUrl, apiKey)
             } else {
                 val err = conn.errorStream?.bufferedReader(StandardCharsets.UTF_8)?.use { it.readText() }
                 println("HTTP GET Error ($code) for $urlString: $err")
@@ -547,7 +579,7 @@ object DesktopFirestoreSync {
                 conn.requestMethod = method
             }
 
-            if (apiKey.isNotBlank()) {
+            if (apiKey.isNotBlank() && !urlString.contains("firestore.googleapis.com")) {
                 if (apiKey.startsWith("Bearer ", ignoreCase = true)) {
                     conn.setRequestProperty("Authorization", apiKey)
                 } else if (!urlString.contains("key=")) {

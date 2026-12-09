@@ -1497,8 +1497,25 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
         }
         if (prefsManager.isCloudSyncEnabled()) {
             val storeId = prefsManager.getStoreId().ifBlank { "STORE_MAIN_01" }
-            val dto = com.example.infusion_pos.sync.FirestoreCategory(id = id, docId = "CAT_$id", name = newName, sortOrder = 0, storeId = storeId)
+            var currentSortOrder = 0
+            val catCursor = readableDatabase.rawQuery("SELECT sort_order FROM categories WHERE id = ?", arrayOf(id.toString()))
+            catCursor.use { if (it.moveToFirst()) currentSortOrder = it.getInt(0) }
+            val dto = com.example.infusion_pos.sync.FirestoreCategory(id = id, docId = "CAT_$id", name = newName, sortOrder = currentSortOrder, storeId = storeId)
             com.example.infusion_pos.sync.FirestoreSyncManager.saveCategoryToCloud(dto, storeId)
+
+            val affectedProds = getAllProducts().filter { it.category == newName }
+            for (prod in affectedProds) {
+                val pDto = com.example.infusion_pos.sync.FirestoreProduct(
+                    id = prod.id,
+                    docId = "PROD_${prod.id}",
+                    name = prod.name,
+                    hotPrice = prod.hotPrice,
+                    icedPrice = prod.icedPrice,
+                    category = prod.category,
+                    storeId = storeId
+                )
+                com.example.infusion_pos.sync.FirestoreSyncManager.saveProductToCloud(pDto, storeId)
+            }
         }
     }
 
@@ -1510,6 +1527,21 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
         if (prefsManager.isCloudSyncEnabled()) {
             val storeId = prefsManager.getStoreId().ifBlank { "STORE_MAIN_01" }
             com.example.infusion_pos.sync.FirestoreSyncManager.deleteCategoryFromCloud("CAT_$id", storeId)
+            com.example.infusion_pos.sync.FirestoreSyncManager.deleteCategoryByMatchFromCloud(docId = "CAT_$id", id = id, name = categoryName, storeId = storeId)
+
+            val affectedProds = getAllProducts().filter { it.category == "Uncategorized" }
+            for (prod in affectedProds) {
+                val pDto = com.example.infusion_pos.sync.FirestoreProduct(
+                    id = prod.id,
+                    docId = "PROD_${prod.id}",
+                    name = prod.name,
+                    hotPrice = prod.hotPrice,
+                    icedPrice = prod.icedPrice,
+                    category = prod.category,
+                    storeId = storeId
+                )
+                com.example.infusion_pos.sync.FirestoreSyncManager.saveProductToCloud(pDto, storeId)
+            }
         }
     }
 
@@ -1530,7 +1562,7 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
 
     fun addProduct(name: String, hotPrice: Double, icedPrice: Double, category: String) {
         val db = writableDatabase
-        db.execSQL("INSERT INTO products (name, hot_price, iced_price, category) VALUES (?, ?, ?, ?)", arrayOf<Any>(name, hotPrice, icedPrice, category))
+        db.execSQL("INSERT INTO products (name, hot_price, iced_price, category, is_deleted) VALUES (?, ?, ?, ?, 0)", arrayOf<Any>(name, hotPrice, icedPrice, category))
         if (prefsManager.isCloudSyncEnabled()) {
             val storeId = prefsManager.getStoreId().ifBlank { "STORE_MAIN_01" }
             val cursor = db.rawQuery("SELECT id FROM products WHERE name = ?", arrayOf(name))
@@ -1542,7 +1574,7 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
     }
 
     fun updateProduct(id: Int, name: String, hotPrice: Double, icedPrice: Double, category: String) {
-        writableDatabase.execSQL("UPDATE products SET name = ?, hot_price = ?, iced_price = ?, category = ? WHERE id = ?", arrayOf<Any>(name, hotPrice, icedPrice, category, id))
+        writableDatabase.execSQL("UPDATE products SET name = ?, hot_price = ?, iced_price = ?, category = ?, is_deleted = 0 WHERE id = ?", arrayOf<Any>(name, hotPrice, icedPrice, category, id))
         if (prefsManager.isCloudSyncEnabled()) {
             val storeId = prefsManager.getStoreId().ifBlank { "STORE_MAIN_01" }
             val dto = com.example.infusion_pos.sync.FirestoreProduct(id = id, docId = "PROD_$id", name = name, hotPrice = hotPrice, icedPrice = icedPrice, category = category, storeId = storeId)
@@ -1551,6 +1583,9 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
     }
 
     fun deleteProduct(id: Int) {
+        var prodName = ""
+        val cursor = readableDatabase.rawQuery("SELECT name FROM products WHERE id = ?", arrayOf(id.toString()))
+        cursor.use { if (it.moveToFirst()) prodName = it.getString(0) ?: "" }
         writableDatabase.transaction {
             execSQL("UPDATE products SET is_deleted = 1, deleted_at = CURRENT_TIMESTAMP WHERE id = ?", arrayOf<Any>(id))
         }
@@ -1558,6 +1593,7 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
         if (prefsManager.isCloudSyncEnabled()) {
             val storeId = prefsManager.getStoreId().ifBlank { "STORE_MAIN_01" }
             com.example.infusion_pos.sync.FirestoreSyncManager.deleteProductFromCloud("PROD_$id", storeId)
+            com.example.infusion_pos.sync.FirestoreSyncManager.deleteProductByMatchFromCloud(docId = "PROD_$id", id = id, name = prodName, storeId = storeId)
         }
     }
 
@@ -2486,18 +2522,25 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
                         }
 
                         if (existingId > 0) {
-                            execSQL("UPDATE products SET name = ?, hot_price = ?, iced_price = ?, category = ? WHERE id = ?", arrayOf<Any>(targetName, cp.hotPrice, cp.icedPrice, targetCategory, existingId))
+                            execSQL("UPDATE products SET name = ?, hot_price = ?, iced_price = ?, category = ?, is_deleted = 0 WHERE id = ?", arrayOf<Any>(targetName, cp.hotPrice, cp.icedPrice, targetCategory, existingId))
                             validLocalIds.add(existingId)
                         } else {
-                            execSQL("INSERT OR IGNORE INTO products (id, name, hot_price, iced_price, category) VALUES (?, ?, ?, ?, ?)", arrayOf<Any>(cp.id, targetName, cp.hotPrice, cp.icedPrice, targetCategory))
+                            execSQL("INSERT OR IGNORE INTO products (id, name, hot_price, iced_price, category, is_deleted) VALUES (?, ?, ?, ?, ?, 0)", arrayOf<Any>(cp.id, targetName, cp.hotPrice, cp.icedPrice, targetCategory))
                             val lastIdCursor = rawQuery("SELECT last_insert_rowid()", null)
                             lastIdCursor.use {
                                 if (it.moveToFirst()) validLocalIds.add(it.getInt(0))
                             }
+                            if (cp.id > 0) validLocalIds.add(cp.id)
                         }
                     } catch (e: Exception) {
                         e.printStackTrace()
                     }
+                }
+
+                if (validLocalIds.isNotEmpty()) {
+                    val placeholders = validLocalIds.joinToString(",") { "?" }
+                    val args = validLocalIds.map { it.toString() }.toTypedArray()
+                    execSQL("UPDATE products SET is_deleted = 1, deleted_at = CURRENT_TIMESTAMP WHERE id NOT IN ($placeholders)", args)
                 }
             }
         } catch (e: Exception) {
@@ -2514,28 +2557,60 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
                     if (cc.name.isBlank() || cc.name.startsWith("CAT_") || cc.name.startsWith("PROD_")) continue
                     try {
                         var existingId = -1
+                        var existingName = ""
                         if (cc.id > 0) {
-                            val idCursor = rawQuery("SELECT id FROM categories WHERE id = ?", arrayOf(cc.id.toString()))
-                            idCursor.use { if (it.moveToFirst()) existingId = it.getInt(0) }
+                            val idCursor = rawQuery("SELECT id, name FROM categories WHERE id = ?", arrayOf(cc.id.toString()))
+                            idCursor.use {
+                                if (it.moveToFirst()) {
+                                    existingId = it.getInt(0)
+                                    existingName = it.getString(1) ?: ""
+                                }
+                            }
                         }
                         if (existingId <= 0) {
-                            val nameCursor = rawQuery("SELECT id FROM categories WHERE name = ?", arrayOf(cc.name))
-                            nameCursor.use { if (it.moveToFirst()) existingId = it.getInt(0) }
+                            val nameCursor = rawQuery("SELECT id, name FROM categories WHERE name = ?", arrayOf(cc.name))
+                            nameCursor.use {
+                                if (it.moveToFirst()) {
+                                    existingId = it.getInt(0)
+                                    existingName = it.getString(1) ?: ""
+                                }
+                            }
                         }
 
                         if (existingId > 0) {
-                            execSQL("UPDATE categories SET sort_order = ? WHERE id = ?", arrayOf<Any>(cc.sortOrder, existingId))
+                            if (existingName.isNotBlank() && existingName != cc.name) {
+                                execSQL("UPDATE products SET category = ? WHERE category = ?", arrayOf<Any>(cc.name, existingName))
+                            }
+                            execSQL("UPDATE categories SET name = ?, sort_order = ?, is_deleted = 0 WHERE id = ?", arrayOf<Any>(cc.name, cc.sortOrder, existingId))
                             validLocalIds.add(existingId)
                         } else {
-                            execSQL("INSERT OR IGNORE INTO categories (id, name, sort_order) VALUES (?, ?, ?)", arrayOf<Any>(cc.id, cc.name, cc.sortOrder))
+                            execSQL("INSERT OR IGNORE INTO categories (id, name, sort_order, is_deleted) VALUES (?, ?, ?, 0)", arrayOf<Any>(cc.id, cc.name, cc.sortOrder))
                             val lastIdCursor = rawQuery("SELECT last_insert_rowid()", null)
                             lastIdCursor.use {
                                 if (it.moveToFirst()) validLocalIds.add(it.getInt(0))
                             }
+                            if (cc.id > 0) validLocalIds.add(cc.id)
                         }
                     } catch (e: Exception) {
                         e.printStackTrace()
                     }
+                }
+
+                if (validLocalIds.isNotEmpty()) {
+                    val placeholders = validLocalIds.joinToString(",") { "?" }
+                    val args = validLocalIds.map { it.toString() }.toTypedArray()
+                    val cursor = rawQuery("SELECT name FROM categories WHERE id NOT IN ($placeholders) AND (is_deleted = 0 OR is_deleted IS NULL)", args)
+                    val deletedCatNames = mutableListOf<String>()
+                    cursor.use {
+                        while (it.moveToNext()) {
+                            val catName = it.getString(0)
+                            if (catName != null) deletedCatNames.add(catName)
+                        }
+                    }
+                    for (delName in deletedCatNames) {
+                        execSQL("UPDATE products SET category = 'Uncategorized' WHERE category = ?", arrayOf<Any>(delName))
+                    }
+                    execSQL("UPDATE categories SET is_deleted = 1, deleted_at = CURRENT_TIMESTAMP WHERE id NOT IN ($placeholders)", args)
                 }
             }
         } catch (e: Exception) {
@@ -2600,14 +2675,63 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
                 for (co in cloudOrders) {
                     try {
                         val tsFormatted = if (co.dateFormatted.isNotBlank()) co.dateFormatted else SimpleDateFormat("yyyy-MM-dd hh:mm a", Locale.US).format(Date(co.timestamp))
-                        val cursor = rawQuery(
-                            "SELECT id FROM order_history WHERE (cloud_id != '' AND cloud_id = ?) OR (customer_name = ? AND items_summary = ? AND total = ? AND timestamp = ?)",
-                            arrayOf(co.id, co.customerName, co.itemsSummary, co.totalAmount.toString(), tsFormatted)
-                        )
-                        var existingId = -1
-                        cursor.use {
-                            if (it.moveToFirst()) existingId = it.getInt(0)
+                        val cleanDateYmd = try {
+                            val d = SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(tsFormatted.take(10))
+                            if (d != null) SimpleDateFormat("yyyy-MM-dd", Locale.US).format(d) else tsFormatted.take(10)
+                        } catch (_: Exception) {
+                            tsFormatted.take(10)
                         }
+                        val cleanDateMdy = try {
+                            val d = Date(co.timestamp)
+                            SimpleDateFormat("MM/dd/yyyy", Locale.US).format(d)
+                        } catch (_: Exception) { "" }
+
+                        val baseCustName = co.customerName.substringBefore("[").trim()
+                        val targetTotal = if (co.grossAmount > 0) co.grossAmount else co.totalAmount
+
+                        val matchedLocalIds = mutableSetOf<Int>()
+
+                        // 1. Match by cloud_id
+                        if (co.id.isNotBlank()) {
+                            val idCursor = rawQuery("SELECT id FROM order_history WHERE cloud_id = ? AND cloud_id != ''", arrayOf(co.id))
+                            idCursor.use {
+                                while (it.moveToNext()) matchedLocalIds.add(it.getInt(0))
+                            }
+                        }
+
+                        // 2. Match by customer_name + date + total
+                        if (matchedLocalIds.isEmpty() && baseCustName.isNotBlank()) {
+                            val matchCursor = rawQuery(
+                                "SELECT id FROM order_history WHERE (customer_name = ? OR customer_name LIKE ?) AND (timestamp LIKE ? OR ('' != ? AND timestamp LIKE ?)) AND ABS(total - ?) < 1.0",
+                                arrayOf(co.customerName, "$baseCustName%", "%$cleanDateYmd%", cleanDateMdy, "%$cleanDateMdy%", targetTotal.toString())
+                            )
+                            matchCursor.use {
+                                while (it.moveToNext()) matchedLocalIds.add(it.getInt(0))
+                            }
+                        }
+
+                        // 3. Match numeric ID if cloud ID starts with SALE_
+                        if (matchedLocalIds.isEmpty() && co.id.startsWith("SALE_")) {
+                            val numId = co.id.removePrefix("SALE_").toIntOrNull()
+                            if (numId != null && numId > 0) {
+                                val idCursor = rawQuery("SELECT id FROM order_history WHERE id = ?", arrayOf(numId.toString()))
+                                idCursor.use {
+                                    while (it.moveToNext()) matchedLocalIds.add(it.getInt(0))
+                                }
+                            }
+                        }
+
+                        // 4. Fallback for voided orders: if co is voided, mark any matching local order for baseCustName as voided
+                        if (co.isVoided && baseCustName.isNotBlank()) {
+                            val voidMatchCursor = rawQuery(
+                                "SELECT id FROM order_history WHERE (customer_name = ? OR customer_name LIKE ?) AND (timestamp LIKE ? OR ('' != ? AND timestamp LIKE ?))",
+                                arrayOf(co.customerName, "$baseCustName%", "%$cleanDateYmd%", cleanDateMdy, "%$cleanDateMdy%")
+                            )
+                            voidMatchCursor.use {
+                                while (it.moveToNext()) matchedLocalIds.add(it.getInt(0))
+                            }
+                        }
+
                         val isVoidInt = if (co.isVoided) 1 else 0
                         val cleanCashier = if (co.cashierName.isNotBlank()) co.cashierName.substringBefore("(").trim() else "Admin"
                         val displayCashier = if (co.terminalId.isNotBlank() && !cleanCashier.contains(co.terminalId)) {
@@ -2621,10 +2745,12 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
                         val feeAmt = if (co.feeAmount > 0) co.feeAmount else feeCalc.feeAmount
                         val net = if (co.netAmount > 0 && co.netAmount < gross) co.netAmount else feeCalc.netAmount
 
-                        if (existingId > 0) {
+                        if (matchedLocalIds.isNotEmpty()) {
+                            val placeholders = matchedLocalIds.joinToString(",") { "?" }
+                            val args = (listOf(isVoidInt, displayCashier, co.id, gross, feePct, feeAmt, net) + matchedLocalIds).map { it.toString() }.toTypedArray()
                             execSQL(
-                                "UPDATE order_history SET is_voided = ?, cashier_name = ?, is_synced = 1, cloud_id = ?, gross_amount = ?, fee_percentage = ?, fee_amount = ?, net_amount = ? WHERE id = ?",
-                                arrayOf<Any>(isVoidInt, displayCashier, co.id, gross, feePct, feeAmt, net, existingId)
+                                "UPDATE order_history SET is_voided = ?, cashier_name = ?, is_synced = 1, cloud_id = ?, gross_amount = ?, fee_percentage = ?, fee_amount = ?, net_amount = ? WHERE id IN ($placeholders)",
+                                args
                             )
                         } else {
                             execSQL(
@@ -3131,12 +3257,25 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
     }
 
     fun voidOrderTransaction(orderId: Int) {
+        val order = getOrderHistory().find { it.id == orderId }
+        val baseCustName = order?.customerName?.substringBefore("[")?.trim() ?: ""
+        val cloudIdToMatch = order?.cloudId ?: ""
+
         writableDatabase.transaction {
-            execSQL("UPDATE order_history SET is_voided = 1 WHERE id = ?", arrayOf<Any>(orderId))
+            if (cloudIdToMatch.isNotBlank()) {
+                execSQL("UPDATE order_history SET is_voided = 1 WHERE id = ? OR cloud_id = ?", arrayOf<Any>(orderId, cloudIdToMatch))
+            } else if (baseCustName.isNotBlank() && order != null) {
+                val cleanDateStr = order.timestamp.take(10)
+                execSQL(
+                    "UPDATE order_history SET is_voided = 1 WHERE id = ? OR (customer_name LIKE ? AND timestamp LIKE ?)",
+                    arrayOf<Any>(orderId, "$baseCustName%", "%$cleanDateStr%")
+                )
+            } else {
+                execSQL("UPDATE order_history SET is_voided = 1 WHERE id = ?", arrayOf<Any>(orderId))
+            }
         }
         if (prefsManager.isCloudSyncEnabled()) {
             val storeId = prefsManager.getStoreId().ifBlank { "STORE_MAIN_01" }
-            val order = getOrderHistory().find { it.id == orderId }
             if (order != null) {
                 val terminalId = prefsManager.getTerminalId().ifBlank { "TERMINAL_01" }
                 val targetCloudId = if (order.cloudId.isNotBlank()) order.cloudId else "SALE_${order.id}"
@@ -4773,7 +4912,14 @@ fun InfusionPosApp(
         }
         val oReg = com.example.infusion_pos.sync.FirestoreSyncManager.listenToOrdersRealtime(storeId) { cloudOrders ->
             scope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                dbHelper.syncOrdersFromCloud(cloudOrders)
+                if (cloudOrders.isEmpty() && dbHelper.getOrderHistory().isNotEmpty()) {
+                    dbHelper.syncAllOrderHistoryToFirebase(context)
+                } else {
+                    dbHelper.syncOrdersFromCloud(cloudOrders)
+                    if (dbHelper.getOrderHistory().any { !it.isSynced || it.cloudId.isBlank() }) {
+                        dbHelper.syncAllOrderHistoryToFirebase(context)
+                    }
+                }
                 withContext(kotlinx.coroutines.Dispatchers.Main) {
                     refreshTrigger++
                 }

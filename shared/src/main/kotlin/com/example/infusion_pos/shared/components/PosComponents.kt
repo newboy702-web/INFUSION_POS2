@@ -28,6 +28,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.painterResource
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -127,7 +128,7 @@ fun PosSearchBar(
             },
             leadingIcon = {
                 Icon(
-                    imageVector = Icons.Default.Search,
+                    painter = painterResource("drawable/sharp_search_24.xml"),
                     contentDescription = "Search",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size((20 * uiScale).dp)
@@ -140,7 +141,7 @@ fun PosSearchBar(
                         modifier = Modifier.size((28 * uiScale).dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Clear,
+                            painter = painterResource("drawable/ic_clear_24.xml"),
                             contentDescription = "Clear search",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size((18 * uiScale).dp)
