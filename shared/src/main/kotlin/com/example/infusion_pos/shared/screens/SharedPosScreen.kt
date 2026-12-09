@@ -3309,7 +3309,7 @@ fun SharedInventoryView(
                         Text("Reorder Threshold", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1.2f))
                         Text("Unit Cost", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1.0f))
                         Text("Status", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1.1f))
-                        Text("Actions", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(0.8f))
+                        Text("Actions", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1.0f))
                     }
                 }
 
@@ -3436,10 +3436,10 @@ fun SharedInventoryView(
                                         }
                                     }
 
-                                    // Actions (Restock + Edit)
+                                    // Actions (Restock + Edit + Delete)
                                     Row(
-                                        modifier = Modifier.weight(0.8f),
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        modifier = Modifier.weight(1.0f),
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         IconButton(
@@ -3462,6 +3462,18 @@ fun SharedInventoryView(
                                                 painter = painterResource("drawable/edit.xml"),
                                                 contentDescription = "Edit Item",
                                                 tint = PaletteAmber,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+
+                                        IconButton(
+                                            onClick = { pendingDeleteMaterial = mat },
+                                            modifier = Modifier.size(28.dp)
+                                        ) {
+                                            Icon(
+                                                painter = painterResource("drawable/delete.xml"),
+                                                contentDescription = "Delete / Move to Recycle Bin",
+                                                tint = PaletteRed,
                                                 modifier = Modifier.size(18.dp)
                                             )
                                         }
