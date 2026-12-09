@@ -74,9 +74,16 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.TextStyle
+import kotlin.math.roundToInt
+import com.example.infusion_pos.shared.theme.parseHexColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -400,6 +407,8 @@ fun SharedPosScreen(
 
     var selectedAccent by remember { mutableStateOf(parsePosAccentOption(savedSnapshot.themeAccent)) }
     var selectedMode by remember { mutableStateOf(parsePosModeOption(savedSnapshot.themeMode)) }
+    var customAccentHex by remember { mutableStateOf(savedSnapshot.customAccentHex.ifBlank { "2F855A" }) }
+    var enablePastelTileAccents by remember { mutableStateOf(true) }
     var selectedTab by remember { mutableIntStateOf(0) }
     var uiScale by remember { mutableFloatStateOf(savedSnapshot.uiScale) }
 
@@ -485,6 +494,7 @@ fun SharedPosScreen(
                 syncFrequency = syncFrequencyInput,
                 themeAccent = selectedAccent.name,
                 themeMode = selectedMode.name,
+                customAccentHex = customAccentHex,
                 uiScale = uiScale
             )
         )
@@ -1074,7 +1084,8 @@ fun SharedPosScreen(
 
     InfusionTheme(
         accentOption = selectedAccent,
-        modeOption = selectedMode
+        modeOption = selectedMode,
+        customAccentHex = customAccentHex
     ) {
         Surface(
             modifier = Modifier.fillMaxSize(),
@@ -1563,6 +1574,16 @@ fun SharedPosScreen(
                                         }
                                     }
                                 }
+                                saveLocalSnapshot()
+                            },
+                            customAccentHex = customAccentHex,
+                            onCustomAccentHexChange = {
+                                customAccentHex = it
+                                saveLocalSnapshot()
+                            },
+                            enablePastelTileAccents = enablePastelTileAccents,
+                            onPastelTileAccentsChange = {
+                                enablePastelTileAccents = it
                                 saveLocalSnapshot()
                             },
                             uiScale = uiScale,
@@ -4795,6 +4816,10 @@ fun SharedSettingsView(
     onAccentChange: (PosAccentOption) -> Unit,
     selectedMode: PosModeOption,
     onModeChange: (PosModeOption) -> Unit,
+    customAccentHex: String = "2F855A",
+    onCustomAccentHexChange: (String) -> Unit = {},
+    enablePastelTileAccents: Boolean = true,
+    onPastelTileAccentsChange: (Boolean) -> Unit = {},
     uiScale: Float,
     onUiScaleChange: (Float) -> Unit,
     usersList: List<User>,
@@ -5870,86 +5895,735 @@ fun SharedSettingsView(
             }
         }
         "APPEARANCE" -> {
+            val scaleSteps = remember {
+                listOf(
+                    0.75f to "Extra Small",
+                    0.85f to "Small",
+                    1.00f to "Medium (Default)",
+                    1.15f to "Large",
+                    1.25f to "Extra Large"
+                )
+            }
+            val currentStepIndex = remember(uiScale) {
+                var closestIdx = 2
+                var minDiff = Float.MAX_VALUE
+                scaleSteps.forEachIndexed { idx, (scaleVal, _) ->
+                    val diff = kotlin.math.abs(uiScale - scaleVal)
+                    if (diff < minDiff) {
+                        minDiff = diff
+                        closestIdx = idx
+                    }
+                }
+                closestIdx
+            }
+
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Button(
-                        onClick = { settingsSubScreen = "MAIN" },
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        shape = RoundedCornerShape(6.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                        modifier = Modifier.height(38.dp)
-                    ) {
-                        Text("← Back to Settings", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    IconButton(onClick = { settingsSubScreen = "MAIN" }) {
+                        Icon(
+                            painter = painterResource("drawable/arrow_back_new.xml"),
+                            contentDescription = "Back",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Text("Appearance & UI Theme Customization", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Appearance", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                 }
 
+                // Card 1: Live Text Preview Card
                 Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    shape = OneUiTokens.FocusBlockShape,
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(20.dp)
+                    ) {
+                        Text(
+                            text = "Main text will look like this.\nCappuccino (Hot) • ₱100.00",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            textAlign = TextAlign.Center,
+                            lineHeight = 20.sp,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+
+                // Card 2: Text Size Scale Stepped Slider Card
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    shape = OneUiTokens.FocusBlockShape,
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Text Size Scale",
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = scaleSteps[currentStepIndex].second,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "A",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Slider(
+                                value = currentStepIndex.toFloat(),
+                                onValueChange = { floatVal ->
+                                    val idx = floatVal.roundToInt().coerceIn(0, scaleSteps.lastIndex)
+                                    val newScale = scaleSteps[idx].first
+                                    onUiScaleChange(newScale)
+                                },
+                                valueRange = 0f..scaleSteps.lastIndex.toFloat(),
+                                steps = scaleSteps.size - 2,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = "A",
+                                fontSize = 24.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+
+                // Card 3: Category Pastel Tile Accents Toggle
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    shape = OneUiTokens.FocusBlockShape,
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                Text(
+                                    text = "Category Pastel Tile Accents",
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = "Display soft harmonized pastel background tints on menu product tiles.",
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = enablePastelTileAccents,
+                                onCheckedChange = { isChecked ->
+                                    onPastelTileAccentsChange(isChecked)
+                                    onShowNotification(if (isChecked) "Category pastel tile accents enabled!" else "Pastel tile accents disabled!")
+                                },
+                                colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = MaterialTheme.colorScheme.primary)
+                            )
+                        }
+                    }
+                }
+
+                // Card 4: App Theme & Accent Color
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    shape = OneUiTokens.FocusBlockShape,
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("Theme Mode", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            PosModeOption.values().forEach { mode ->
-                                Button(
-                                    onClick = { onModeChange(mode) },
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = if (selectedMode == mode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface
-                                    ),
-                                    shape = RoundedCornerShape(6.dp),
-                                    modifier = Modifier.height(38.dp)
+                        Text("App Theme & Accent Color", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                        Text("Select primary accent color theme for buttons and headers.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            AccentColorPresets.forEach { preset ->
+                                val isSelected = selectedAccent == preset.option
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable { onAccentChange(preset.option) }
+                                        .padding(6.dp)
                                 ) {
-                                    Text(mode.name, color = if (selectedMode == mode) Color.White else MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = preset.primaryColor,
+                                        modifier = Modifier.size(44.dp),
+                                        border = if (isSelected) BorderStroke(3.dp, MaterialTheme.colorScheme.primary) else null
+                                    ) {
+                                        if (isSelected) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Icon(
+                                                    painter = painterResource("drawable/check.xml"),
+                                                    contentDescription = "Selected",
+                                                    tint = Color.White,
+                                                    modifier = Modifier.size(22.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Text(
+                                        text = preset.name,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
                                 }
                             }
-                        }
 
-                        Text("Accent Color Palette", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(
-                                items = AccentColorPresets,
-                                key = { preset -> preset.name },
-                                contentType = { "accent_color_preset" }
-                            ) { preset ->
-                                val isSel = selectedAccent == preset.option
-                                Button(
-                                    onClick = { onAccentChange(preset.option) },
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = if (isSel) preset.primaryColor else MaterialTheme.colorScheme.surface
-                                    ),
-                                    shape = RoundedCornerShape(6.dp),
-                                    modifier = Modifier.height(38.dp)
+                            // Custom Accent Option Swatch
+                            val isCustomSelected = selectedAccent == PosAccentOption.CUSTOM
+                            val customColorPreview = parseHexColor(customAccentHex)
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        onAccentChange(PosAccentOption.CUSTOM)
+                                        settingsSubScreen = "COLOR_PICKER"
+                                    }
+                                    .padding(6.dp)
+                            ) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = customColorPreview,
+                                    modifier = Modifier.size(44.dp),
+                                    border = if (isCustomSelected) BorderStroke(3.dp, MaterialTheme.colorScheme.primary) else null
                                 ) {
-                                    Text(preset.name, color = if (isSel) Color.White else MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
+                                    Box(contentAlignment = Alignment.Center) {
+                                        if (isCustomSelected) {
+                                            Icon(
+                                                painter = painterResource("drawable/check.xml"),
+                                                contentDescription = "Selected",
+                                                tint = Color.White,
+                                                modifier = Modifier.size(22.dp)
+                                            )
+                                        } else {
+                                            Icon(
+                                                painter = painterResource("drawable/edit.xml"),
+                                                contentDescription = "Edit Custom Color",
+                                                tint = Color.White.copy(alpha = 0.9f),
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
                                 }
-                            }
-                        }
-
-                        Text("UI Text & Button Scaling", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf("Compact (0.85x)" to 0.85f, "Standard (1.0x)" to 1.0f, "Large (1.15x)" to 1.15f).forEach { (label, scale) ->
-                                val isSel = abs(uiScale - scale) < 0.01f
-                                Button(
-                                    onClick = { onUiScaleChange(scale) },
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface
-                                    ),
-                                    shape = RoundedCornerShape(6.dp),
-                                    modifier = Modifier.height(38.dp)
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
                                 ) {
-                                    Text(label, color = if (isSel) Color.White else MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        text = "Custom",
+                                        fontSize = 11.5.sp,
+                                        fontWeight = if (isCustomSelected) FontWeight.Bold else FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Icon(
+                                        painter = painterResource("drawable/edit.xml"),
+                                        contentDescription = "Edit",
+                                        tint = if (isCustomSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(12.dp)
+                                    )
                                 }
                             }
                         }
                     }
+                }
+
+                // Card 5: Display Mode
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    shape = OneUiTokens.FocusBlockShape,
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Display Mode", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                        Text("Switch between Light Mode, Dark Mode, or System Default.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            listOf(
+                                "Device Default" to PosModeOption.SYSTEM,
+                                "Light" to PosModeOption.LIGHT,
+                                "Dark" to PosModeOption.DARK
+                            ).forEach { (label, mode) ->
+                                val isSelected = selectedMode == mode
+                                Surface(
+                                    onClick = { onModeChange(mode) },
+                                    shape = OneUiTokens.PillShape,
+                                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                                    border = BorderStroke(1.dp, if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)
+                                ) {
+                                    Text(
+                                        text = label,
+                                        fontSize = 12.sp,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Bottom Primary Action Button: Done
+                Button(
+                    onClick = { settingsSubScreen = "MAIN" },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                    shape = OneUiTokens.PillShape,
+                    modifier = Modifier.fillMaxWidth().height(48.dp)
+                ) {
+                    Text("Done", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        "COLOR_PICKER" -> {
+            var customHexInput by remember(customAccentHex) { mutableStateOf(customAccentHex) }
+            val activeParsedColor = parseHexColor(customHexInput)
+
+            var redVal by remember(activeParsedColor) { mutableFloatStateOf(activeParsedColor.red * 255f) }
+            var greenVal by remember(activeParsedColor) { mutableFloatStateOf(activeParsedColor.green * 255f) }
+            var blueVal by remember(activeParsedColor) { mutableFloatStateOf(activeParsedColor.blue * 255f) }
+
+            val quickPalette = remember {
+                listOf(
+                    "2F855A" to "Emerald",
+                    "2E3B40" to "Slate",
+                    "2B6CB0" to "Ocean",
+                    "DD6B20" to "Amber",
+                    "6B46C1" to "Purple",
+                    "E91E63" to "Rose",
+                    "9C27B0" to "Violet",
+                    "3F51B5" to "Indigo",
+                    "00BCD4" to "Cyan",
+                    "009688" to "Teal",
+                    "4CAF50" to "Green",
+                    "8BC34A" to "Lime",
+                    "FFC107" to "Gold",
+                    "FF5722" to "Orange",
+                    "E53935" to "Crimson",
+                    "795548" to "Coffee",
+                    "FF4081" to "Pink",
+                    "7C4DFF" to "Deep Purple"
+                )
+            }
+
+            val applyRgbChange = { r: Float, g: Float, b: Float ->
+                val hex = String.format(Locale.US, "%02X%02X%02X", r.toInt().coerceIn(0, 255), g.toInt().coerceIn(0, 255), b.toInt().coerceIn(0, 255))
+                customHexInput = hex
+                onCustomAccentHexChange(hex)
+                if (selectedAccent != PosAccentOption.CUSTOM) {
+                    onAccentChange(PosAccentOption.CUSTOM)
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { settingsSubScreen = "APPEARANCE" }) {
+                        Icon(
+                            painter = painterResource("drawable/arrow_back_new.xml"),
+                            contentDescription = "Back",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Custom Color Picker", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                }
+
+                // Card 1: Active Custom Color & Live System Theme Preview
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    shape = OneUiTokens.FocusBlockShape,
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Custom Color Preview",
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = "Live swatch & hex preview",
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = activeParsedColor,
+                                    border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outlineVariant),
+                                    modifier = Modifier.size(36.dp)
+                                ) {}
+
+                                Surface(
+                                    shape = OneUiTokens.PillShape,
+                                    color = activeParsedColor,
+                                    border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f)),
+                                    modifier = Modifier.height(36.dp)
+                                ) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier.padding(horizontal = 12.dp)
+                                    ) {
+                                        Text(
+                                            text = "#${customHexInput.take(6).uppercase(Locale.US)}",
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color.White,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Button(
+                                onClick = {},
+                                colors = ButtonDefaults.buttonColors(containerColor = activeParsedColor),
+                                shape = OneUiTokens.PillShape,
+                                modifier = Modifier.height(38.dp)
+                            ) {
+                                Text("Primary Theme Action", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                            }
+
+                            Surface(
+                                color = activeParsedColor.copy(alpha = 0.16f),
+                                shape = OneUiTokens.PillShape,
+                                border = BorderStroke(1.dp, activeParsedColor.copy(alpha = 0.4f))
+                            ) {
+                                Text(
+                                    text = "POS Container Badge",
+                                    color = activeParsedColor,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Card 2: Quick Palette Swatches
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    shape = OneUiTokens.FocusBlockShape,
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text(
+                            text = "Quick Palette Swatches",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            quickPalette.forEach { (hexStr, colorLabel) ->
+                                val swatchColor = parseHexColor(hexStr)
+                                val isSwatchSelected = customHexInput.equals(hexStr, ignoreCase = true)
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable {
+                                            customHexInput = hexStr
+                                            onCustomAccentHexChange(hexStr)
+                                            onAccentChange(PosAccentOption.CUSTOM)
+                                            onShowNotification("Applied custom accent color ($colorLabel #${hexStr.uppercase(Locale.US)})")
+                                        }
+                                        .padding(4.dp)
+                                ) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = swatchColor,
+                                        modifier = Modifier.size(40.dp),
+                                        border = if (isSwatchSelected) BorderStroke(3.dp, MaterialTheme.colorScheme.primary) else null
+                                    ) {
+                                        if (isSwatchSelected) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Icon(
+                                                    painter = painterResource("drawable/check.xml"),
+                                                    contentDescription = null,
+                                                    tint = Color.White,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = colorLabel,
+                                        fontSize = 10.5.sp,
+                                        fontWeight = if (isSwatchSelected) FontWeight.Bold else FontWeight.Normal,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Card 3: RGB Sliders
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    shape = OneUiTokens.FocusBlockShape,
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text(
+                            text = "RGB Sliders (Red: ${redVal.toInt()}, Green: ${greenVal.toInt()}, Blue: ${blueVal.toInt()})",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("R", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = PaletteRed, modifier = Modifier.width(16.dp))
+                                Slider(
+                                    value = redVal,
+                                    onValueChange = {
+                                        redVal = it
+                                        applyRgbChange(it, greenVal, blueVal)
+                                    },
+                                    valueRange = 0f..255f,
+                                    colors = SliderDefaults.colors(
+                                        thumbColor = PaletteRed,
+                                        activeTrackColor = PaletteRed,
+                                        inactiveTrackColor = PaletteRed.copy(alpha = 0.18f)
+                                    ),
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("G", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = PaletteGreen, modifier = Modifier.width(16.dp))
+                                Slider(
+                                    value = greenVal,
+                                    onValueChange = {
+                                        greenVal = it
+                                        applyRgbChange(redVal, it, blueVal)
+                                    },
+                                    valueRange = 0f..255f,
+                                    colors = SliderDefaults.colors(
+                                        thumbColor = PaletteGreen,
+                                        activeTrackColor = PaletteGreen,
+                                        inactiveTrackColor = PaletteGreen.copy(alpha = 0.18f)
+                                    ),
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("B", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF2B6CB0), modifier = Modifier.width(16.dp))
+                                Slider(
+                                    value = blueVal,
+                                    onValueChange = {
+                                        blueVal = it
+                                        applyRgbChange(redVal, greenVal, it)
+                                    },
+                                    valueRange = 0f..255f,
+                                    colors = SliderDefaults.colors(
+                                        thumbColor = Color(0xFF2B6CB0),
+                                        activeTrackColor = Color(0xFF2B6CB0),
+                                        inactiveTrackColor = Color(0xFF2B6CB0).copy(alpha = 0.18f)
+                                    ),
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Card 4: Manual Hex Entry & Apply Accent Button
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    shape = OneUiTokens.FocusBlockShape,
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text(
+                            text = "Hex Code Entry",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedTextField(
+                                value = customHexInput,
+                                onValueChange = { inputStr ->
+                                    val clean = inputStr.take(8)
+                                    customHexInput = clean
+                                    val hex = clean.trim().removePrefix("#")
+                                    if (hex.length == 6 || hex.length == 8) {
+                                        onCustomAccentHexChange(hex)
+                                        if (selectedAccent != PosAccentOption.CUSTOM) {
+                                            onAccentChange(PosAccentOption.CUSTOM)
+                                        }
+                                    }
+                                },
+                                label = { Text("Hex Code", fontSize = 12.sp) },
+                                placeholder = { Text("e.g. 2F855A", fontSize = 12.sp) },
+                                leadingIcon = { Text("#", fontWeight = FontWeight.Bold, fontSize = 14.sp) },
+                                singleLine = true,
+                                shape = OneUiTokens.PillShape,
+                                textStyle = TextStyle(fontSize = 13.5.sp, fontWeight = FontWeight.Bold),
+                                modifier = Modifier.weight(1.2f)
+                            )
+
+                            Button(
+                                onClick = {
+                                    val cleanHex = customHexInput.trim().removePrefix("#")
+                                    if (cleanHex.isNotBlank()) {
+                                        onCustomAccentHexChange(cleanHex)
+                                        onAccentChange(PosAccentOption.CUSTOM)
+                                        onShowNotification("Custom accent color applied (#${cleanHex.uppercase(Locale.US)})!")
+                                    }
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = activeParsedColor),
+                                shape = OneUiTokens.PillShape,
+                                modifier = Modifier.weight(1f).height(48.dp)
+                            ) {
+                                Text("Apply Color", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+
+                // Bottom Primary Action Button: Save & Return to Appearance
+                Button(
+                    onClick = { settingsSubScreen = "APPEARANCE" },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                    shape = OneUiTokens.PillShape,
+                    modifier = Modifier.fillMaxWidth().height(48.dp)
+                ) {
+                    Text(
+                        text = "Save & Return to Appearance",
+                        color = Color.White,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
         }

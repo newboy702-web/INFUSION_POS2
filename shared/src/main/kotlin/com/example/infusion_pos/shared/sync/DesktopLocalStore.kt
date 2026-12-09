@@ -30,6 +30,7 @@ data class DesktopPosSnapshot(
     val syncFrequency: String = "15 Minutes",
     val themeAccent: String = "CLASSIC_DARK",
     val themeMode: String = "LIGHT",
+    val customAccentHex: String = "2F855A",
     val uiScale: Float = 1.0f
 )
 
@@ -209,6 +210,7 @@ object DesktopLocalStore {
                 syncFrequency = props.getProperty("syncFrequency", "15 Minutes").ifBlank { "15 Minutes" },
                 themeAccent = props.getProperty("themeAccent", "CLASSIC_DARK"),
                 themeMode = props.getProperty("themeMode", "LIGHT"),
+                customAccentHex = props.getProperty("customAccentHex", "2F855A").ifBlank { "2F855A" },
                 uiScale = props.getProperty("uiScale", "1.0")?.toFloatOrNull() ?: 1.0f
             )
         } catch (e: Exception) {
@@ -230,6 +232,7 @@ object DesktopLocalStore {
             props.setProperty("syncFrequency", snapshot.syncFrequency)
             props.setProperty("themeAccent", snapshot.themeAccent)
             props.setProperty("themeMode", snapshot.themeMode)
+            props.setProperty("customAccentHex", snapshot.customAccentHex)
             props.setProperty("uiScale", snapshot.uiScale.toString())
 
             props.setProperty("categories.count", snapshot.categories.size.toString())

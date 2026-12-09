@@ -97,6 +97,21 @@ val AccentColorPresets = listOf(
     AccentPreset(PosAccentOption.WARM_AMBER, "Warm Amber", Color(0xFFDD6B20), Color(0xFFFEEBC8))
 )
 
+fun parseHexColor(hexStr: String?, defaultColor: Color = Color(0xFF2F855A)): Color {
+    if (hexStr.isNullOrBlank()) return defaultColor
+    val clean = hexStr.trim().removePrefix("#")
+    return try {
+        val longVal = clean.toLong(16)
+        if (clean.length == 6) {
+            Color(longVal or 0xFF000000L)
+        } else if (clean.length == 8) {
+            Color(longVal)
+        } else defaultColor
+    } catch (_: Exception) {
+        defaultColor
+    }
+}
+
 fun getPresetColorScheme(preset: AccentPreset, isDark: Boolean): ColorScheme {
     val darkPrimary = when (preset.option) {
         PosAccentOption.CLASSIC_DARK -> Color(0xFF80CBC4)
@@ -105,7 +120,7 @@ fun getPresetColorScheme(preset: AccentPreset, isDark: Boolean): ColorScheme {
         PosAccentOption.KHAKI, PosAccentOption.CRIMSON_RED -> Color(0xFFC0B8AD)
         PosAccentOption.WARM_AMBER -> Color(0xFFF2AC38)
         PosAccentOption.ROYAL_PURPLE -> Color(0xFFBA68C8)
-        PosAccentOption.CUSTOM -> Color(0xFF48BB84)
+        PosAccentOption.CUSTOM -> preset.primaryColor
     }
 
     return if (isDark) {
@@ -157,6 +172,7 @@ fun getPresetColorScheme(preset: AccentPreset, isDark: Boolean): ColorScheme {
 fun InfusionTheme(
     accentOption: PosAccentOption = PosAccentOption.CLASSIC_DARK,
     modeOption: PosModeOption = PosModeOption.LIGHT,
+    customAccentHex: String = "2F855A",
     posTheme: PosThemeOption? = null,
     darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit,
@@ -178,7 +194,12 @@ fun InfusionTheme(
         else -> modeOption
     }
 
-    val preset = AccentColorPresets.find { it.option == finalAccent } ?: AccentColorPresets[0]
+    val preset = if (finalAccent == PosAccentOption.CUSTOM) {
+        val customColor = parseHexColor(customAccentHex)
+        AccentPreset(PosAccentOption.CUSTOM, "Custom", customColor, customColor.copy(alpha = 0.16f))
+    } else {
+        AccentColorPresets.find { it.option == finalAccent } ?: AccentColorPresets[0]
+    }
 
     val isDark = when (finalMode) {
         PosModeOption.DARK -> true
