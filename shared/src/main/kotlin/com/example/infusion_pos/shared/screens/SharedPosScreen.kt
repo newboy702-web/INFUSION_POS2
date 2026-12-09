@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -4691,7 +4692,7 @@ fun SharedOrdersHistoryView(
             title = {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(
-                        imageVector = Icons.Default.DateRange,
+                        painter = painterResource("drawable/calendar_month.xml"),
                         contentDescription = "Calendar",
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(20.dp)
@@ -4701,13 +4702,14 @@ fun SharedOrdersHistoryView(
             },
             text = {
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
-                        "Enter or pick a target date for sales history analysis (yyyy-MM-dd):",
-                        fontSize = 12.5.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    InteractiveCalendarPicker(
+                        selectedDateStr = tempDateInput,
+                        onDateSelected = { newDate ->
+                            tempDateInput = newDate
+                        }
                     )
 
                     OutlinedTextField(
@@ -4716,19 +4718,13 @@ fun SharedOrdersHistoryView(
                         label = { Text("Target Date (YYYY-MM-DD)") },
                         singleLine = true,
                         shape = OneUiTokens.PillShape,
-                        textStyle = androidx.compose.ui.text.TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold),
+                        textStyle = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold),
                         modifier = Modifier.fillMaxWidth()
-                    )
-
-                    Text(
-                        "Quick Selection:",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
                     )
 
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
@@ -4736,18 +4732,20 @@ fun SharedOrdersHistoryView(
                         val yesterdayCal = java.util.Calendar.getInstance().apply { add(java.util.Calendar.DAY_OF_YEAR, -1) }
                         val yesterdayStr = sdf.format(yesterdayCal.time)
 
+                        Text("Quick:", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+
                         OutlinedButton(
                             onClick = { tempDateInput = todayStr },
                             shape = OneUiTokens.PillShape,
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                            modifier = Modifier.height(34.dp)
+                            modifier = Modifier.height(32.dp)
                         ) { Text("Today", fontSize = 11.5.sp, fontWeight = FontWeight.Bold) }
 
                         OutlinedButton(
                             onClick = { tempDateInput = yesterdayStr },
                             shape = OneUiTokens.PillShape,
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                            modifier = Modifier.height(34.dp)
+                            modifier = Modifier.height(32.dp)
                         ) { Text("Yesterday", fontSize = 11.5.sp, fontWeight = FontWeight.Bold) }
                     }
                 }
@@ -4773,6 +4771,232 @@ fun SharedOrdersHistoryView(
                 }
             }
         )
+    }
+}
+
+@Composable
+fun InteractiveCalendarPicker(
+    selectedDateStr: String,
+    onDateSelected: (String) -> Unit
+) {
+    val sdf = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US) }
+    val todaySdf = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US) }
+    val todayStr = remember { todaySdf.format(Date()) }
+
+    val initialCal = remember(selectedDateStr) {
+        java.util.Calendar.getInstance().apply {
+            try {
+                if (selectedDateStr.isNotBlank()) {
+                    time = sdf.parse(selectedDateStr) ?: Date()
+                }
+            } catch (_: Exception) {
+                time = Date()
+            }
+        }
+    }
+
+    var displayYear by remember { mutableIntStateOf(initialCal.get(java.util.Calendar.YEAR)) }
+    var displayMonth by remember { mutableIntStateOf(initialCal.get(java.util.Calendar.MONTH)) }
+
+    val monthName = remember(displayYear, displayMonth) {
+        val monthSdf = SimpleDateFormat("MMMM yyyy", Locale.US)
+        val tempCal = java.util.Calendar.getInstance().apply {
+            set(java.util.Calendar.YEAR, displayYear)
+            set(java.util.Calendar.MONTH, displayMonth)
+            set(java.util.Calendar.DAY_OF_MONTH, 1)
+        }
+        monthSdf.format(tempCal.time)
+    }
+
+    data class CalendarDay(
+        val dayNumber: Int,
+        val dateString: String,
+        val isCurrentMonth: Boolean,
+        val isToday: Boolean,
+        val isSelected: Boolean
+    )
+
+    val gridDays = remember(displayYear, displayMonth, selectedDateStr) {
+        val daysList = mutableListOf<CalendarDay>()
+
+        val cal = java.util.Calendar.getInstance().apply {
+            set(java.util.Calendar.YEAR, displayYear)
+            set(java.util.Calendar.MONTH, displayMonth)
+            set(java.util.Calendar.DAY_OF_MONTH, 1)
+        }
+
+        val firstDayOfWeek = cal.get(java.util.Calendar.DAY_OF_WEEK)
+        val daysInMonth = cal.getActualMaximum(java.util.Calendar.DAY_OF_MONTH)
+
+        val prevCal = (cal.clone() as java.util.Calendar).apply {
+            add(java.util.Calendar.MONTH, -1)
+        }
+        val daysInPrevMonth = prevCal.getActualMaximum(java.util.Calendar.DAY_OF_MONTH)
+        val prevTrailingCount = firstDayOfWeek - 1
+
+        for (i in (daysInPrevMonth - prevTrailingCount + 1)..daysInPrevMonth) {
+            val dStr = String.format(Locale.US, "%04d-%02d-%02d", prevCal.get(java.util.Calendar.YEAR), prevCal.get(java.util.Calendar.MONTH) + 1, i)
+            daysList.add(CalendarDay(i, dStr, isCurrentMonth = false, isToday = dStr == todayStr, isSelected = dStr == selectedDateStr))
+        }
+
+        for (i in 1..daysInMonth) {
+            val dStr = String.format(Locale.US, "%04d-%02d-%02d", displayYear, displayMonth + 1, i)
+            daysList.add(CalendarDay(i, dStr, isCurrentMonth = true, isToday = dStr == todayStr, isSelected = dStr == selectedDateStr))
+        }
+
+        val totalCellsNeeded = if (daysList.size <= 35) 35 else 42
+        val nextCal = (cal.clone() as java.util.Calendar).apply {
+            add(java.util.Calendar.MONTH, 1)
+        }
+        var nextDayNum = 1
+        while (daysList.size < totalCellsNeeded) {
+            val dStr = String.format(Locale.US, "%04d-%02d-%02d", nextCal.get(java.util.Calendar.YEAR), nextCal.get(java.util.Calendar.MONTH) + 1, nextDayNum)
+            daysList.add(CalendarDay(nextDayNum, dStr, isCurrentMonth = false, isToday = dStr == todayStr, isSelected = dStr == selectedDateStr))
+            nextDayNum++
+        }
+
+        daysList
+    }
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Card(
+            shape = OneUiTokens.FocusBlockShape,
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                // Header Month / Year & Prev/Next Buttons
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = monthName,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = {
+                                if (displayMonth == 0) {
+                                    displayMonth = 11
+                                    displayYear--
+                                } else {
+                                    displayMonth--
+                                }
+                            },
+                            modifier = Modifier.size(28.dp)
+                        ) {
+                            Icon(
+                                painter = painterResource("drawable/arrow_drop_up.xml"),
+                                contentDescription = "Previous Month",
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+
+                        IconButton(
+                            onClick = {
+                                if (displayMonth == 11) {
+                                    displayMonth = 0
+                                    displayYear++
+                                } else {
+                                    displayMonth++
+                                }
+                            },
+                            modifier = Modifier.size(28.dp)
+                        ) {
+                            Icon(
+                                painter = painterResource("drawable/arrow_drop_down.xml"),
+                                contentDescription = "Next Month",
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                // Days of Week Header Labels
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceAround
+                ) {
+                    listOf("Su", "Mo", "Tu", "We", "Th", "Fr", "Sa").forEach { dayLabel ->
+                        Text(
+                            text = dayLabel,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // 7-Column Grid
+                val rows = gridDays.chunked(7)
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    rows.forEach { rowDays ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceAround
+                        ) {
+                            rowDays.forEach { cell ->
+                                val bgColor = when {
+                                    cell.isSelected -> MaterialTheme.colorScheme.primary
+                                    else -> Color.Transparent
+                                }
+                                val textColor = when {
+                                    cell.isSelected -> Color.White
+                                    !cell.isCurrentMonth -> MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
+                                    cell.isToday -> MaterialTheme.colorScheme.primary
+                                    else -> MaterialTheme.colorScheme.onSurface
+                                }
+
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .aspectRatio(1f)
+                                        .clip(CircleShape)
+                                        .background(bgColor)
+                                        .border(
+                                            width = if (cell.isToday && !cell.isSelected) 1.5.dp else 0.dp,
+                                            color = if (cell.isToday && !cell.isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                            shape = CircleShape
+                                        )
+                                        .clickable {
+                                            onDateSelected(cell.dateString)
+                                        }
+                                ) {
+                                    Text(
+                                        text = "${cell.dayNumber}",
+                                        fontSize = 12.5.sp,
+                                        fontWeight = if (cell.isSelected || cell.isToday) FontWeight.Bold else FontWeight.Medium,
+                                        color = textColor
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
