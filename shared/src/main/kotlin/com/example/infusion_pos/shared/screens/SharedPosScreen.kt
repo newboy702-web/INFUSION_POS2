@@ -2750,41 +2750,7 @@ fun SharedLoginScreen(
                     }
                 }
 
-                if (usersList.isNotEmpty()) {
-                    Text(
-                        text = "Quick Select Account:",
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF6B7280),
-                        modifier = Modifier.align(Alignment.Start)
-                    )
 
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        items(usersList) { u ->
-                            val isSel = usernameInput.equals(u.username, ignoreCase = true)
-                            Surface(
-                                onClick = {
-                                    usernameInput = u.username
-                                    errorMessage = null
-                                },
-                                shape = OneUiTokens.PillShape,
-                                color = if (isSel) Color(0xFF287D55) else MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(1.dp, if (isSel) Color(0xFF287D55) else MaterialTheme.colorScheme.outlineVariant)
-                            ) {
-                                Text(
-                                    text = "${u.fullName} (@${u.username})",
-                                    fontSize = 11.5.sp,
-                                    fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (isSel) Color.White else MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                                )
-                            }
-                        }
-                    }
-                }
 
                 OutlinedTextField(
                     value = usernameInput,
