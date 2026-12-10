@@ -5716,6 +5716,35 @@ fun InteractiveCalendarPicker(
 
 object DesktopReportExporter {
 
+    private fun formatItemsSummaryMultiLine(itemsSummary: String): String {
+        if (itemsSummary.isBlank()) return ""
+        return itemsSummary.split(Regex(""",\s*|;\s*"""))
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .joinToString("\n")
+    }
+
+    private fun extractDateKey(timestamp: String): String {
+        if (timestamp.isBlank()) return "Unknown Date"
+        val dateRegex = Regex("""\b(\d{4}-\d{2}-\d{2})\b""")
+        val match = dateRegex.find(timestamp)
+        if (match != null) return match.groupValues[1]
+
+        val slashRegex = Regex("""\b(\d{1,2}/\d{1,2}/\d{4})\b""")
+        val matchSlash = slashRegex.find(timestamp)
+        if (matchSlash != null) return matchSlash.groupValues[1]
+
+        return if (timestamp.length >= 10) timestamp.substring(0, 10) else "Unknown Date"
+    }
+
+    private fun extractMonthKey(timestamp: String): String {
+        val dateKey = extractDateKey(timestamp)
+        if (dateKey.length >= 7 && dateKey.contains("-")) {
+            return dateKey.substring(0, 7)
+        }
+        return "Unknown Month"
+    }
+
     fun exportToExcel(
         products: List<Product>,
         rawMaterials: List<RawMaterialItem>,
@@ -5747,6 +5776,32 @@ object DesktopReportExporter {
                     fillForegroundColor = org.apache.poi.ss.usermodel.IndexedColors.SEA_GREEN.index
                     fillPattern = org.apache.poi.ss.usermodel.FillPatternType.SOLID_FOREGROUND
                     alignment = org.apache.poi.ss.usermodel.HorizontalAlignment.CENTER
+                }
+
+                val wrapTextStyle = workbook.createCellStyle().apply {
+                    wrapText = true
+                    alignment = org.apache.poi.ss.usermodel.HorizontalAlignment.LEFT
+                    verticalAlignment = org.apache.poi.ss.usermodel.VerticalAlignment.TOP
+                }
+
+                val subtotalFont = workbook.createFont().apply {
+                    bold = true
+                    color = org.apache.poi.ss.usermodel.IndexedColors.DARK_BLUE.index
+                }
+                val subtotalStyle = workbook.createCellStyle().apply {
+                    setFont(subtotalFont)
+                    fillForegroundColor = org.apache.poi.ss.usermodel.IndexedColors.LIGHT_TURQUOISE.index
+                    fillPattern = org.apache.poi.ss.usermodel.FillPatternType.SOLID_FOREGROUND
+                }
+
+                val monthlyTotalFont = workbook.createFont().apply {
+                    bold = true
+                    color = org.apache.poi.ss.usermodel.IndexedColors.WHITE.index
+                }
+                val monthlyTotalStyle = workbook.createCellStyle().apply {
+                    setFont(monthlyTotalFont)
+                    fillForegroundColor = org.apache.poi.ss.usermodel.IndexedColors.TEAL.index
+                    fillPattern = org.apache.poi.ss.usermodel.FillPatternType.SOLID_FOREGROUND
                 }
 
                 if (exportType == "PRODUCTS" || exportType == "ALL") {
@@ -5793,6 +5848,52 @@ object DesktopReportExporter {
                 }
 
                 if (exportType == "SALES" || exportType == "ALL") {
+                    val validOrders = orders.filter { !it.isVoided }
+
+                    // Summary Sheet for Monthly Totals & Daily Subtotals
+                    val sumSheet = workbook.createSheet("Sales Summaries")
+
+                    val mHeaderRow = sumSheet.createRow(0)
+                    val mHeaders = listOf("Month", "Total Completed Orders", "Monthly Total Revenue (PHP)")
+                    mHeaders.forEachIndexed { idx, title ->
+                        val cell = mHeaderRow.createCell(idx)
+                        cell.setCellValue(title)
+                        cell.cellStyle = headerStyle
+                    }
+
+                    val monthlyMap = validOrders.groupBy { extractMonthKey(it.timestamp) }
+                        .toSortedMap(compareByDescending { it })
+
+                    var sumRowIdx = 1
+                    monthlyMap.forEach { (monthKey, monthOrders) ->
+                        val row = sumSheet.createRow(sumRowIdx++)
+                        row.createCell(0).setCellValue(monthKey)
+                        row.createCell(1).setCellValue(monthOrders.size.toDouble())
+                        row.createCell(2).setCellValue(monthOrders.sumOf { it.total })
+                    }
+
+                    sumRowIdx += 2
+                    val dHeaderRow = sumSheet.createRow(sumRowIdx++)
+                    val dHeaders = listOf("Date", "Total Completed Orders", "Daily Subtotal Revenue (PHP)")
+                    dHeaders.forEachIndexed { idx, title ->
+                        val cell = dHeaderRow.createCell(idx)
+                        cell.setCellValue(title)
+                        cell.cellStyle = headerStyle
+                    }
+
+                    val dailyMap = validOrders.groupBy { extractDateKey(it.timestamp) }
+                        .toSortedMap(compareByDescending { it })
+
+                    dailyMap.forEach { (dateKey, dayOrders) ->
+                        val row = sumSheet.createRow(sumRowIdx++)
+                        row.createCell(0).setCellValue(dateKey)
+                        row.createCell(1).setCellValue(dayOrders.size.toDouble())
+                        row.createCell(2).setCellValue(dayOrders.sumOf { it.total })
+                    }
+
+                    for (i in 0..2) sumSheet.autoSizeColumn(i)
+
+                    // Order History Sheet
                     val sheet = workbook.createSheet("Sales & Order History")
                     val headers = listOf("Order ID", "Timestamp", "Customer Name", "Items Summary", "Total Amount (PHP)", "Payment Method", "Cashier", "Status")
                     val headerRow = sheet.createRow(0)
@@ -5801,20 +5902,68 @@ object DesktopReportExporter {
                         cell.setCellValue(title)
                         cell.cellStyle = headerStyle
                     }
-                    orders.forEachIndexed { rowIdx, o ->
-                        val row = sheet.createRow(rowIdx + 1)
-                        val status = if (o.isVoided) "Voided" else "Completed"
-                        val payment = if (o.paymentMethod.isBlank()) "Cash" else o.paymentMethod
-                        row.createCell(0).setCellValue(o.id.toDouble())
-                        row.createCell(1).setCellValue(o.timestamp)
-                        row.createCell(2).setCellValue(o.customerName)
-                        row.createCell(3).setCellValue(o.itemsSummary)
-                        row.createCell(4).setCellValue(o.total)
-                        row.createCell(5).setCellValue(payment)
-                        row.createCell(6).setCellValue(o.cashierName)
-                        row.createCell(7).setCellValue(status)
+
+                    var currRowIdx = 1
+
+                    val ordersByMonth = orders.groupBy { extractMonthKey(it.timestamp) }
+                        .toSortedMap(compareByDescending { it })
+
+                    ordersByMonth.forEach { (monthKey, mOrders) ->
+                        val validMOrders = mOrders.filter { !it.isVoided }
+                        val monthTotalVal = validMOrders.sumOf { it.total }
+
+                        val ordersByDay = mOrders.groupBy { extractDateKey(it.timestamp) }
+                            .toSortedMap(compareByDescending { it })
+
+                        ordersByDay.forEach { (dateKey, dOrders) ->
+                            val validDOrders = dOrders.filter { !it.isVoided }
+                            val daySubtotalVal = validDOrders.sumOf { it.total }
+
+                            dOrders.forEach { o ->
+                                val row = sheet.createRow(currRowIdx++)
+                                val status = if (o.isVoided) "Voided" else "Completed"
+                                val payment = if (o.paymentMethod.isBlank()) "Cash" else o.paymentMethod
+                                row.createCell(0).setCellValue(o.id.toDouble())
+                                row.createCell(1).setCellValue(o.timestamp)
+                                row.createCell(2).setCellValue(o.customerName)
+
+                                val itemsCell = row.createCell(3)
+                                itemsCell.setCellValue(formatItemsSummaryMultiLine(o.itemsSummary))
+                                itemsCell.cellStyle = wrapTextStyle
+
+                                row.createCell(4).setCellValue(o.total)
+                                row.createCell(5).setCellValue(payment)
+                                row.createCell(6).setCellValue(o.cashierName)
+                                row.createCell(7).setCellValue(status)
+                            }
+
+                            // Daily Subtotal Row
+                            val daySubRow = sheet.createRow(currRowIdx++)
+                            val daySubCell = daySubRow.createCell(0)
+                            daySubCell.setCellValue("📅 DAILY SUBTOTAL ($dateKey): ${validDOrders.size} Orders | Total: ₱${String.format(Locale.US, "%.2f", daySubtotalVal)}")
+                            daySubCell.cellStyle = subtotalStyle
+                            val daySubAmountCell = daySubRow.createCell(4)
+                            daySubAmountCell.setCellValue(daySubtotalVal)
+                            daySubAmountCell.cellStyle = subtotalStyle
+                        }
+
+                        // Monthly Total Row
+                        val monthTotRow = sheet.createRow(currRowIdx++)
+                        val monthTotCell = monthTotRow.createCell(0)
+                        monthTotCell.setCellValue("📊 MONTHLY TOTAL ($monthKey): ${validMOrders.size} Orders | Revenue: ₱${String.format(Locale.US, "%.2f", monthTotalVal)}")
+                        monthTotCell.cellStyle = monthlyTotalStyle
+                        val monthTotAmountCell = monthTotRow.createCell(4)
+                        monthTotAmountCell.setCellValue(monthTotalVal)
+                        monthTotAmountCell.cellStyle = monthlyTotalStyle
                     }
-                    for (i in headers.indices) sheet.autoSizeColumn(i)
+
+                    for (i in headers.indices) {
+                        if (i == 3) {
+                            sheet.setColumnWidth(3, 11000)
+                        } else {
+                            sheet.autoSizeColumn(i)
+                        }
+                    }
                 }
 
                 java.io.FileOutputStream(saveFile).use { out ->
@@ -5853,13 +6002,17 @@ object DesktopReportExporter {
 
                 val primaryColor = java.awt.Color(0, 137, 123)
                 val darkColor = java.awt.Color(31, 41, 55)
+                val lightTeal = java.awt.Color(224, 242, 241)
+                val subtotalBg = java.awt.Color(230, 245, 240)
+                val monthTotalBg = java.awt.Color(0, 137, 123)
 
                 val titleFont = com.lowagie.text.FontFactory.getFont(com.lowagie.text.FontFactory.HELVETICA_BOLD, 18f, primaryColor)
                 val subFont = com.lowagie.text.FontFactory.getFont(com.lowagie.text.FontFactory.HELVETICA, 10f, java.awt.Color.GRAY)
                 val sectionFont = com.lowagie.text.FontFactory.getFont(com.lowagie.text.FontFactory.HELVETICA_BOLD, 13f, primaryColor)
                 val headerFont = com.lowagie.text.FontFactory.getFont(com.lowagie.text.FontFactory.HELVETICA_BOLD, 9f, java.awt.Color.WHITE)
-                val cellFont = com.lowagie.text.FontFactory.getFont(com.lowagie.text.FontFactory.HELVETICA, 9f, darkColor)
+                val cellFont = com.lowagie.text.FontFactory.getFont(com.lowagie.text.FontFactory.HELVETICA, 8.5f, darkColor)
                 val boldCellFont = com.lowagie.text.FontFactory.getFont(com.lowagie.text.FontFactory.HELVETICA_BOLD, 9f, darkColor)
+                val whiteBoldFont = com.lowagie.text.FontFactory.getFont(com.lowagie.text.FontFactory.HELVETICA_BOLD, 9f, java.awt.Color.WHITE)
 
                 val titlePara = com.lowagie.text.Paragraph("INFUSION CAFÉ POS REPORT", titleFont).apply {
                     setAlignment(com.lowagie.text.Element.ALIGN_CENTER)
@@ -5874,19 +6027,66 @@ object DesktopReportExporter {
                 if (exportType == "SALES" || exportType == "ALL") {
                     val validOrders = orders.filter { !it.isVoided }
                     val totalSales = validOrders.sumOf { it.total }
+
                     val summaryTable = com.lowagie.text.pdf.PdfPTable(1).apply {
                         widthPercentage = 100f
-                        setSpacingAfter(15f)
+                        setSpacingAfter(10f)
                     }
                     val summaryCell = com.lowagie.text.pdf.PdfPCell(
-                        com.lowagie.text.Phrase("Sales Summary: Total Orders: ${orders.size} | Total Revenue: ₱${String.format(Locale.US, "%.2f", totalSales)} | Completed: ${validOrders.size} | Voided: ${orders.count { it.isVoided }}", boldCellFont)
+                        com.lowagie.text.Phrase("OVERALL SALES SUMMARY: ${orders.size} Total Orders | Total Revenue: ₱${String.format(Locale.US, "%.2f", totalSales)} | Completed: ${validOrders.size} | Voided: ${orders.count { it.isVoided }}", boldCellFont)
                     ).apply {
-                        setBackgroundColor(java.awt.Color(224, 242, 241))
+                        setBackgroundColor(lightTeal)
                         setBorderColor(java.awt.Color(128, 203, 196))
                         setPadding(8f)
                     }
                     summaryTable.addCell(summaryCell)
                     document.add(summaryTable)
+
+                    val monthlyMap = validOrders.groupBy { extractMonthKey(it.timestamp) }
+                        .toSortedMap(compareByDescending { it })
+
+                    if (monthlyMap.isNotEmpty()) {
+                        document.add(com.lowagie.text.Paragraph("Monthly Revenue Summary", sectionFont).apply { setSpacingAfter(6f) })
+                        val monthTable = com.lowagie.text.pdf.PdfPTable(floatArrayOf(3f, 2f, 3f)).apply {
+                            widthPercentage = 100f
+                            setSpacingAfter(12f)
+                        }
+                        listOf("Month", "Completed Orders", "Monthly Total Revenue").forEach { h ->
+                            monthTable.addCell(com.lowagie.text.pdf.PdfPCell(com.lowagie.text.Phrase(h, headerFont)).apply {
+                                setBackgroundColor(primaryColor)
+                                setPadding(5f)
+                            })
+                        }
+                        monthlyMap.forEach { (mKey, mOrders) ->
+                            monthTable.addCell(com.lowagie.text.pdf.PdfPCell(com.lowagie.text.Phrase(mKey, cellFont)).apply { setPadding(4f) })
+                            monthTable.addCell(com.lowagie.text.pdf.PdfPCell(com.lowagie.text.Phrase("${mOrders.size} orders", cellFont)).apply { setPadding(4f) })
+                            monthTable.addCell(com.lowagie.text.pdf.PdfPCell(com.lowagie.text.Phrase("₱${String.format(Locale.US, "%.2f", mOrders.sumOf { it.total })}", boldCellFont)).apply { setPadding(4f) })
+                        }
+                        document.add(monthTable)
+                    }
+
+                    val dailyMap = validOrders.groupBy { extractDateKey(it.timestamp) }
+                        .toSortedMap(compareByDescending { it })
+
+                    if (dailyMap.isNotEmpty()) {
+                        document.add(com.lowagie.text.Paragraph("Daily Subtotals Summary", sectionFont).apply { setSpacingAfter(6f) })
+                        val dayTable = com.lowagie.text.pdf.PdfPTable(floatArrayOf(3f, 2f, 3f)).apply {
+                            widthPercentage = 100f
+                            setSpacingAfter(15f)
+                        }
+                        listOf("Date", "Completed Orders", "Daily Subtotal Revenue").forEach { h ->
+                            dayTable.addCell(com.lowagie.text.pdf.PdfPCell(com.lowagie.text.Phrase(h, headerFont)).apply {
+                                setBackgroundColor(primaryColor)
+                                setPadding(5f)
+                            })
+                        }
+                        dailyMap.forEach { (dKey, dOrders) ->
+                            dayTable.addCell(com.lowagie.text.pdf.PdfPCell(com.lowagie.text.Phrase(dKey, cellFont)).apply { setPadding(4f) })
+                            dayTable.addCell(com.lowagie.text.pdf.PdfPCell(com.lowagie.text.Phrase("${dOrders.size} orders", cellFont)).apply { setPadding(4f) })
+                            dayTable.addCell(com.lowagie.text.pdf.PdfPCell(com.lowagie.text.Phrase("₱${String.format(Locale.US, "%.2f", dOrders.sumOf { it.total })}", boldCellFont)).apply { setPadding(4f) })
+                        }
+                        document.add(dayTable)
+                    }
                 }
 
                 if (exportType == "PRODUCTS" || exportType == "ALL") {
@@ -5936,8 +6136,8 @@ object DesktopReportExporter {
                 }
 
                 if (exportType == "SALES" || exportType == "ALL") {
-                    document.add(com.lowagie.text.Paragraph("Sales & Order History", sectionFont).apply { setSpacingAfter(8f) })
-                    val salesTable = com.lowagie.text.pdf.PdfPTable(floatArrayOf(1.2f, 2f, 2f, 3.5f, 1.8f, 1.5f, 1.5f)).apply {
+                    document.add(com.lowagie.text.Paragraph("Detailed Sales & Order Transactions", sectionFont).apply { setSpacingAfter(8f) })
+                    val salesTable = com.lowagie.text.pdf.PdfPTable(floatArrayOf(1f, 2.2f, 2f, 4f, 1.8f, 1.3f, 1.5f)).apply {
                         widthPercentage = 100f
                         setSpacingAfter(15f)
                     }
@@ -5947,17 +6147,55 @@ object DesktopReportExporter {
                             setPadding(6f)
                         })
                     }
-                    orders.forEach { o ->
-                        val status = if (o.isVoided) "Voided" else "Completed"
-                        val payment = if (o.paymentMethod.isBlank()) "Cash" else o.paymentMethod
-                        salesTable.addCell(com.lowagie.text.pdf.PdfPCell(com.lowagie.text.Phrase(o.id.toString(), cellFont)).apply { setPadding(5f) })
-                        salesTable.addCell(com.lowagie.text.pdf.PdfPCell(com.lowagie.text.Phrase(o.timestamp, cellFont)).apply { setPadding(5f) })
-                        salesTable.addCell(com.lowagie.text.pdf.PdfPCell(com.lowagie.text.Phrase(o.customerName, cellFont)).apply { setPadding(5f) })
-                        salesTable.addCell(com.lowagie.text.pdf.PdfPCell(com.lowagie.text.Phrase(o.itemsSummary, cellFont)).apply { setPadding(5f) })
-                        salesTable.addCell(com.lowagie.text.pdf.PdfPCell(com.lowagie.text.Phrase("₱${String.format(Locale.US, "%.2f", o.total)}", cellFont)).apply { setPadding(5f) })
-                        salesTable.addCell(com.lowagie.text.pdf.PdfPCell(com.lowagie.text.Phrase(payment, cellFont)).apply { setPadding(5f) })
-                        salesTable.addCell(com.lowagie.text.pdf.PdfPCell(com.lowagie.text.Phrase(status, cellFont)).apply { setPadding(5f) })
+
+                    val ordersByMonth = orders.groupBy { extractMonthKey(it.timestamp) }
+                        .toSortedMap(compareByDescending { it })
+
+                    ordersByMonth.forEach { (monthKey, mOrders) ->
+                        val validMOrders = mOrders.filter { !it.isVoided }
+                        val monthTotalVal = validMOrders.sumOf { it.total }
+
+                        val ordersByDay = mOrders.groupBy { extractDateKey(it.timestamp) }
+                            .toSortedMap(compareByDescending { it })
+
+                        ordersByDay.forEach { (dateKey, dOrders) ->
+                            val validDOrders = dOrders.filter { !it.isVoided }
+                            val daySubtotalVal = validDOrders.sumOf { it.total }
+
+                            dOrders.forEach { o ->
+                                val status = if (o.isVoided) "Voided" else "Completed"
+                                val payment = if (o.paymentMethod.isBlank()) "Cash" else o.paymentMethod
+                                val multiLineItems = formatItemsSummaryMultiLine(o.itemsSummary)
+
+                                salesTable.addCell(com.lowagie.text.pdf.PdfPCell(com.lowagie.text.Phrase(o.id.toString(), cellFont)).apply { setPadding(5f) })
+                                salesTable.addCell(com.lowagie.text.pdf.PdfPCell(com.lowagie.text.Phrase(o.timestamp, cellFont)).apply { setPadding(5f) })
+                                salesTable.addCell(com.lowagie.text.pdf.PdfPCell(com.lowagie.text.Phrase(o.customerName, cellFont)).apply { setPadding(5f) })
+                                salesTable.addCell(com.lowagie.text.pdf.PdfPCell(com.lowagie.text.Phrase(multiLineItems, cellFont)).apply { setPadding(5f) })
+                                salesTable.addCell(com.lowagie.text.pdf.PdfPCell(com.lowagie.text.Phrase("₱${String.format(Locale.US, "%.2f", o.total)}", cellFont)).apply { setPadding(5f) })
+                                salesTable.addCell(com.lowagie.text.pdf.PdfPCell(com.lowagie.text.Phrase(payment, cellFont)).apply { setPadding(5f) })
+                                salesTable.addCell(com.lowagie.text.pdf.PdfPCell(com.lowagie.text.Phrase(status, cellFont)).apply { setPadding(5f) })
+                            }
+
+                            val daySubCell = com.lowagie.text.pdf.PdfPCell(
+                                com.lowagie.text.Phrase("📅 DAILY SUBTOTAL ($dateKey): ${validDOrders.size} Completed Orders | Total: ₱${String.format(Locale.US, "%.2f", daySubtotalVal)}", boldCellFont)
+                            ).apply {
+                                colspan = 7
+                                setBackgroundColor(subtotalBg)
+                                setPadding(6f)
+                            }
+                            salesTable.addCell(daySubCell)
+                        }
+
+                        val monthTotCell = com.lowagie.text.pdf.PdfPCell(
+                            com.lowagie.text.Phrase("📊 MONTHLY TOTAL ($monthKey): ${validMOrders.size} Completed Orders | Revenue: ₱${String.format(Locale.US, "%.2f", monthTotalVal)}", whiteBoldFont)
+                        ).apply {
+                            colspan = 7
+                            setBackgroundColor(monthTotalBg)
+                            setPadding(7f)
+                        }
+                        salesTable.addCell(monthTotCell)
                     }
+
                     document.add(salesTable)
                 }
 
