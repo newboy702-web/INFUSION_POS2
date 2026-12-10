@@ -27,25 +27,31 @@ compose.desktop {
     application {
         mainClass = "com.infusion.desktop.MainKt"
         nativeDistributions {
-            val userJdk = file("C:/Users/User/.gradle/jdks/azul_systems__inc_-21-amd64-windows.2")
-            if (userJdk.exists()) {
-                javaHome = userJdk.absolutePath
+            val userHome = System.getProperty("user.home")
+            val gradleJdks = file("$userHome/.gradle/jdks")
+            val validJdk = gradleJdks.listFiles()?.firstOrNull { jdkDir ->
+                file("${jdkDir.absolutePath}/bin/jpackage.exe").exists() || file("${jdkDir.absolutePath}/bin/jpackage").exists()
             }
+            if (validJdk != null) {
+                javaHome = validJdk.absolutePath
+            }
+
             targetFormats(
                 org.jetbrains.compose.desktop.application.dsl.TargetFormat.Exe,
                 org.jetbrains.compose.desktop.application.dsl.TargetFormat.Msi
             )
             packageName = "InfusionPOSDesktop"
             packageVersion = "1.0.0"
-            description = "Infusion Cafe POS Desktop Edition"
-            copyright = "© 2026 Jan Paul L. Bresenio. All rights reserved."
+            description = "Infusion Cafe POS Desktop Edition for Windows 10 & 11"
+            copyright = "© 2026 Infusion Cafe. All rights reserved."
             vendor = "Infusion Cafe"
 
             windows {
                 menu = true
                 shortcut = true
                 dirChooser = true
-                perUserInstall = true
+                perUserInstall = false
+                upgradeUuid = "a1895c9c-3e4c-4ca5-a57d-f340bd3ee0b4"
                 iconFile.set(project.file("src/main/resources/icon.ico"))
             }
         }

@@ -4,10 +4,14 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.rememberScrollbarAdapter
+import androidx.compose.foundation.lazy.rememberLazyListState
+import com.example.infusion_pos.shared.components.TouchVerticalScrollbar
+import com.example.infusion_pos.shared.components.touchAndMouseScrollable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -150,42 +154,41 @@ fun PosCheckoutTab(
                         )
                     }
 
-                    val categoryScrollState = rememberScrollState()
-                    val categoryCoroutineScope = rememberCoroutineScope()
+                    val groupedMenu = remember(filteredProducts) { filteredProducts.groupBy { it.category }.toList() }
+                    val productListState = rememberLazyListState()
+                    val productCoroutineScope = rememberCoroutineScope()
+                    val categoryListState = rememberLazyListState()
 
                     // Touch & Mouse Wheel Scrollable Category Filters Row
-                    Row(
+                    LazyRow(
+                        state = categoryListState,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(bottom = (10 * uiScale).dp)
-                            .horizontalScroll(categoryScrollState)
-                            .pointerInput(Unit) {
-                                awaitPointerEventScope {
-                                    while (true) {
-                                        val event = awaitPointerEvent()
-                                        if (event.type == PointerEventType.Scroll) {
-                                            val changes = event.changes
-                                            for (change in changes) {
-                                                val scrollDelta = change.scrollDelta
-                                                val delta = if (scrollDelta.y != 0f) scrollDelta.y else scrollDelta.x
-                                                if (delta != 0f) {
-                                                    categoryCoroutineScope.launch {
-                                                        categoryScrollState.scrollBy(delta * 45f)
-                                                    }
-                                                    change.consume()
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            },
+                            .touchAndMouseScrollable(categoryListState, orientation = Orientation.Horizontal, coroutineScope = productCoroutineScope),
                         horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        categoriesList.forEach { catName ->
+                        items(
+                            items = categoriesList,
+                            key = { catName -> catName },
+                            contentType = { "checkout_category_pill" }
+                        ) { catName ->
                             val isSelected = selectedCategoryShortcut == catName
                             Surface(
-                                onClick = { selectedCategoryShortcut = catName },
+                                onClick = {
+                                    selectedCategoryShortcut = catName
+                                    if (catName == "All") {
+                                        productCoroutineScope.launch { productListState.animateScrollToItem(0) }
+                                    } else {
+                                        val targetIdx = groupedMenu.indexOfFirst { (categoryName, _) ->
+                                            categoryName.equals(catName, ignoreCase = true)
+                                        }
+                                        if (targetIdx >= 0) {
+                                            productCoroutineScope.launch { productListState.animateScrollToItem(targetIdx) }
+                                        }
+                                    }
+                                },
                                 shape = OneUiTokens.PillShape,
                                 color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
                                 border = BorderStroke(1.dp, if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)
@@ -193,7 +196,7 @@ fun PosCheckoutTab(
                                 Box(
                                     contentAlignment = Alignment.Center,
                                     modifier = Modifier
-                                        .height((38 * uiScale).dp)
+                                        .height((40 * uiScale).dp)
                                         .padding(horizontal = (16 * uiScale).dp)
                                 ) {
                                     Text(
@@ -211,14 +214,18 @@ fun PosCheckoutTab(
                         }
                     }
 
-                    val groupedMenu = remember(filteredProducts) { filteredProducts.groupBy { it.category }.toList() }
-
-                    LazyColumn(
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .weight(1f),
-                        verticalArrangement = Arrangement.spacedBy((10 * uiScale).dp)
+                            .weight(1f)
                     ) {
+                        LazyColumn(
+                            state = productListState,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .touchAndMouseScrollable(productListState, coroutineScope = productCoroutineScope),
+                            verticalArrangement = Arrangement.spacedBy((10 * uiScale).dp)
+                        ) {
                         items(
                             items = groupedMenu,
                             key = { (categoryName, _) -> categoryName },
@@ -330,8 +337,15 @@ fun PosCheckoutTab(
                             }
                         }
                     }
+
+                    TouchVerticalScrollbar(
+                        adapter = rememberScrollbarAdapter(productListState),
+                        modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
+                        uiScale = uiScale
+                    )
                 }
             }
+        }
 
             // Cart & Touch-Friendly Checkout Summary Section Focus Block
             FocusBlockCard(
@@ -385,16 +399,24 @@ fun PosCheckoutTab(
                             )
                         }
 
+                        val cartListState = rememberLazyListState()
+                        val cartCoroutineScope = rememberCoroutineScope()
+
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(1f)
                                 .padding(vertical = (6 * uiScale).dp)
                         ) {
-                            LazyColumn(modifier = Modifier.fillMaxSize()) {
+                            LazyColumn(
+                                state = cartListState,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .touchAndMouseScrollable(cartListState, coroutineScope = cartCoroutineScope)
+                            ) {
                                 itemsIndexed(
                                     items = cartItems,
-                                    key = { index, item -> "${item.id}_${item.variant}_$index" },
+                                    key = { _, item -> "${item.id}_${item.variant}" },
                                     contentType = { _, _ -> "cart_item" }
                                 ) { idx, item ->
                                     val subtotal = item.qty * item.price
@@ -482,6 +504,12 @@ fun PosCheckoutTab(
                                     )
                                 }
                             }
+
+                            TouchVerticalScrollbar(
+                                adapter = rememberScrollbarAdapter(cartListState),
+                                modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
+                                uiScale = uiScale
+                            )
                         }
                     }
 

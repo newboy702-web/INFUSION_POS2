@@ -26,6 +26,26 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.exponentialDecay
+import androidx.compose.foundation.HorizontalScrollbar
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.ScrollbarStyle
+import androidx.compose.foundation.VerticalScrollbar
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.v2.ScrollbarAdapter
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.painterResource
@@ -242,3 +262,268 @@ fun OneUiSlider(
         )
     }
 }
+
+/**
+ * Touch & Mouse drag scroll modifier for ScrollState (verticalScroll / horizontalScroll).
+ * Intercepts finger/pointer drags in PointerEventPass.Initial so swiping/gliding
+ * over clickable tiles (product cards, category chips) instantly scrolls the list
+ * without requiring heavy finger force, while allowing stationary taps to select items cleanly.
+ */
+fun Modifier.touchAndMouseScrollable(
+    scrollState: ScrollState,
+    orientation: Orientation = Orientation.Vertical,
+    reverseDirection: Boolean = false,
+    enabled: Boolean = true,
+    coroutineScope: CoroutineScope? = null
+): Modifier = if (!enabled) this else this.pointerInput(scrollState) {
+    val velocityTracker = VelocityTracker()
+    var flingJob: kotlinx.coroutines.Job? = null
+
+    coroutineScope?.launch {
+        awaitPointerEventScope {
+            while (true) {
+                val event = awaitPointerEvent()
+                if (event.type == PointerEventType.Scroll) {
+                    for (change in event.changes) {
+                        val scrollDelta = change.scrollDelta
+                        val rawDelta = if (orientation == Orientation.Vertical) {
+                            if (scrollDelta.y != 0f) scrollDelta.y else scrollDelta.x
+                        } else {
+                            if (scrollDelta.x != 0f) scrollDelta.x else scrollDelta.y
+                        }
+                        if (rawDelta != 0f) {
+                            val pixelDelta = rawDelta * 40f
+                            val actualDelta = if (reverseDirection) -pixelDelta else pixelDelta
+                            scrollState.dispatchRawDelta(actualDelta)
+                            change.consume()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    awaitPointerEventScope {
+        while (true) {
+            val down = awaitFirstDown(pass = PointerEventPass.Initial, requireUnconsumed = false)
+            val downPos = down.position
+            var isDragging = false
+            velocityTracker.resetTracking()
+
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                val change = event.changes.firstOrNull { it.id == down.id }
+                if (change == null || !change.pressed) {
+                    break
+                }
+
+                val currentPos = change.position
+                val dragDelta = currentPos - downPos
+                val mainDelta = if (orientation == Orientation.Vertical) dragDelta.y else dragDelta.x
+                val crossDelta = if (orientation == Orientation.Vertical) dragDelta.x else dragDelta.y
+
+                val absMain = kotlin.math.abs(mainDelta)
+                val absCross = kotlin.math.abs(crossDelta)
+
+                if (!isDragging && absMain > 4.dp.toPx() && absMain > absCross) {
+                    isDragging = true
+                    flingJob?.cancel()
+                }
+
+                if (isDragging) {
+                    val prevPos = change.previousPosition
+                    val delta = if (orientation == Orientation.Vertical) {
+                        currentPos.y - prevPos.y
+                    } else {
+                        currentPos.x - prevPos.x
+                    }
+                    if (delta != 0f) {
+                        val actualDelta = if (reverseDirection) -delta else delta
+                        scrollState.dispatchRawDelta(-actualDelta)
+                        velocityTracker.addPosition(change.uptimeMillis, change.position)
+                        change.consume()
+                    }
+                }
+            }
+
+            if (isDragging && coroutineScope != null) {
+                val velocity = if (orientation == Orientation.Vertical) {
+                    velocityTracker.calculateVelocity().y
+                } else {
+                    velocityTracker.calculateVelocity().x
+                }
+                if (kotlin.math.abs(velocity) > 80f) {
+                    flingJob = coroutineScope.launch {
+                        val anim = Animatable(0f)
+                        val targetVelocity = if (reverseDirection) -velocity else velocity
+                        var lastValue = 0f
+                        anim.animateDecay(
+                            initialVelocity = targetVelocity,
+                            animationSpec = exponentialDecay(frictionMultiplier = 1.1f)
+                        ) {
+                            val delta = value - lastValue
+                            lastValue = value
+                            scrollState.dispatchRawDelta(-delta)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Touch & Mouse drag scroll modifier for LazyListState (LazyColumn / LazyRow).
+ * Intercepts finger/pointer drags in PointerEventPass.Initial so swiping/gliding
+ * over clickable tiles (product cards, category chips) instantly scrolls the list
+ * without requiring heavy finger force, while allowing stationary taps to select items cleanly.
+ */
+fun Modifier.touchAndMouseScrollable(
+    lazyListState: LazyListState,
+    orientation: Orientation = Orientation.Vertical,
+    reverseDirection: Boolean = false,
+    enabled: Boolean = true,
+    coroutineScope: CoroutineScope? = null
+): Modifier = if (!enabled) this else this.pointerInput(lazyListState) {
+    val velocityTracker = VelocityTracker()
+    var flingJob: kotlinx.coroutines.Job? = null
+
+    coroutineScope?.launch {
+        awaitPointerEventScope {
+            while (true) {
+                val event = awaitPointerEvent()
+                if (event.type == PointerEventType.Scroll) {
+                    for (change in event.changes) {
+                        val scrollDelta = change.scrollDelta
+                        val rawDelta = if (orientation == Orientation.Vertical) {
+                            if (scrollDelta.y != 0f) scrollDelta.y else scrollDelta.x
+                        } else {
+                            if (scrollDelta.x != 0f) scrollDelta.x else scrollDelta.y
+                        }
+                        if (rawDelta != 0f) {
+                            val pixelDelta = rawDelta * 40f
+                            val actualDelta = if (reverseDirection) -pixelDelta else pixelDelta
+                            lazyListState.dispatchRawDelta(actualDelta)
+                            change.consume()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    awaitPointerEventScope {
+        while (true) {
+            val down = awaitFirstDown(pass = PointerEventPass.Initial, requireUnconsumed = false)
+            val downPos = down.position
+            var isDragging = false
+            velocityTracker.resetTracking()
+
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                val change = event.changes.firstOrNull { it.id == down.id }
+                if (change == null || !change.pressed) {
+                    break
+                }
+
+                val currentPos = change.position
+                val dragDelta = currentPos - downPos
+                val mainDelta = if (orientation == Orientation.Vertical) dragDelta.y else dragDelta.x
+                val crossDelta = if (orientation == Orientation.Vertical) dragDelta.x else dragDelta.y
+
+                val absMain = kotlin.math.abs(mainDelta)
+                val absCross = kotlin.math.abs(crossDelta)
+
+                if (!isDragging && absMain > 4.dp.toPx() && absMain > absCross) {
+                    isDragging = true
+                    flingJob?.cancel()
+                }
+
+                if (isDragging) {
+                    val prevPos = change.previousPosition
+                    val delta = if (orientation == Orientation.Vertical) {
+                        currentPos.y - prevPos.y
+                    } else {
+                        currentPos.x - prevPos.x
+                    }
+                    if (delta != 0f) {
+                        val actualDelta = if (reverseDirection) -delta else delta
+                        lazyListState.dispatchRawDelta(-actualDelta)
+                        velocityTracker.addPosition(change.uptimeMillis, change.position)
+                        change.consume()
+                    }
+                }
+            }
+
+            if (isDragging && coroutineScope != null) {
+                val velocity = if (orientation == Orientation.Vertical) {
+                    velocityTracker.calculateVelocity().y
+                } else {
+                    velocityTracker.calculateVelocity().x
+                }
+                if (kotlin.math.abs(velocity) > 80f) {
+                    flingJob = coroutineScope.launch {
+                        val anim = Animatable(0f)
+                        val targetVelocity = if (reverseDirection) -velocity else velocity
+                        var lastValue = 0f
+                        anim.animateDecay(
+                            initialVelocity = targetVelocity,
+                            animationSpec = exponentialDecay(frictionMultiplier = 1.1f)
+                        ) {
+                            val delta = value - lastValue
+                            lastValue = value
+                            lazyListState.dispatchRawDelta(-delta)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Touch-friendly vertical scrollbar for Desktop touchscreens.
+ */
+@Composable
+fun TouchVerticalScrollbar(
+    adapter: ScrollbarAdapter,
+    modifier: Modifier = Modifier,
+    uiScale: Float = 1.0f
+) {
+    VerticalScrollbar(
+        adapter = adapter,
+        modifier = modifier,
+        style = ScrollbarStyle(
+            minimalHeight = (36 * uiScale).dp,
+            thickness = (10 * uiScale).dp,
+            shape = RoundedCornerShape(5.dp),
+            hoverDurationMillis = 300,
+            unhoverColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f),
+            hoverColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)
+        )
+    )
+}
+
+/**
+ * Touch-friendly horizontal scrollbar for Desktop touchscreens.
+ */
+@Composable
+fun TouchHorizontalScrollbar(
+    adapter: ScrollbarAdapter,
+    modifier: Modifier = Modifier,
+    uiScale: Float = 1.0f
+) {
+    HorizontalScrollbar(
+        adapter = adapter,
+        modifier = modifier,
+        style = ScrollbarStyle(
+            minimalHeight = (36 * uiScale).dp,
+            thickness = (10 * uiScale).dp,
+            shape = RoundedCornerShape(5.dp),
+            hoverDurationMillis = 300,
+            unhoverColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f),
+            hoverColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)
+        )
+    )
+}
+

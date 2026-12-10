@@ -14,9 +14,13 @@ import com.example.infusion_pos.shared.screens.SharedPosScreen
 import java.awt.Dimension
 
 fun main() {
+    System.setProperty("skiko.windows.touch.enabled", "true")
+    System.setProperty("sun.java2d.uiScale.enabled", "true")
     System.setProperty("skiko.vsync", "true")
     System.setProperty("skiko.fps", "60")
-    System.setProperty("skiko.renderApi", "DIRECT3D")
+    if (System.getProperty("skiko.renderApi") == null) {
+        System.setProperty("skiko.renderApi", "DIRECT3D")
+    }
 
     application {
         val windowState = rememberWindowState(size = DpSize(1280.dp, 800.dp))

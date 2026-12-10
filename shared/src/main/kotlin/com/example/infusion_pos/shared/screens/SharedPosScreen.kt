@@ -52,11 +52,14 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import com.example.infusion_pos.shared.components.OneUiPillButton
+import com.example.infusion_pos.shared.components.touchAndMouseScrollable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -1120,7 +1123,8 @@ fun SharedPosScreen(
             androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(
                 density = currentDensity.density * uiScale,
                 fontScale = currentDensity.fontScale * uiScale
-            )
+            ),
+            androidx.compose.material3.LocalMinimumInteractiveComponentSize provides 48.dp
         ) {
             Surface(
                 modifier = Modifier.fillMaxSize(),
@@ -2753,11 +2757,14 @@ fun rememberShopLogoPainter(): androidx.compose.ui.graphics.painter.Painter? {
 }
 
 @Composable
-fun InfusionCafeLogoHeader(modifier: Modifier = Modifier) {
+fun InfusionCafeLogoHeader(
+    modifier: Modifier = Modifier,
+    tint: Color = MaterialTheme.colorScheme.onSurface
+) {
     Icon(
         painter = painterResource("drawable/infusion_cafe_logo.xml"),
         contentDescription = "Infusion Cafe Logo",
-        tint = Color.Unspecified,
+        tint = tint,
         modifier = modifier
             .size(150.dp)
             .padding(bottom = 2.dp)
@@ -2807,13 +2814,13 @@ fun SharedLoginScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFFEFF1F3)),
+            .background(MaterialTheme.colorScheme.background),
         contentAlignment = Alignment.Center
     ) {
         Card(
             shape = RoundedCornerShape(28.dp),
-            colors = CardDefaults.cardColors(containerColor = Color.White),
-            border = BorderStroke(1.dp, Color(0xFFE5E7EB)),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
             modifier = Modifier
                 .widthIn(max = 420.dp)
@@ -2842,7 +2849,7 @@ fun SharedLoginScreen(
                 Text(
                     text = "Sign in to access register & system",
                     fontSize = 13.5.sp,
-                    color = Color(0xFF4B5563),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
                 )
 
@@ -2850,9 +2857,9 @@ fun SharedLoginScreen(
 
                 errorMessage?.let { errorText ->
                     Card(
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFFFFEBEE)),
+                        colors = CardDefaults.cardColors(containerColor = PaletteRed.copy(alpha = 0.15f)),
                         shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, PaletteRed.copy(alpha = 0.3f)),
+                        border = BorderStroke(1.dp, PaletteRed.copy(alpha = 0.4f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
@@ -2871,12 +2878,12 @@ fun SharedLoginScreen(
                         usernameInput = it
                         if (errorMessage != null) errorMessage = null
                     },
-                    placeholder = { Text("Username", color = Color(0xFF9CA3AF), fontSize = 14.sp) },
+                    placeholder = { Text("Username", color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f), fontSize = 14.sp) },
                     leadingIcon = {
                         Icon(
                             painter = painterResource("drawable/person.xml"),
                             contentDescription = "User",
-                            tint = Color(0xFF6B7280),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(18.dp)
                         )
                     },
@@ -2891,8 +2898,14 @@ fun SharedLoginScreen(
                         onDone = { attemptLogin() }
                     ),
                     colors = OutlinedTextFieldDefaults.colors(
-                        unfocusedBorderColor = Color(0xFFD1D5DB),
-                        focusedBorderColor = Color(0xFF287D55)
+                        focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                        unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.15f),
+                        focusedLeadingIconColor = MaterialTheme.colorScheme.primary,
+                        unfocusedLeadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                        focusedBorderColor = MaterialTheme.colorScheme.primary
                     ),
                     modifier = Modifier.fillMaxWidth(),
                     shape = CircleShape
@@ -2904,12 +2917,12 @@ fun SharedLoginScreen(
                         passwordInput = it
                         if (errorMessage != null) errorMessage = null
                     },
-                    placeholder = { Text("Password", color = Color(0xFF9CA3AF), fontSize = 14.sp) },
+                    placeholder = { Text("Password", color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f), fontSize = 14.sp) },
                     leadingIcon = {
                         Icon(
                             painter = painterResource("drawable/lock.xml"),
                             contentDescription = "Lock",
-                            tint = Color(0xFF6B7280),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(18.dp)
                         )
                     },
@@ -2918,7 +2931,7 @@ fun SharedLoginScreen(
                             Icon(
                                 painter = painterResource(if (isPasswordVisible) "drawable/visibility_off.xml" else "drawable/visibility.xml"),
                                 contentDescription = "Toggle password visibility",
-                                tint = Color(0xFF6B7280),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -2935,8 +2948,16 @@ fun SharedLoginScreen(
                         onGo = { attemptLogin() }
                     ),
                     colors = OutlinedTextFieldDefaults.colors(
-                        unfocusedBorderColor = Color(0xFFD1D5DB),
-                        focusedBorderColor = Color(0xFF287D55)
+                        focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                        unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.15f),
+                        focusedLeadingIconColor = MaterialTheme.colorScheme.primary,
+                        unfocusedLeadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        focusedTrailingIconColor = MaterialTheme.colorScheme.primary,
+                        unfocusedTrailingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                        focusedBorderColor = MaterialTheme.colorScheme.primary
                     ),
                     modifier = Modifier.fillMaxWidth(),
                     shape = CircleShape
@@ -2947,7 +2968,7 @@ fun SharedLoginScreen(
                 Button(
                     onClick = { attemptLogin() },
                     enabled = !isLoading,
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF287D55)),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                     shape = CircleShape,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -2957,7 +2978,7 @@ fun SharedLoginScreen(
                         text = "LOGIN",
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White,
+                        color = MaterialTheme.colorScheme.onPrimary,
                         letterSpacing = 1.sp
                     )
                 }
@@ -3080,8 +3101,16 @@ fun SharedPendingTabsView(
             }
         } else {
             val currentTimeMillis = remember { System.currentTimeMillis() }
+            val pendingListState = rememberLazyListState()
+            val pendingCoroutineScope = rememberCoroutineScope()
 
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            LazyColumn(
+                state = pendingListState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .touchAndMouseScrollable(pendingListState, coroutineScope = pendingCoroutineScope),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
                 items(
                     items = pendingOrders,
                     key = { order -> order.id },
@@ -3450,9 +3479,18 @@ fun SharedInventoryView(
             modifier = Modifier.fillMaxWidth()
         )
 
+        val invFilterState = rememberLazyListState()
+        val invFilterScope = rememberCoroutineScope()
+
         // Category Filter Chips (Matching Android FilterChip)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(categories) { cat ->
+        LazyRow(
+            state = invFilterState,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .touchAndMouseScrollable(invFilterState, orientation = Orientation.Horizontal, coroutineScope = invFilterScope)
+        ) {
+            items(categories, key = { it }, contentType = { "inventory_filter_chip" }) { cat ->
                 val isSelected = selectedFilterPill == cat
                 FilterChip(
                     selected = isSelected,
@@ -3515,7 +3553,14 @@ fun SharedInventoryView(
                         Text("No inventory items found.", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 } else {
-                    LazyColumn(modifier = Modifier.fillMaxSize()) {
+                    val invListState = rememberLazyListState()
+                    val invScope = rememberCoroutineScope()
+                    LazyColumn(
+                        state = invListState,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .touchAndMouseScrollable(invListState, coroutineScope = invScope)
+                    ) {
                         items(
                             items = filteredMaterials,
                             key = { mat -> mat.id },
@@ -4261,14 +4306,19 @@ fun SharedRecipeBomView(
                 .padding(bottom = 10.dp)
         )
 
+        val bomFilterState = rememberLazyListState()
+        val bomFilterScope = rememberCoroutineScope()
+
         // Category Filter Chips Row
         LazyRow(
+            state = bomFilterState,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 10.dp),
+                .padding(bottom = 10.dp)
+                .touchAndMouseScrollable(bomFilterState, orientation = Orientation.Horizontal, coroutineScope = bomFilterScope),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            items(bomCategoryOptions) { catName ->
+            items(bomCategoryOptions, key = { it }, contentType = { "bom_filter_chip" }) { catName ->
                 val isSel = selectedCategoryFilter.equals(catName, ignoreCase = true)
                 Surface(
                     onClick = {
@@ -4315,13 +4365,19 @@ fun SharedRecipeBomView(
                     )
                 }
             } else {
+                val bomListState = rememberLazyListState()
+                val bomScope = rememberCoroutineScope()
                 LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
+                    state = bomListState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .touchAndMouseScrollable(bomListState, coroutineScope = bomScope),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     items(
                         items = groupedProducts,
-                        key = { (categoryName, _) -> categoryName }
+                        key = { (categoryName, _) -> categoryName },
+                        contentType = { "bom_category_group" }
                     ) { (categoryName, catProducts) ->
                         val isCatExpanded = expandedCategories[categoryName] ?: searchQuery.isNotBlank()
                         val catRecipeCount = catProducts.sumOf { prod -> recipeBOMList.count { it.productId == prod.id } }
@@ -5159,12 +5215,17 @@ fun SharedOrdersHistoryView(
                 Text("No order history records found.", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         } else {
+            val orderHistoryState = rememberLazyListState()
+            val orderHistoryScope = rememberCoroutineScope()
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
+                state = orderHistoryState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .touchAndMouseScrollable(orderHistoryState, coroutineScope = orderHistoryScope),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 groupedOrders.forEach { (dateStr, ordersInGroup) ->
-                    item(key = "header_$dateStr") {
+                    item(key = "header_$dateStr", contentType = "order_history_header") {
                         val groupTotal = ordersInGroup.filter { !it.isVoided }.sumOf { it.total }
                         Card(
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
@@ -5194,7 +5255,8 @@ fun SharedOrdersHistoryView(
 
                     items(
                         items = ordersInGroup,
-                        key = { order -> order.cloudId.ifBlank { "ORD_${order.id}_${order.timestamp}" } }
+                        key = { order -> order.cloudId.ifBlank { "ORD_${order.id}_${order.timestamp}" } },
+                        contentType = { "order_history_item" }
                     ) { order ->
                         Card(
                             colors = CardDefaults.cardColors(containerColor = if (order.isVoided) Color(0xFFFFEBEE) else MaterialTheme.colorScheme.surface),
@@ -6404,7 +6466,7 @@ fun SharedSettingsView(
     var categoryContainerHeightPx by remember { mutableFloatStateOf(0f) }
     var categoryContainerTopInWindowPx by remember { mutableFloatStateOf(0f) }
     var categoryPointerYInWindow by remember { mutableFloatStateOf(-1f) }
-    val cardSlotHeightDp = 64f
+    val cardSlotHeightDp = 50f
     val categoryScrollState = rememberScrollState()
     val categoryHandleCoordsMap = remember { mutableMapOf<Int, LayoutCoordinates>() }
 
@@ -6415,9 +6477,13 @@ fun SharedSettingsView(
     ) { targetSubScreen ->
         when (targetSubScreen) {
             "PRODUCT_HUB" -> {
+                val productHubScrollState = rememberScrollState()
+                val productHubScope = rememberCoroutineScope()
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
+                        .verticalScroll(productHubScrollState)
+                        .touchAndMouseScrollable(productHubScrollState, coroutineScope = productHubScope)
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
@@ -6690,10 +6756,12 @@ fun SharedSettingsView(
                             }
                         }
                 ) {
+                    val categoryScope = rememberCoroutineScope()
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .verticalScroll(categoryScrollState),
+                            .verticalScroll(categoryScrollState)
+                            .touchAndMouseScrollable(categoryScrollState, enabled = draggedCategoryId == null, coroutineScope = categoryScope),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         categories.forEachIndexed { index, cat ->
@@ -6774,6 +6842,7 @@ fun SharedSettingsView(
                                             Box(
                                                 modifier = Modifier
                                                     .padding(start = 4.dp)
+                                                    .size(44.dp)
                                                     .pointerInput(cat.id) {
                                                         detectDragGestures(
                                                             onDragStart = { offset ->
@@ -6785,7 +6854,8 @@ fun SharedSettingsView(
                                                                 totalDragYDp += dragAmount.y / density
                                                             },
                                                             onDragEnd = {
-                                                                val dIdx = categories.indexOfFirst { it.id == draggedCategoryId }
+                                                                val currentCatId = cat.id
+                                                                val dIdx = categories.indexOfFirst { it.id == currentCatId }
                                                                 if (dIdx != -1) {
                                                                     val sOffset = (totalDragYDp / cardSlotHeightDp).roundToInt()
                                                                     val tIdx = (dIdx + sOffset).coerceIn(0, categories.size - 1)
@@ -6797,7 +6867,8 @@ fun SharedSettingsView(
                                                                 totalDragYDp = 0f
                                                             },
                                                             onDragCancel = {
-                                                                val dIdx = categories.indexOfFirst { it.id == draggedCategoryId }
+                                                                val currentCatId = cat.id
+                                                                val dIdx = categories.indexOfFirst { it.id == currentCatId }
                                                                 if (dIdx != -1) {
                                                                     val sOffset = (totalDragYDp / cardSlotHeightDp).roundToInt()
                                                                     val tIdx = (dIdx + sOffset).coerceIn(0, categories.size - 1)
@@ -6809,8 +6880,7 @@ fun SharedSettingsView(
                                                                 totalDragYDp = 0f
                                                             }
                                                         )
-                                                    }
-                                                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                                                    },
                                                 contentAlignment = Alignment.Center
                                             ) {
                                                 Icon(
@@ -6905,35 +6975,22 @@ fun SharedSettingsView(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 // Category Filter Pills Row
-                val prodCatScrollState = rememberScrollState()
+                val prodCatListState = rememberLazyListState()
                 val prodCatScope = rememberCoroutineScope()
 
-                Row(
+                LazyRow(
+                    state = prodCatListState,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .horizontalScroll(prodCatScrollState)
-                        .pointerInput(Unit) {
-                            awaitPointerEventScope {
-                                while (true) {
-                                    val event = awaitPointerEvent()
-                                    if (event.type == PointerEventType.Scroll) {
-                                        val changes = event.changes
-                                        for (change in changes) {
-                                            val scrollDelta = change.scrollDelta
-                                            val delta = if (scrollDelta.y != 0f) scrollDelta.y else scrollDelta.x
-                                            if (delta != 0f) {
-                                                prodCatScope.launch { prodCatScrollState.scrollBy(delta * 45f) }
-                                                change.consume()
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        },
+                        .touchAndMouseScrollable(prodCatListState, orientation = Orientation.Horizontal, coroutineScope = prodCatScope),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    availableCategoryNames.forEach { catName ->
+                    items(
+                        items = availableCategoryNames,
+                        key = { catName -> catName },
+                        contentType = { "prod_mgmt_cat_chip" }
+                    ) { catName ->
                         val count = if (catName == "All") {
                             products.size
                         } else {
@@ -6948,13 +7005,22 @@ fun SharedSettingsView(
                             color = if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
                             border = BorderStroke(1.dp, if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)
                         ) {
-                            Text(
-                                text = labelText,
-                                fontSize = 12.5.sp,
-                                fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isSel) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
-                            )
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .height(38.dp)
+                                    .padding(horizontal = 14.dp)
+                            ) {
+                                Text(
+                                    text = labelText,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isSel) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }
@@ -6967,13 +7033,19 @@ fun SharedSettingsView(
                         Text("No products found matching your search.", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 } else {
+                    val prodMgmtState = rememberLazyListState()
+                    val prodMgmtScope = rememberCoroutineScope()
                     LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
+                        state = prodMgmtState,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .touchAndMouseScrollable(prodMgmtState, coroutineScope = prodMgmtScope),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         items(
                             items = filteredProducts,
-                            key = { prod -> prod.id }
+                            key = { prod -> prod.id },
+                            contentType = { "product_management_item" }
                         ) { prod ->
                             Card(
                                 shape = OneUiTokens.FocusBlockShape,
@@ -7088,12 +7160,22 @@ fun SharedSettingsView(
                     }
                 }
 
+                val userMgmtState = rememberLazyListState()
+                val userMgmtScope = rememberCoroutineScope()
+
                 // List of Staff/User Focus Block Cards
                 LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
+                    state = userMgmtState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .touchAndMouseScrollable(userMgmtState, coroutineScope = userMgmtScope),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    itemsIndexed(usersList) { index, u ->
+                    itemsIndexed(
+                        items = usersList,
+                        key = { _, u -> u.id },
+                        contentType = { _, _ -> "user_management_item" }
+                    ) { index, u ->
                         val avatarRes = userAvatars[index % userAvatars.size]
                         Card(
                             shape = OneUiTokens.FocusBlockShape,
@@ -7201,10 +7283,13 @@ fun SharedSettingsView(
             }
         }
         "CONNECTIONS" -> {
+            val connScrollState = rememberScrollState()
+            val connScope = rememberCoroutineScope()
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(connScrollState)
+                    .touchAndMouseScrollable(connScrollState, coroutineScope = connScope)
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -7350,10 +7435,13 @@ fun SharedSettingsView(
             }
         }
         "PRINTER" -> {
+            val printerScrollState = rememberScrollState()
+            val printerScope = rememberCoroutineScope()
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(printerScrollState)
+                    .touchAndMouseScrollable(printerScrollState, coroutineScope = printerScope)
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
@@ -7755,10 +7843,13 @@ fun SharedSettingsView(
             }
         }
         "CLOUD_SYNC" -> {
+            val cloudScrollState = rememberScrollState()
+            val cloudScope = rememberCoroutineScope()
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(cloudScrollState)
+                    .touchAndMouseScrollable(cloudScrollState, coroutineScope = cloudScope)
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
@@ -8001,10 +8092,13 @@ fun SharedSettingsView(
                 }
             }
 
+            val reportsScrollState = rememberScrollState()
+            val reportsScope = rememberCoroutineScope()
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(reportsScrollState)
+                    .touchAndMouseScrollable(reportsScrollState, coroutineScope = reportsScope)
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
@@ -8482,10 +8576,13 @@ fun SharedSettingsView(
             }
         }
         "AUTO_BACKUP" -> {
+            val autoBackupScrollState = rememberScrollState()
+            val autoBackupScope = rememberCoroutineScope()
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(autoBackupScrollState)
+                    .touchAndMouseScrollable(autoBackupScrollState, coroutineScope = autoBackupScope)
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
@@ -8838,11 +8935,14 @@ fun SharedSettingsView(
         }
         "NOTIFICATION_SOUND" -> {
             var soundVolume by remember { mutableFloatStateOf(0.80f) }
+            val soundScrollState = rememberScrollState()
+            val soundScope = rememberCoroutineScope()
 
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(soundScrollState)
+                    .touchAndMouseScrollable(soundScrollState, coroutineScope = soundScope)
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
@@ -9320,10 +9420,13 @@ fun SharedSettingsView(
             }
         }
         "SOUND_SELECTION" -> {
+            val soundSelectScrollState = rememberScrollState()
+            val soundSelectScope = rememberCoroutineScope()
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(soundSelectScrollState)
+                    .touchAndMouseScrollable(soundSelectScrollState, coroutineScope = soundSelectScope)
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
@@ -9393,10 +9496,14 @@ fun SharedSettingsView(
                 closestIdx
             }
 
+            val appearanceScrollState = rememberScrollState()
+            val appearanceScope = rememberCoroutineScope()
+
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(appearanceScrollState)
+                    .touchAndMouseScrollable(appearanceScrollState, coroutineScope = appearanceScope)
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
@@ -9755,10 +9862,13 @@ fun SharedSettingsView(
                 }
             }
 
+            val colorPickerScrollState = rememberScrollState()
+            val colorPickerScope = rememberCoroutineScope()
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(colorPickerScrollState)
+                    .touchAndMouseScrollable(colorPickerScrollState, coroutineScope = colorPickerScope)
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -10456,10 +10566,14 @@ fun SharedSettingsView(
                 else -> "Connected (Firestore Local Sync)" to MaterialTheme.colorScheme.primary
             }
 
+            val aboutScrollState = rememberScrollState()
+            val aboutScope = rememberCoroutineScope()
+
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(aboutScrollState)
+                    .touchAndMouseScrollable(aboutScrollState, coroutineScope = aboutScope)
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
@@ -10648,9 +10762,16 @@ fun SharedSettingsView(
             }
         }
         else -> {
+            val mainSettingsListState = rememberLazyListState()
+            val mainSettingsScope = rememberCoroutineScope()
+
             // Main Settings Navigation Hub Matching Android App Design
             LazyColumn(
-                modifier = Modifier.fillMaxSize().padding(16.dp),
+                state = mainSettingsListState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .touchAndMouseScrollable(mainSettingsListState, coroutineScope = mainSettingsScope)
+                    .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 // Helper composable for matching Android Settings item

@@ -23,7 +23,8 @@ data class PendingOrder(
     val timestamp: String,
     val rawCart: String,
     val totalAmount: Double,
-    val cashierName: String = "Admin"
+    val cashierName: String = "Admin",
+    val cartData: String = ""
 )
 
 data class User(

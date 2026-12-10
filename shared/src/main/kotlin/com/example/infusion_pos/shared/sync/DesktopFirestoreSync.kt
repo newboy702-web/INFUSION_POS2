@@ -1287,19 +1287,51 @@ object DesktopFirestoreSync {
     }
 
     internal fun parsePendingOrderDoc(docJson: String): PendingOrder? {
-        val idStr = extractStringField(docJson, "id") ?: extractDocName(docJson)
-        val idInt = extractIntField(docJson, "id")
-            ?: extractDocNumber(docJson)
-            ?: abs(idStr.hashCode()).let { if (it == 0) 1 else it % 1000000 }
+        val rawId = extractIntFieldAllowZero(docJson, "id") ?: extractIntField(docJson, "id")
+        val docNum = extractDocNumber(docJson)
+        val docName = extractDocName(docJson)
+        val idStr = extractStringField(docJson, "id") ?: docName
 
-        val customerName = extractStringField(docJson, "customerName") ?: "Walk-in"
-        val rawCart = extractStringField(docJson, "rawCart") ?: extractStringField(docJson, "cartData") ?: ""
-        val total = extractDoubleField(docJson, "total") ?: extractDoubleField(docJson, "totalAmount") ?: 0.0
-        val ts = extractStringField(docJson, "timestamp") ?: ""
-        val cashierName = cleanCashierName(extractStringField(docJson, "cashierName") ?: "Admin")
+        val idInt = when {
+            rawId != null && rawId > 0 -> rawId
+            rawId != null && rawId < 0 -> abs(rawId)
+            docNum != null && docNum > 0 -> docNum
+            idStr.isNotBlank() -> abs(idStr.hashCode()).let { if (it == 0) 1 else it % 1000000 }
+            else -> abs(docJson.hashCode()).let { if (it == 0) 1 else it % 1000000 }
+        }
+
+        val customerName = extractStringField(docJson, "customerName")
+            ?: extractStringField(docJson, "customer_name")
+            ?: "Walk-in"
+        val rawCart = extractStringField(docJson, "rawCart")
+            ?: extractStringField(docJson, "raw_cart")
+            ?: ""
+        val cartDataStr = extractStringField(docJson, "cartData")
+            ?: extractStringField(docJson, "cart_data")
+            ?: rawCart
+        val total = extractDoubleField(docJson, "total")
+            ?: extractDoubleField(docJson, "totalAmount")
+            ?: extractDoubleField(docJson, "total_amount")
+            ?: 0.0
+        val ts = extractStringField(docJson, "timestamp")
+            ?: extractStringField(docJson, "dateFormatted")
+            ?: ""
+        val cashierName = cleanCashierName(
+            extractStringField(docJson, "cashierName")
+                ?: extractStringField(docJson, "cashier_name")
+                ?: "Admin"
+        )
 
         return if (idInt > 0) {
-            PendingOrder(idInt, customerName, ts, rawCart, total, cashierName)
+            PendingOrder(
+                id = idInt,
+                customerName = customerName,
+                timestamp = ts,
+                rawCart = rawCart,
+                totalAmount = total,
+                cashierName = cashierName,
+                cartData = cartDataStr
+            )
         } else null
     }
 
