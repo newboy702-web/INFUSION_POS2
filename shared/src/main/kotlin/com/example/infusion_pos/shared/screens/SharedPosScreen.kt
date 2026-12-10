@@ -60,8 +60,17 @@ import com.example.infusion_pos.shared.components.OneUiPillButton
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.toComposeImageBitmap
@@ -2767,6 +2776,7 @@ fun SharedLoginScreen(
 
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    val focusManager = LocalFocusManager.current
 
     fun attemptLogin() {
         if (usernameInput.isBlank()) {
@@ -2809,6 +2819,16 @@ fun SharedLoginScreen(
                 .widthIn(max = 420.dp)
                 .fillMaxWidth(0.9f)
                 .padding(20.dp)
+                .onPreviewKeyEvent { event ->
+                    if (event.type == KeyEventType.KeyDown &&
+                        (event.key == Key.Enter || event.key == Key.NumPadEnter)
+                    ) {
+                        attemptLogin()
+                        true
+                    } else {
+                        false
+                    }
+                }
         ) {
             Column(
                 modifier = Modifier
@@ -2845,8 +2865,6 @@ fun SharedLoginScreen(
                     }
                 }
 
-
-
                 OutlinedTextField(
                     value = usernameInput,
                     onValueChange = {
@@ -2864,6 +2882,14 @@ fun SharedLoginScreen(
                     },
                     singleLine = true,
                     enabled = !isLoading,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Text,
+                        imeAction = ImeAction.Next
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onNext = { focusManager.moveFocus(FocusDirection.Down) },
+                        onDone = { attemptLogin() }
+                    ),
                     colors = OutlinedTextFieldDefaults.colors(
                         unfocusedBorderColor = Color(0xFFD1D5DB),
                         focusedBorderColor = Color(0xFF287D55)
@@ -2900,7 +2926,14 @@ fun SharedLoginScreen(
                     singleLine = true,
                     enabled = !isLoading,
                     visualTransformation = if (isPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Password,
+                        imeAction = ImeAction.Done
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onDone = { attemptLogin() },
+                        onGo = { attemptLogin() }
+                    ),
                     colors = OutlinedTextFieldDefaults.colors(
                         unfocusedBorderColor = Color(0xFFD1D5DB),
                         focusedBorderColor = Color(0xFF287D55)
