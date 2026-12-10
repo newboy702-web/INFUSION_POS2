@@ -421,9 +421,16 @@ fun SharedPosScreen(
                                     },
                                     colors = ButtonDefaults.buttonColors(containerColor = PaletteRed),
                                     shape = OneUiTokens.PillShape,
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
                                     modifier = Modifier.height(32.dp)
                                 ) {
-                                    Text("Logout", fontSize = 11.sp, color = Color.White)
+                                    Text(
+                                        text = "Logout",
+                                        fontSize = 11.sp,
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Bold,
+                                        style = androidx.compose.material3.LocalTextStyle.current.copy(lineHeight = 11.sp)
+                                    )
                                 }
                             }
                         }

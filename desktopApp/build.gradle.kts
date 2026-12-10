@@ -46,6 +46,7 @@ compose.desktop {
                 shortcut = true
                 dirChooser = true
                 perUserInstall = true
+                iconFile.set(project.file("src/main/resources/icon.ico"))
             }
         }
     }
