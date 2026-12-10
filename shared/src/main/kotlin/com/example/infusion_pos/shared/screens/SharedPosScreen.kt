@@ -489,31 +489,32 @@ fun SharedPosScreen(
     var inFlightThemeUntil by remember { mutableStateOf(0L) }
 
     fun saveLocalSnapshot() {
-        DesktopLocalStore.save(
-            DesktopPosSnapshot(
-                hasSavedCatalog = true,
-                categories = categoriesList.toList(),
-                products = productsList.toList(),
-                inventory = rawMaterials.toList(),
-                bomList = recipeBOMList.toList(),
-                orders = orderHistoryList.toList(),
-                users = usersList.toList(),
-                deletedProducts = deletedProducts.toList(),
-                deletedCategories = deletedCategories.toList(),
-                deletedMaterials = deletedMaterials.toList(),
-                deletedOrders = deletedOrders.toList(),
-                cloudSyncEnabled = cloudSyncEnabled,
-                storeId = storeIdInput,
-                terminalId = terminalIdInput,
-                serverBaseUrl = serverBaseUrlInput,
-                apiKey = apiKeyInput,
-                syncFrequency = syncFrequencyInput,
-                themeAccent = selectedAccent.name,
-                themeMode = selectedMode.name,
-                customAccentHex = customAccentHex,
-                uiScale = uiScale
-            )
+        val snapshot = DesktopPosSnapshot(
+            hasSavedCatalog = true,
+            categories = categoriesList.toList(),
+            products = productsList.toList(),
+            inventory = rawMaterials.toList(),
+            bomList = recipeBOMList.toList(),
+            orders = orderHistoryList.toList(),
+            users = usersList.toList(),
+            deletedProducts = deletedProducts.toList(),
+            deletedCategories = deletedCategories.toList(),
+            deletedMaterials = deletedMaterials.toList(),
+            deletedOrders = deletedOrders.toList(),
+            cloudSyncEnabled = cloudSyncEnabled,
+            storeId = storeIdInput,
+            terminalId = terminalIdInput,
+            serverBaseUrl = serverBaseUrlInput,
+            apiKey = apiKeyInput,
+            syncFrequency = syncFrequencyInput,
+            themeAccent = selectedAccent.name,
+            themeMode = selectedMode.name,
+            customAccentHex = customAccentHex,
+            uiScale = uiScale
         )
+        coroutineScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            DesktopLocalStore.save(snapshot)
+        }
     }
 
     var selectedVariantProduct by remember { mutableStateOf<Product?>(null) }
@@ -995,8 +996,8 @@ fun SharedPosScreen(
             baseUrl = serverBaseUrlInput,
             callbacks = RealtimeCallbacks(
                 onStatusChanged = { connected, err ->
-                    isRealtimeConnected = connected
-                    realtimeStatusError = err
+                    if (isRealtimeConnected != connected) isRealtimeConnected = connected
+                    if (realtimeStatusError != err) realtimeStatusError = err
                 },
                 onCategoriesUpdated = { cats ->
                     applyCloudCategories(cats)
