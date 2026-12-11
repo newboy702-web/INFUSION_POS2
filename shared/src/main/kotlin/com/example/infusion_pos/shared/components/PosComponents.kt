@@ -311,9 +311,9 @@ fun Modifier.touchAndMouseScrollable(
             velocityTracker.resetTracking()
 
             while (true) {
-                val event = awaitPointerEvent(PointerEventPass.Main)
+                val event = awaitPointerEvent(PointerEventPass.Initial)
                 val change = event.changes.firstOrNull { it.id == down.id }
-                if (change == null || !change.pressed || change.isConsumed) {
+                if (change == null || !change.pressed) {
                     break
                 }
 
@@ -420,9 +420,9 @@ fun Modifier.touchAndMouseScrollable(
             velocityTracker.resetTracking()
 
             while (true) {
-                val event = awaitPointerEvent(PointerEventPass.Main)
+                val event = awaitPointerEvent(PointerEventPass.Initial)
                 val change = event.changes.firstOrNull { it.id == down.id }
-                if (change == null || !change.pressed || change.isConsumed) {
+                if (change == null || !change.pressed) {
                     break
                 }
 

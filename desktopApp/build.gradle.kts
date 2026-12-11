@@ -26,6 +26,12 @@ dependencies {
 compose.desktop {
     application {
         mainClass = "com.infusion.desktop.MainKt"
+        jvmArgs += listOf(
+            "-Xms64m",
+            "-Xmx256m",
+            "-Dskiko.renderApi=DIRECT3D",
+            "-Dskiko.windows.touch.enabled=true"
+        )
         nativeDistributions {
             val userHome = System.getProperty("user.home")
             val gradleJdks = file("$userHome/.gradle/jdks")

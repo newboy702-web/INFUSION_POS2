@@ -114,6 +114,48 @@ import com.example.infusion_pos.shared.theme.PaletteRed
 import com.example.infusion_pos.shared.theme.PosAccentOption
 import com.example.infusion_pos.shared.theme.PosModeOption
 import kotlin.math.abs
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+fun extractQueueNumber(name: String): Int? {
+    val regex = Regex("""(?:Customer\s*|#)(\d+)""", RegexOption.IGNORE_CASE)
+    val match = regex.find(name)
+    return match?.groupValues?.get(1)?.toIntOrNull()
+}
+
+fun getNextDailyCustomerNumber(orderHistoryList: List<OrderHistoryItem>, pendingOrders: List<PendingOrder>): Int {
+    val todayDateStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+
+    var maxNum = 0
+
+    for (item in orderHistoryList) {
+        if (item.timestamp.startsWith(todayDateStr)) {
+            val num = extractQueueNumber(item.customerName)
+            if (num != null && num > maxNum) {
+                maxNum = num
+            }
+        }
+    }
+
+    for (order in pendingOrders) {
+        val num = extractQueueNumber(order.customerName)
+        if (num != null && num > maxNum) {
+            maxNum = num
+        }
+    }
+
+    return maxNum + 1
+}
+
+fun formatCustomerName(typedText: String, nextNum: Int): String {
+    val trimmed = typedText.trim()
+    return when {
+        trimmed.isBlank() -> "Customer $nextNum"
+        extractQueueNumber(trimmed) != null || trimmed.equals("Walk-in", ignoreCase = true) || trimmed.equals("Walk-in Customer", ignoreCase = true) -> trimmed
+        else -> "$trimmed (#$nextNum)"
+    }
+}
 
 val defaultSampleProducts = listOf(
     Product(1, "Espresso", "Coffee", 90.0, 100.0),
@@ -466,6 +508,10 @@ fun SharedPosScreen(
                             onClearCart = { cartItems.clear() },
                             onSaveTabClick = {
                                 if (cartItems.isNotEmpty()) {
+                                    if (customerNameInput.isBlank()) {
+                                        val nextNum = getNextDailyCustomerNumber(orderHistoryList, pendingOrders)
+                                        customerNameInput = "Customer $nextNum"
+                                    }
                                     showSaveDialog = true
                                 } else {
                                     notificationMessage = "Add items to cart before saving a tab!"
@@ -473,6 +519,10 @@ fun SharedPosScreen(
                             },
                             onPayClick = {
                                 if (cartItems.isNotEmpty()) {
+                                    if (customerNameInput.isBlank()) {
+                                        val nextNum = getNextDailyCustomerNumber(orderHistoryList, pendingOrders)
+                                        customerNameInput = "Customer $nextNum"
+                                    }
                                     cashTenderedInput = ""
                                     showPayDialog = true
                                 } else {
@@ -761,7 +811,8 @@ fun SharedPosScreen(
             val smartQuickCashList = remember(finalTotalDue) { getSmartQuickCashAmounts(finalTotalDue) }
 
             AlertDialog(
-                onDismissRequest = { showPayDialog = false },
+                onDismissRequest = { showPayDialog = false; isKeypadVisible = false },
+                modifier = Modifier.widthIn(min = 500.dp, max = 550.dp).wrapContentHeight().clip(OneUiTokens.FocusBlockShape),
                 title = {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -774,160 +825,237 @@ fun SharedPosScreen(
                 },
                 text = {
                     Column(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        // Senior Citizen / PWD 20% Discount Section
-                        Card(
-                            colors = CardDefaults.cardColors(
-                                containerColor = if (isSeniorDiscountApplied) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f) else MaterialTheme.colorScheme.surfaceVariant
-                            ),
-                            border = BorderStroke(1.dp, if (isSeniorDiscountApplied) MaterialTheme.colorScheme.primary else Color.LightGray),
-                            shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { isSeniorDiscountApplied = !isSeniorDiscountApplied }
-                        ) {
-                            Column(modifier = Modifier.padding(10.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Checkbox(
-                                        checked = isSeniorDiscountApplied,
-                                        onCheckedChange = { isSeniorDiscountApplied = it }
-                                    )
-                                    Column {
-                                        Text("Senior Citizen / PWD Discount (20% Off)", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                                        Text("12% VAT Exemption + 20% Discount (BIR Formula)", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
-                                }
-
-                                if (isSeniorDiscountApplied) {
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        OutlinedTextField(
-                                            value = seniorsCountInput,
-                                            onValueChange = { seniorsCountInput = it },
-                                            label = { Text("Seniors Count", fontSize = 11.sp) },
-                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                            singleLine = true,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        OutlinedTextField(
-                                            value = seniorIdNumber,
-                                            onValueChange = { seniorIdNumber = it },
-                                            label = { Text("Senior / PWD ID (Optional)", fontSize = 11.sp) },
-                                            singleLine = true,
-                                            modifier = Modifier.weight(1.5f)
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(4.dp))
-                                            .padding(6.dp)
-                                    ) {
-                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                            Text("VAT Exemption Saved:", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            Text("-₱${String.format("%.2f", seniorGrossShare - seniorVatExemptShare)}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = PaletteGreen)
-                                        }
-                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                            Text("Senior 20% Discount Saved:", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            Text("-₱${String.format("%.2f", seniorDiscountAmount)}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = PaletteGreen)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        // Payment Method Selector
-                        Column {
-                            Text("Payment Method:", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                listOf("Cash", "QR / E-Wallet", "Card", "Split").forEach { method ->
-                                    val isSelected = selectedPaymentMethod == method
-                                    Button(
-                                        onClick = { selectedPaymentMethod = method },
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
-                                        ),
-                                        shape = RoundedCornerShape(4.dp),
-                                        contentPadding = PaddingValues(2.dp),
-                                        modifier = Modifier.weight(1f).height(34.dp)
-                                    ) {
-                                        Text(method, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface)
-                                    }
-                                }
-                            }
-                        }
-
-                        // Cash Tendered & Dynamic Quick Cash Section
-                        if (selectedPaymentMethod == "Cash" || selectedPaymentMethod == "Split") {
+                            // Senior Citizen / PWD 20% Discount Section
                             Card(
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                                colors = CardDefaults.cardColors(
+                                    containerColor = if (isSeniorDiscountApplied) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f) else MaterialTheme.colorScheme.surfaceVariant
+                                ),
+                                border = BorderStroke(1.dp, if (isSeniorDiscountApplied) MaterialTheme.colorScheme.primary else Color.LightGray),
                                 shape = RoundedCornerShape(8.dp),
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { isSeniorDiscountApplied = !isSeniorDiscountApplied }
                             ) {
-                                Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        OutlinedTextField(
-                                            value = cashTenderedInput,
-                                            onValueChange = { cashTenderedInput = it },
-                                            label = { Text("Cash Tendered (₱)", fontSize = 11.sp) },
-                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                            singleLine = true,
-                                            modifier = Modifier.weight(1f)
+                                Column(modifier = Modifier.padding(10.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Checkbox(
+                                            checked = isSeniorDiscountApplied,
+                                            onCheckedChange = { isSeniorDiscountApplied = it }
                                         )
-                                        Card(
-                                            colors = CardDefaults.cardColors(
-                                                containerColor = if (change >= 0) PaletteGreen.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surface
-                                            ),
-                                            border = BorderStroke(1.dp, if (change >= 0) PaletteGreen else Color.LightGray),
-                                            modifier = Modifier.weight(1f).height(56.dp)
-                                        ) {
-                                            Column(
-                                                modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
-                                                verticalArrangement = Arrangement.Center
-                                            ) {
-                                                Text("CHANGE DUE", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = if (change >= 0) PaletteGreen else Color.Gray)
-                                                Text("₱${String.format("%.2f", maxOf(0.0, change))}", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = if (change >= 0) PaletteGreen else MaterialTheme.colorScheme.onSurface)
-                                            }
+                                        Column {
+                                            Text("Senior Citizen / PWD Discount (20% Off)", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                            Text("12% VAT Exemption + 20% Discount (BIR Formula)", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                     }
 
-                                    // Dynamic Quick Cash Buttons Row
-                                    Text("Dynamic Quick Cash Options:", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    val quickCashChunks = smartQuickCashList.chunked(4)
-                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        quickCashChunks.forEach { rowChunk ->
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                            ) {
-                                                rowChunk.forEach { amt ->
-                                                    val isExact = abs(amt - finalTotalDue) < 0.01
-                                                    val btnText = if (isExact) "Exact ₱${amt.toInt()}" else "₱${amt.toInt()}"
-                                                    Button(
-                                                        onClick = {
-                                                            cashTenderedInput = if (amt % 1.0 == 0.0) "${amt.toInt()}" else String.format("%.2f", amt)
-                                                        },
-                                                        colors = ButtonDefaults.buttonColors(
-                                                            containerColor = if (isExact) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface
-                                                        ),
-                                                        shape = RoundedCornerShape(4.dp),
-                                                        contentPadding = PaddingValues(2.dp),
-                                                        modifier = Modifier.weight(1f).height(32.dp)
-                                                    ) {
-                                                        Text(btnText, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = if (isExact) Color.White else MaterialTheme.colorScheme.onSurface)
-                                                    }
-                                                }
-                                                repeat(4 - rowChunk.size) { Spacer(modifier = Modifier.weight(1f)) }
+                                    if (isSeniorDiscountApplied) {
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            OutlinedTextField(
+                                                value = seniorsCountInput,
+                                                onValueChange = { seniorsCountInput = it },
+                                                label = { Text("Seniors Count", fontSize = 11.sp) },
+                                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                                singleLine = true,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            OutlinedTextField(
+                                                value = seniorIdNumber,
+                                                onValueChange = { seniorIdNumber = it },
+                                                label = { Text("Senior / PWD ID (Optional)", fontSize = 11.sp) },
+                                                singleLine = true,
+                                                modifier = Modifier.weight(1.5f)
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(4.dp))
+                                                .padding(6.dp)
+                                        ) {
+                                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                                Text("VAT Exemption Saved:", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                Text("-₱${String.format("%.2f", seniorGrossShare - seniorVatExemptShare)}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = PaletteGreen)
+                                            }
+                                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                                Text("Senior 20% Discount Saved:", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                Text("-₱${String.format("%.2f", seniorDiscountAmount)}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = PaletteGreen)
                                             }
                                         }
+                                    }
+                                }
+                            }
+
+                            // Payment Method Selector
+                            Column {
+                                Text("Payment Method:", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    listOf("Cash", "QR / E-Wallet", "Card", "Split").forEach { method ->
+                                        val isSelected = selectedPaymentMethod == method
+                                        Button(
+                                            onClick = { selectedPaymentMethod = method },
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
+                                            ),
+                                            shape = RoundedCornerShape(4.dp),
+                                            contentPadding = PaddingValues(2.dp),
+                                            modifier = Modifier.weight(1f).height(34.dp)
+                                        ) {
+                                            Text(method, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface)
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Cash Tendered & Dynamic Quick Cash Section
+                            if (selectedPaymentMethod == "Cash" || selectedPaymentMethod == "Split") {
+                                Card(
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            OutlinedTextField(
+                                                value = cashTenderedInput,
+                                                onValueChange = {
+                                                    cashTenderedInput = it
+                                                    isKeypadVisible = true
+                                                },
+                                                label = { Text("Cash Tendered (₱)", fontSize = 11.sp) },
+                                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                                singleLine = true,
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .onFocusChanged { if (it.isFocused) isKeypadVisible = true }
+                                            )
+                                            Card(
+                                                colors = CardDefaults.cardColors(
+                                                    containerColor = if (change >= 0) PaletteGreen.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surface
+                                                ),
+                                                border = BorderStroke(1.dp, if (change >= 0) PaletteGreen else Color.LightGray),
+                                                modifier = Modifier.weight(1f).height(56.dp)
+                                            ) {
+                                                Column(
+                                                    modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
+                                                    verticalArrangement = Arrangement.Center
+                                                ) {
+                                                    Text("CHANGE DUE", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = if (change >= 0) PaletteGreen else Color.Gray)
+                                                    Text("₱${String.format("%.2f", maxOf(0.0, change))}", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = if (change >= 0) PaletteGreen else MaterialTheme.colorScheme.onSurface)
+                                                }
+                                            }
+                                        }
+
+                                        // Dynamic Quick Cash Buttons Row
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text("Dynamic Quick Cash Options:", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            TextButton(
+                                                onClick = { isKeypadVisible = !isKeypadVisible },
+                                                contentPadding = PaddingValues(0.dp)
+                                            ) {
+                                                Text(
+                                                    text = if (isKeypadVisible) "Hide Keypad ▲" else "⌨ Keypad ▼",
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.primary
+                                                )
+                                            }
+                                        }
+
+                                        val quickCashChunks = smartQuickCashList.chunked(4)
+                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            quickCashChunks.forEach { rowChunk ->
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                ) {
+                                                    rowChunk.forEach { amt ->
+                                                        val isExact = abs(amt - finalTotalDue) < 0.01
+                                                        val btnText = if (isExact) "Exact ₱${amt.toInt()}" else "₱${amt.toInt()}"
+                                                        Button(
+                                                            onClick = {
+                                                                cashTenderedInput = if (amt % 1.0 == 0.0) "${amt.toInt()}" else String.format("%.2f", amt)
+                                                            },
+                                                            colors = ButtonDefaults.buttonColors(
+                                                                containerColor = if (isExact) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface
+                                                            ),
+                                                            shape = RoundedCornerShape(4.dp),
+                                                            contentPadding = PaddingValues(2.dp),
+                                                            modifier = Modifier.weight(1f).height(32.dp)
+                                                        ) {
+                                                            Text(btnText, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = if (isExact) Color.White else MaterialTheme.colorScheme.onSurface)
+                                                        }
+                                                    }
+                                                    repeat(4 - rowChunk.size) { Spacer(modifier = Modifier.weight(1f)) }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // ON-BOTTOM NUMERIC KEYPAD (Appears directly below Cash Tendered when tapped)
+                            AnimatedVisibility(
+                                visible = isKeypadVisible && (selectedPaymentMethod == "Cash" || selectedPaymentMethod == "Split"),
+                                enter = fadeIn() + expandVertically(),
+                                exit = fadeOut() + shrinkVertically()
+                            ) {
+                                Card(
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)),
+                                    shape = RoundedCornerShape(8.dp),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text("Touch Keypad Input:", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                            IconButton(
+                                                onClick = { isKeypadVisible = false },
+                                                modifier = Modifier.size(24.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Clear,
+                                                    contentDescription = "Close Keypad",
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                        }
+                                        TouchNumpad(
+                                            onDigitClick = { digit ->
+                                                if (digit == "." && cashTenderedInput.contains(".")) {
+                                                    // Ignore second decimal point
+                                                } else {
+                                                    cashTenderedInput += digit
+                                                }
+                                            },
+                                            onBackspaceClick = {
+                                                if (cashTenderedInput.isNotEmpty()) {
+                                                    cashTenderedInput = cashTenderedInput.dropLast(1)
+                                                }
+                                            },
+                                            onClearAllClick = {
+                                                cashTenderedInput = ""
+                                            },
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
                                     }
                                 }
                             }
@@ -943,11 +1071,13 @@ fun SharedPosScreen(
                             val newOrderId = (orderHistoryList.maxOfOrNull { it.id } ?: 1000) + 1
                             val summary = cartItems.joinToString(", ") { "${it.qty}x ${it.name} (${it.variant})" }
                             val currentTs = "2025-02-23 13:15"
+                            val nextNum = getNextDailyCustomerNumber(orderHistoryList, pendingOrders)
+                            val savedName = formatCustomerName(customerNameInput, nextNum)
                             orderHistoryList.add(
                                 0,
                                 OrderHistoryItem(
                                     id = newOrderId,
-                                    customerName = customerNameInput.ifBlank { "Walk-in Customer" },
+                                    customerName = savedName,
                                     itemsSummary = summary,
                                     total = finalTotalDue,
                                     paymentMethod = selectedPaymentMethod,
@@ -982,9 +1112,10 @@ fun SharedPosScreen(
         if (showSaveDialog) {
             val cartTotal = cartItems.sumOf { it.qty * it.price }
             val rawCartString = cartItems.joinToString(",") { "${it.id}:${it.qty}:${it.variant}" }
+            val nextNum = remember { getNextDailyCustomerNumber(orderHistoryList, pendingOrders) }
 
             AlertDialog(
-                onDismissRequest = { showSaveDialog = false },
+                onDismissRequest = { showSaveDialog = false; customerNameInput = "" },
                 title = { Text("Save Pending Tab") },
                 text = {
                     Column {
@@ -994,6 +1125,7 @@ fun SharedPosScreen(
                             value = customerNameInput,
                             onValueChange = { customerNameInput = it },
                             label = { Text("Customer / Table Name") },
+                            placeholder = { Text("Customer $nextNum") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -1002,34 +1134,33 @@ fun SharedPosScreen(
                 confirmButton = {
                     Button(
                         onClick = {
-                            if (customerNameInput.isNotBlank()) {
-                                val newId = (pendingOrders.maxOfOrNull { it.id } ?: 0) + 1
-                                val timeStr = "10:45 AM"
-                                val newOrder = PendingOrder(
-                                    id = newId,
-                                    customerName = customerNameInput.trim(),
-                                    timestamp = timeStr,
-                                    rawCart = rawCartString,
-                                    totalAmount = cartTotal
-                                )
-                                pendingOrders.add(0, newOrder)
-                                notificationMessage = "Pending tab saved for '${customerNameInput.trim()}'!"
-                                coroutineScope.launch {
-                                    DesktopFirestoreSync.syncPendingOrderToFirestore(newOrder, user?.fullName ?: "Admin", storeIdInput, apiKeyInput, serverBaseUrlInput)
-                                    com.example.infusion_pos.shared.sync.DesktopOrderBroadcastManager.sendOrderBroadcast(newOrder)
-                                }
-                                cartItems.clear()
-                                customerNameInput = ""
-                                showSaveDialog = false
+                            val savedName = formatCustomerName(customerNameInput, nextNum)
+                            val newId = (pendingOrders.maxOfOrNull { it.id } ?: 0) + 1
+                            val timeStr = SimpleDateFormat("hh:mm a", Locale.US).format(Date())
+                            val newOrder = PendingOrder(
+                                id = newId,
+                                customerName = savedName,
+                                timestamp = timeStr,
+                                rawCart = rawCartString,
+                                totalAmount = cartTotal
+                            )
+                            pendingOrders.add(0, newOrder)
+                            notificationMessage = "Pending tab saved for '$savedName'!"
+                            coroutineScope.launch {
+                                DesktopFirestoreSync.syncPendingOrderToFirestore(newOrder, user?.fullName ?: "Admin", storeIdInput, apiKeyInput, serverBaseUrlInput)
+                                com.example.infusion_pos.shared.sync.DesktopOrderBroadcastManager.sendOrderBroadcast(newOrder)
                             }
+                            cartItems.clear()
+                            customerNameInput = ""
+                            showSaveDialog = false
                         },
-                        enabled = customerNameInput.isNotBlank()
+                        enabled = true
                     ) {
                         Text("Save Tab")
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = { showSaveDialog = false }) {
+                    TextButton(onClick = { showSaveDialog = false; customerNameInput = "" }) {
                         Text("Cancel")
                     }
                 }

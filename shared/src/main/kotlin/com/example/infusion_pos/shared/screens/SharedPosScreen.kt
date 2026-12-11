@@ -1,6 +1,10 @@
 package com.example.infusion_pos.shared.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -28,6 +32,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -35,6 +40,7 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Build
@@ -227,6 +233,45 @@ object SharedPaymentFeeCalculator {
         val netAmt = kotlin.math.max(0.0, kotlin.math.round((grossAmount - feeAmt) * 100.0) / 100.0)
         val feePct = kotlin.math.round(feeRate * 100.0 * 100.0) / 100.0
         return FeeCalculationResult(grossAmount, feeRate, feePct, feeAmt, netAmt)
+    }
+}
+
+fun extractQueueNumber(name: String): Int? {
+    val regex = Regex("""(?:Customer\s*|#)(\d+)""", RegexOption.IGNORE_CASE)
+    val match = regex.find(name)
+    return match?.groupValues?.get(1)?.toIntOrNull()
+}
+
+fun getNextDailyCustomerNumber(orderHistoryList: List<OrderHistoryItem>, pendingOrders: List<PendingOrder>): Int {
+    val todayDateStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+
+    var maxNum = 0
+
+    for (item in orderHistoryList) {
+        if (item.timestamp.startsWith(todayDateStr)) {
+            val num = extractQueueNumber(item.customerName)
+            if (num != null && num > maxNum) {
+                maxNum = num
+            }
+        }
+    }
+
+    for (order in pendingOrders) {
+        val num = extractQueueNumber(order.customerName)
+        if (num != null && num > maxNum) {
+            maxNum = num
+        }
+    }
+
+    return maxNum + 1
+}
+
+fun formatCustomerName(typedText: String, nextNum: Int): String {
+    val trimmed = typedText.trim()
+    return when {
+        trimmed.isBlank() -> "Customer $nextNum"
+        extractQueueNumber(trimmed) != null || trimmed.equals("Walk-in", ignoreCase = true) || trimmed.equals("Walk-in Customer", ignoreCase = true) -> trimmed
+        else -> "$trimmed (#$nextNum)"
     }
 }
 
@@ -1290,6 +1335,10 @@ fun SharedPosScreen(
                             onClearCart = { cartItems.clear() },
                             onSaveTabClick = {
                                 if (cartItems.isNotEmpty()) {
+                                    if (customerNameInput.isBlank()) {
+                                        val nextNum = getNextDailyCustomerNumber(orderHistoryList, pendingOrders)
+                                        customerNameInput = "Customer $nextNum"
+                                    }
                                     showSaveDialog = true
                                 } else {
                                     notificationMessage = "Add items to cart before saving a tab!"
@@ -1297,6 +1346,10 @@ fun SharedPosScreen(
                             },
                             onPayClick = {
                                 if (cartItems.isNotEmpty()) {
+                                    if (customerNameInput.isBlank()) {
+                                        val nextNum = getNextDailyCustomerNumber(orderHistoryList, pendingOrders)
+                                        customerNameInput = "Customer $nextNum"
+                                    }
                                     cashTenderedInput = ""
                                     showPayDialog = true
                                 } else {
@@ -2339,6 +2392,8 @@ fun SharedPosScreen(
 
         // Full Touch-Optimized POS Checkout & Payment Popup Modal
         if (showPayDialog) {
+            var isKeypadVisible by rememberSaveable { mutableStateOf(false) }
+
             val originalSubtotal = cartItems.sumOf { it.qty * it.price }
             val totalDiners = cartItems.sumOf { it.qty }.coerceAtLeast(1)
             val seniorsCount = seniorsCountInput.toIntOrNull()?.coerceAtLeast(1)?.coerceAtMost(totalDiners) ?: 1
@@ -2355,11 +2410,11 @@ fun SharedPosScreen(
             val finalTotalDue = if (isSeniorDiscountApplied) (nonSeniorsShare + seniorPayableShare) else originalSubtotal
             val cashTendered = cashTenderedInput.toDoubleOrNull() ?: 0.0
             val change = cashTendered - finalTotalDue
-
             val smartQuickCashList = remember(finalTotalDue) { getSmartQuickCashAmounts(finalTotalDue) }
 
             AlertDialog(
-                onDismissRequest = { showPayDialog = false },
+                onDismissRequest = { showPayDialog = false; isKeypadVisible = false },
+                modifier = Modifier.widthIn(min = (500 * uiScale).dp, max = (550 * uiScale).dp).wrapContentHeight().clip(OneUiTokens.FocusBlockShape),
                 title = {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -2445,7 +2500,12 @@ fun SharedPosScreen(
                                 listOf("Cash", "QR / E-Wallet", "Card", "Split").forEach { method ->
                                     val isSelected = selectedPaymentMethod == method
                                     Button(
-                                        onClick = { selectedPaymentMethod = method },
+                                        onClick = {
+                                            selectedPaymentMethod = method
+                                            if (method != "Cash" && method != "Split") {
+                                                isKeypadVisible = false
+                                            }
+                                        },
                                         colors = ButtonDefaults.buttonColors(
                                             containerColor = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
                                         ),
@@ -2459,7 +2519,7 @@ fun SharedPosScreen(
                             }
                         }
 
-                        // Touch Cash Tendered, Dynamic Quick Cash & On-Screen Touch Numpad
+                        // Touch Cash Tendered & Dynamic Quick Cash Bills
                         if (selectedPaymentMethod == "Cash" || selectedPaymentMethod == "Split") {
                             Card(
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
@@ -2474,11 +2534,16 @@ fun SharedPosScreen(
                                     ) {
                                         OutlinedTextField(
                                             value = cashTenderedInput,
-                                            onValueChange = { cashTenderedInput = it },
+                                            onValueChange = {
+                                                cashTenderedInput = it
+                                                isKeypadVisible = true
+                                            },
                                             label = { Text("Cash Tendered (₱)", fontSize = 11.sp) },
                                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                             singleLine = true,
-                                            modifier = Modifier.weight(1f)
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .onFocusChanged { if (it.isFocused) isKeypadVisible = true }
                                         )
                                         Card(
                                             colors = CardDefaults.cardColors(
@@ -2498,7 +2563,25 @@ fun SharedPosScreen(
                                     }
 
                                     // Dynamic Quick Cash Buttons Row
-                                    Text("Dynamic Quick Cash Bills:", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text("Dynamic Quick Cash Bills:", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        TextButton(
+                                            onClick = { isKeypadVisible = !isKeypadVisible },
+                                            contentPadding = PaddingValues(0.dp)
+                                        ) {
+                                            Text(
+                                                text = if (isKeypadVisible) "Hide Keypad ▲" else "⌨ Keypad ▼",
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                    }
+
                                     val quickCashChunks = smartQuickCashList.chunked(4)
                                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         quickCashChunks.forEach { rowChunk ->
@@ -2527,29 +2610,59 @@ fun SharedPosScreen(
                                             }
                                         }
                                     }
+                                }
+                            }
 
-                                    HorizontalDivider(thickness = 0.5.dp, color = Color.LightGray)
-
-                                    // On-Screen Touch Numpad
-                                    Text("Touch Keypad Input:", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    TouchNumpad(
-                                        onDigitClick = { digit ->
-                                            if (digit == "." && cashTenderedInput.contains(".")) {
-                                                // Ignore second decimal point
-                                            } else {
-                                                cashTenderedInput += digit
+                            // ON-BOTTOM NUMERIC KEYPAD (Appears directly below Cash Tendered when tapped)
+                            AnimatedVisibility(
+                                visible = isKeypadVisible,
+                                enter = fadeIn() + expandVertically(),
+                                exit = fadeOut() + shrinkVertically()
+                            ) {
+                                Card(
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)),
+                                    shape = RoundedCornerShape(8.dp),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text("Touch Keypad Input:", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                            IconButton(
+                                                onClick = { isKeypadVisible = false },
+                                                modifier = Modifier.size(24.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Clear,
+                                                    contentDescription = "Close Keypad",
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
                                             }
-                                        },
-                                        onBackspaceClick = {
-                                            if (cashTenderedInput.isNotEmpty()) {
-                                                cashTenderedInput = cashTenderedInput.dropLast(1)
-                                            }
-                                        },
-                                        onClearAllClick = {
-                                            cashTenderedInput = ""
-                                        },
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
+                                        }
+                                        TouchNumpad(
+                                            onDigitClick = { digit ->
+                                                if (digit == "." && cashTenderedInput.contains(".")) {
+                                                    // Ignore second decimal point
+                                                } else {
+                                                    cashTenderedInput += digit
+                                                }
+                                            },
+                                            onBackspaceClick = {
+                                                if (cashTenderedInput.isNotEmpty()) {
+                                                    cashTenderedInput = cashTenderedInput.dropLast(1)
+                                                }
+                                            },
+                                            onClearAllClick = {
+                                                cashTenderedInput = ""
+                                            },
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -2565,9 +2678,11 @@ fun SharedPosScreen(
                             val summary = cartItems.joinToString(", ") { "${it.qty}x ${it.name} (${it.variant})" }
                             val currentTs = SimpleDateFormat("yyyy-MM-dd hh:mm a", Locale.US).format(Date())
                             val feeCalc = SharedPaymentFeeCalculator.calculateFee(finalTotalDue, selectedPaymentMethod)
+                            val nextNum = getNextDailyCustomerNumber(orderHistoryList, pendingOrders)
+                            val savedCustomerName = formatCustomerName(customerNameInput, nextNum)
                             val completedOrder = OrderHistoryItem(
                                 id = newOrderId,
-                                customerName = customerNameInput.ifBlank { "Walk-in Customer" },
+                                customerName = savedCustomerName,
                                 itemsSummary = summary,
                                 total = finalTotalDue,
                                 paymentMethod = selectedPaymentMethod,
@@ -2661,9 +2776,10 @@ fun SharedPosScreen(
         if (showSaveDialog) {
             val cartTotal = cartItems.sumOf { it.qty * it.price }
             val rawCartString = cartItems.joinToString(",") { "${it.id}:${it.qty}:${it.variant}" }
+            val nextNum = remember { getNextDailyCustomerNumber(orderHistoryList, pendingOrders) }
 
             AlertDialog(
-                onDismissRequest = { showSaveDialog = false },
+                onDismissRequest = { showSaveDialog = false; customerNameInput = "" },
                 title = { Text("Save Pending Tab") },
                 text = {
                     Column {
@@ -2673,6 +2789,7 @@ fun SharedPosScreen(
                             value = customerNameInput,
                             onValueChange = { customerNameInput = it },
                             label = { Text("Customer / Table Name") },
+                            placeholder = { Text("Customer $nextNum") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -2681,35 +2798,34 @@ fun SharedPosScreen(
                 confirmButton = {
                     Button(
                         onClick = {
-                            if (customerNameInput.isNotBlank()) {
-                                val newId = (pendingOrders.maxOfOrNull { it.id } ?: 0) + 1
-                                val timeStr = SimpleDateFormat("hh:mm a", Locale.US).format(Date())
-                                val newOrder = PendingOrder(
-                                    id = newId,
-                                    customerName = customerNameInput.trim(),
-                                    timestamp = timeStr,
-                                    rawCart = rawCartString,
-                                    totalAmount = cartTotal,
-                                    cashierName = user?.fullName ?: "Admin"
-                                )
-                                pendingOrders.add(0, newOrder)
-                                notificationMessage = "Pending tab saved for '${customerNameInput.trim()}'!"
-                                coroutineScope.launch {
-                                    DesktopFirestoreSync.syncPendingOrderToFirestore(newOrder, user?.fullName ?: "Admin", storeIdInput, apiKeyInput, serverBaseUrlInput)
-                                    com.example.infusion_pos.shared.sync.DesktopOrderBroadcastManager.sendOrderBroadcast(newOrder)
-                                }
-                                cartItems.clear()
-                                customerNameInput = ""
-                                showSaveDialog = false
+                            val savedName = formatCustomerName(customerNameInput, nextNum)
+                            val newId = (pendingOrders.maxOfOrNull { it.id } ?: 0) + 1
+                            val timeStr = SimpleDateFormat("hh:mm a", Locale.US).format(Date())
+                            val newOrder = PendingOrder(
+                                id = newId,
+                                customerName = savedName,
+                                timestamp = timeStr,
+                                rawCart = rawCartString,
+                                totalAmount = cartTotal,
+                                cashierName = user?.fullName ?: "Admin"
+                            )
+                            pendingOrders.add(0, newOrder)
+                            notificationMessage = "Pending tab saved for '$savedName'!"
+                            coroutineScope.launch {
+                                DesktopFirestoreSync.syncPendingOrderToFirestore(newOrder, user?.fullName ?: "Admin", storeIdInput, apiKeyInput, serverBaseUrlInput)
+                                com.example.infusion_pos.shared.sync.DesktopOrderBroadcastManager.sendOrderBroadcast(newOrder)
                             }
+                            cartItems.clear()
+                            customerNameInput = ""
+                            showSaveDialog = false
                         },
-                        enabled = customerNameInput.isNotBlank()
+                        enabled = true
                     ) {
                         Text("Save Tab")
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = { showSaveDialog = false }) {
+                    TextButton(onClick = { showSaveDialog = false; customerNameInput = "" }) {
                         Text("Cancel")
                     }
                 }
@@ -4775,8 +4891,25 @@ fun filterOrdersByDate(
         val datePart = extractOrderDateOnly(o.timestamp)
         when (rangeOption) {
             "Today", "Daily (Today)" -> datePart == todayStr || o.timestamp.startsWith(todayStr)
-            "Specific Date" -> {
-                if (specificDateStr.isBlank()) true else datePart == specificDateStr.trim() || o.timestamp.startsWith(specificDateStr.trim())
+            "Specific Date", "Date Range" -> {
+                if (specificDateStr.isBlank()) {
+                    true
+                } else if (specificDateStr.contains("..")) {
+                    val parts = specificDateStr.split("..")
+                    val start = parts.getOrNull(0)?.trim().orEmpty()
+                    val end = parts.getOrNull(1)?.trim().orEmpty()
+                    val minDate = if (start.isNotBlank() && end.isNotBlank() && start > end) end else start
+                    val maxDate = if (start.isNotBlank() && end.isNotBlank() && start > end) start else end
+                    if (minDate.isNotBlank() && maxDate.isNotBlank()) {
+                        datePart in minDate..maxDate
+                    } else if (minDate.isNotBlank()) {
+                        datePart >= minDate
+                    } else {
+                        true
+                    }
+                } else {
+                    datePart == specificDateStr.trim() || o.timestamp.startsWith(specificDateStr.trim())
+                }
             }
             "Last 7 Days" -> {
                 val cutoff = getCutoffDate(7)
@@ -4982,6 +5115,14 @@ fun SharedOrdersHistoryView(
     val overviewTitle = remember(selectedFilter, selectedSpecificDate) {
         when {
             selectedFilter.startsWith("Daily") -> "Today's Sales Overview"
+            selectedFilter == "Date Range" || selectedSpecificDate.contains("..") -> {
+                val parts = selectedSpecificDate.split("..")
+                if (parts.size == 2 && parts[0] != parts[1]) {
+                    "Sales Overview from ${parts[0]} to ${parts[1]}"
+                } else {
+                    "Sales Overview for ${parts.getOrElse(0) { selectedSpecificDate }}"
+                }
+            }
             selectedFilter.startsWith("Specific Date") -> "Sales Overview for $selectedSpecificDate"
             selectedFilter == "Monthly" -> "Monthly Sales Overview"
             selectedFilter == "1 Year" -> "Yearly Sales Overview"
@@ -5013,10 +5154,13 @@ fun SharedOrdersHistoryView(
         ) {
             Box {
                 Surface(
-                    color = MaterialTheme.colorScheme.surface,
+                    onClick = { showFilterDropdown = true },
                     shape = OneUiTokens.PillShape,
+                    color = MaterialTheme.colorScheme.surface,
                     border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
-                    modifier = Modifier.clickable { showFilterDropdown = true }
+                    shadowElevation = 0.dp,
+                    tonalElevation = 0.dp,
+                    modifier = Modifier.clip(OneUiTokens.PillShape)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -5044,7 +5188,20 @@ fun SharedOrdersHistoryView(
                 }
             }
 
-            val isDateActive = selectedFilter.startsWith("Specific Date") || selectedFilter == "Specific Date"
+            val isDateActive = selectedFilter == "Specific Date" || selectedFilter == "Date Range" || selectedSpecificDate.contains("..")
+            val datePillLabel = remember(selectedFilter, selectedSpecificDate) {
+                val sdfNow = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+                val currentToday = sdfNow.format(Date())
+                if (selectedSpecificDate.contains("..")) {
+                    val parts = selectedSpecificDate.split("..")
+                    if (parts.size == 2 && parts[0] != parts[1]) "${parts[0]} to ${parts[1]}" else parts.getOrElse(0) { selectedSpecificDate }
+                } else if (selectedSpecificDate.isNotBlank() && isDateActive) {
+                    selectedSpecificDate
+                } else {
+                    currentToday
+                }
+            }
+
             Surface(
                 onClick = { showDatePickerDialog = true },
                 shape = OneUiTokens.PillShape,
@@ -5068,7 +5225,7 @@ fun SharedOrdersHistoryView(
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
-                        text = if (selectedSpecificDate.isNotBlank()) selectedSpecificDate else "Select Date",
+                        text = datePillLabel,
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = if (isDateActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
@@ -5491,7 +5648,43 @@ fun SharedOrdersHistoryView(
     }
 
     if (showDatePickerDialog) {
-        var tempDateInput by remember { mutableStateOf(selectedSpecificDate.ifBlank { SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) }) }
+        val sdf = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US) }
+        val todayStr = remember { sdf.format(Date()) }
+
+        val initialActiveStart = remember(selectedFilter, selectedSpecificDate) {
+            val isActiveCustom = selectedFilter == "Specific Date" || selectedFilter == "Date Range"
+            if (isActiveCustom && selectedSpecificDate.isNotBlank()) {
+                if (selectedSpecificDate.contains("..")) {
+                    selectedSpecificDate.split("..").getOrElse(0) { todayStr }.trim()
+                } else {
+                    selectedSpecificDate.trim()
+                }
+            } else {
+                todayStr
+            }
+        }
+
+        val initialActiveEnd = remember(selectedFilter, selectedSpecificDate) {
+            val isActiveCustom = selectedFilter == "Specific Date" || selectedFilter == "Date Range"
+            if (isActiveCustom && selectedSpecificDate.isNotBlank()) {
+                if (selectedSpecificDate.contains("..")) {
+                    selectedSpecificDate.split("..").getOrElse(1) { initialActiveStart }.trim()
+                } else {
+                    selectedSpecificDate.trim()
+                }
+            } else {
+                todayStr
+            }
+        }
+
+        val initialIsRange = remember(selectedFilter, selectedSpecificDate) {
+            (selectedFilter == "Date Range") || (selectedSpecificDate.contains("..") && initialActiveStart != initialActiveEnd)
+        }
+
+        var tempIsRangeMode by remember { mutableStateOf(initialIsRange) }
+        var tempStartDate by remember { mutableStateOf(initialActiveStart) }
+        var tempEndDate by remember { mutableStateOf(initialActiveEnd) }
+
         AlertDialog(
             onDismissRequest = { showDatePickerDialog = false },
             shape = OneUiTokens.FocusBlockShape,
@@ -5503,7 +5696,7 @@ fun SharedOrdersHistoryView(
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(20.dp)
                     )
-                    Text("Select Specific Date", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text("Select Specific Date / Range", fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 }
             },
             text = {
@@ -5511,56 +5704,170 @@ fun SharedOrdersHistoryView(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    InteractiveCalendarPicker(
-                        selectedDateStr = tempDateInput,
-                        onDateSelected = { newDate ->
-                            tempDateInput = newDate
-                        }
-                    )
-
-                    OutlinedTextField(
-                        value = tempDateInput,
-                        onValueChange = { tempDateInput = it },
-                        label = { Text("Target Date (YYYY-MM-DD)") },
-                        singleLine = true,
-                        shape = OneUiTokens.PillShape,
-                        textStyle = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
+                    // Mode selector pills: Single Date vs Date Range
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-                        val todayStr = sdf.format(Date())
+                        FilterChip(
+                            selected = !tempIsRangeMode,
+                            onClick = {
+                                tempIsRangeMode = false
+                                if (tempStartDate.isBlank()) tempStartDate = todayStr
+                                tempEndDate = tempStartDate
+                            },
+                            label = { Text("Single Date", fontSize = 12.sp, fontWeight = FontWeight.Bold) },
+                            shape = OneUiTokens.PillShape,
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                selectedLabelColor = Color.White
+                            )
+                        )
+
+                        FilterChip(
+                            selected = tempIsRangeMode,
+                            onClick = {
+                                tempIsRangeMode = true
+                                if (tempStartDate.isBlank()) tempStartDate = todayStr
+                                if (tempEndDate.isBlank()) tempEndDate = tempStartDate
+                            },
+                            label = { Text("Date Range (From - To)", fontSize = 12.sp, fontWeight = FontWeight.Bold) },
+                            shape = OneUiTokens.PillShape,
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                selectedLabelColor = Color.White
+                            )
+                        )
+                    }
+
+                    InteractiveCalendarPicker(
+                        startDateStr = tempStartDate,
+                        endDateStr = tempEndDate,
+                        isRangeMode = tempIsRangeMode,
+                        onDateClick = { clickedDate ->
+                            if (!tempIsRangeMode) {
+                                tempStartDate = clickedDate
+                                tempEndDate = clickedDate
+                            } else {
+                                if (tempStartDate.isBlank() || (tempStartDate.isNotBlank() && tempEndDate.isNotBlank() && tempStartDate != tempEndDate)) {
+                                    tempStartDate = clickedDate
+                                    tempEndDate = clickedDate
+                                } else {
+                                    if (clickedDate < tempStartDate) {
+                                        tempEndDate = tempStartDate
+                                        tempStartDate = clickedDate
+                                    } else {
+                                        tempEndDate = clickedDate
+                                    }
+                                }
+                            }
+                        }
+                    )
+
+                    if (!tempIsRangeMode) {
+                        OutlinedTextField(
+                            value = tempStartDate,
+                            onValueChange = {
+                                tempStartDate = it
+                                tempEndDate = it
+                            },
+                            label = { Text("Target Date (YYYY-MM-DD)") },
+                            singleLine = true,
+                            shape = OneUiTokens.PillShape,
+                            textStyle = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    } else {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            OutlinedTextField(
+                                value = tempStartDate,
+                                onValueChange = { tempStartDate = it },
+                                label = { Text("From (Start Date)") },
+                                placeholder = { Text("YYYY-MM-DD") },
+                                singleLine = true,
+                                shape = OneUiTokens.PillShape,
+                                textStyle = TextStyle(fontSize = 12.5.sp, fontWeight = FontWeight.Bold),
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedTextField(
+                                value = tempEndDate,
+                                onValueChange = { tempEndDate = it },
+                                label = { Text("To (End Date)") },
+                                placeholder = { Text("YYYY-MM-DD") },
+                                singleLine = true,
+                                shape = OneUiTokens.PillShape,
+                                textStyle = TextStyle(fontSize = 12.5.sp, fontWeight = FontWeight.Bold),
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
                         val yesterdayCal = java.util.Calendar.getInstance().apply { add(java.util.Calendar.DAY_OF_YEAR, -1) }
                         val yesterdayStr = sdf.format(yesterdayCal.time)
 
-                        Text("Quick:", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                        val sevenDaysCal = java.util.Calendar.getInstance().apply { add(java.util.Calendar.DAY_OF_YEAR, -6) }
+                        val sevenDaysStr = sdf.format(sevenDaysCal.time)
+
+                        Text("Quick:", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
 
                         OutlinedButton(
-                            onClick = { tempDateInput = todayStr },
+                            onClick = {
+                                tempIsRangeMode = false
+                                tempStartDate = todayStr
+                                tempEndDate = todayStr
+                            },
                             shape = OneUiTokens.PillShape,
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                            modifier = Modifier.height(32.dp)
-                        ) { Text("Today", fontSize = 11.5.sp, fontWeight = FontWeight.Bold) }
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                            modifier = Modifier.height(30.dp)
+                        ) { Text("Today", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
 
                         OutlinedButton(
-                            onClick = { tempDateInput = yesterdayStr },
+                            onClick = {
+                                tempIsRangeMode = false
+                                tempStartDate = yesterdayStr
+                                tempEndDate = yesterdayStr
+                            },
                             shape = OneUiTokens.PillShape,
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                            modifier = Modifier.height(32.dp)
-                        ) { Text("Yesterday", fontSize = 11.5.sp, fontWeight = FontWeight.Bold) }
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                            modifier = Modifier.height(30.dp)
+                        ) { Text("Yesterday", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+
+                        OutlinedButton(
+                            onClick = {
+                                tempIsRangeMode = true
+                                tempStartDate = sevenDaysStr
+                                tempEndDate = todayStr
+                            },
+                            shape = OneUiTokens.PillShape,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                            modifier = Modifier.height(30.dp)
+                        ) { Text("Last 7 Days", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
                     }
                 }
             },
             confirmButton = {
                 Button(
                     onClick = {
-                        if (tempDateInput.isNotBlank()) {
-                            selectedSpecificDate = tempDateInput.trim()
+                        val start = tempStartDate.trim().ifBlank { todayStr }
+                        val end = tempEndDate.trim().ifBlank { start }
+                        val minDate = if (start <= end) start else end
+                        val maxDate = if (start <= end) end else start
+
+                        if (tempIsRangeMode && minDate != maxDate) {
+                            selectedSpecificDate = "$minDate..$maxDate"
+                            selectedFilter = "Date Range"
+                        } else {
+                            selectedSpecificDate = minDate
                             selectedFilter = "Specific Date"
                         }
                         showDatePickerDialog = false
@@ -5582,19 +5889,24 @@ fun SharedOrdersHistoryView(
 
 @Composable
 fun InteractiveCalendarPicker(
-    selectedDateStr: String,
-    onDateSelected: (String) -> Unit
+    startDateStr: String,
+    endDateStr: String,
+    isRangeMode: Boolean,
+    onDateClick: (String) -> Unit
 ) {
     val sdf = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US) }
     val todaySdf = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US) }
     val todayStr = remember { todaySdf.format(Date()) }
 
-    val initialCal = remember(selectedDateStr) {
+    val effectiveStart = if (startDateStr.isNotBlank()) startDateStr else todayStr
+    val effectiveEnd = if (endDateStr.isNotBlank()) endDateStr else effectiveStart
+    val minDate = if (effectiveStart <= effectiveEnd) effectiveStart else effectiveEnd
+    val maxDate = if (effectiveStart <= effectiveEnd) effectiveEnd else effectiveStart
+
+    val initialCal = remember(effectiveStart) {
         java.util.Calendar.getInstance().apply {
             try {
-                if (selectedDateStr.isNotBlank()) {
-                    time = sdf.parse(selectedDateStr) ?: Date()
-                }
+                time = sdf.parse(effectiveStart) ?: Date()
             } catch (_: Exception) {
                 time = Date()
             }
@@ -5619,10 +5931,11 @@ fun InteractiveCalendarPicker(
         val dateString: String,
         val isCurrentMonth: Boolean,
         val isToday: Boolean,
-        val isSelected: Boolean
+        val isSelected: Boolean,
+        val isInRange: Boolean
     )
 
-    val gridDays = remember(displayYear, displayMonth, selectedDateStr) {
+    val gridDays = remember(displayYear, displayMonth, startDateStr, endDateStr, isRangeMode) {
         val daysList = mutableListOf<CalendarDay>()
 
         val cal = java.util.Calendar.getInstance().apply {
@@ -5640,14 +5953,26 @@ fun InteractiveCalendarPicker(
         val daysInPrevMonth = prevCal.getActualMaximum(java.util.Calendar.DAY_OF_MONTH)
         val prevTrailingCount = firstDayOfWeek - 1
 
+        fun checkDay(dStr: String): Pair<Boolean, Boolean> {
+            val isSel = if (isRangeMode) {
+                dStr == minDate || dStr == maxDate
+            } else {
+                dStr == effectiveStart
+            }
+            val inRange = isRangeMode && minDate != maxDate && dStr > minDate && dStr < maxDate
+            return Pair(isSel, inRange)
+        }
+
         for (i in (daysInPrevMonth - prevTrailingCount + 1)..daysInPrevMonth) {
             val dStr = String.format(Locale.US, "%04d-%02d-%02d", prevCal.get(java.util.Calendar.YEAR), prevCal.get(java.util.Calendar.MONTH) + 1, i)
-            daysList.add(CalendarDay(i, dStr, isCurrentMonth = false, isToday = dStr == todayStr, isSelected = dStr == selectedDateStr))
+            val (sel, inR) = checkDay(dStr)
+            daysList.add(CalendarDay(i, dStr, isCurrentMonth = false, isToday = dStr == todayStr, isSelected = sel, isInRange = inR))
         }
 
         for (i in 1..daysInMonth) {
             val dStr = String.format(Locale.US, "%04d-%02d-%02d", displayYear, displayMonth + 1, i)
-            daysList.add(CalendarDay(i, dStr, isCurrentMonth = true, isToday = dStr == todayStr, isSelected = dStr == selectedDateStr))
+            val (sel, inR) = checkDay(dStr)
+            daysList.add(CalendarDay(i, dStr, isCurrentMonth = true, isToday = dStr == todayStr, isSelected = sel, isInRange = inR))
         }
 
         val totalCellsNeeded = if (daysList.size <= 35) 35 else 42
@@ -5657,7 +5982,8 @@ fun InteractiveCalendarPicker(
         var nextDayNum = 1
         while (daysList.size < totalCellsNeeded) {
             val dStr = String.format(Locale.US, "%04d-%02d-%02d", nextCal.get(java.util.Calendar.YEAR), nextCal.get(java.util.Calendar.MONTH) + 1, nextDayNum)
-            daysList.add(CalendarDay(nextDayNum, dStr, isCurrentMonth = false, isToday = dStr == todayStr, isSelected = dStr == selectedDateStr))
+            val (sel, inR) = checkDay(dStr)
+            daysList.add(CalendarDay(nextDayNum, dStr, isCurrentMonth = false, isToday = dStr == todayStr, isSelected = sel, isInRange = inR))
             nextDayNum++
         }
 
@@ -5765,10 +6091,12 @@ fun InteractiveCalendarPicker(
                             rowDays.forEach { cell ->
                                 val bgColor = when {
                                     cell.isSelected -> MaterialTheme.colorScheme.primary
+                                    cell.isInRange -> MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
                                     else -> Color.Transparent
                                 }
                                 val textColor = when {
                                     cell.isSelected -> Color.White
+                                    cell.isInRange -> MaterialTheme.colorScheme.primary
                                     !cell.isCurrentMonth -> MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
                                     cell.isToday -> MaterialTheme.colorScheme.primary
                                     else -> MaterialTheme.colorScheme.onSurface
@@ -5780,7 +6108,7 @@ fun InteractiveCalendarPicker(
                                         .weight(1f)
                                         .height(40.dp)
                                         .clickable {
-                                            onDateSelected(cell.dateString)
+                                            onDateClick(cell.dateString)
                                         }
                                 ) {
                                     Box(
@@ -5798,7 +6126,7 @@ fun InteractiveCalendarPicker(
                                         Text(
                                             text = "${cell.dayNumber}",
                                             fontSize = 12.5.sp,
-                                            fontWeight = if (cell.isSelected || cell.isToday) FontWeight.Bold else FontWeight.Medium,
+                                            fontWeight = if (cell.isSelected || cell.isToday || cell.isInRange) FontWeight.Bold else FontWeight.Medium,
                                             color = textColor,
                                             maxLines = 1,
                                             softWrap = false
