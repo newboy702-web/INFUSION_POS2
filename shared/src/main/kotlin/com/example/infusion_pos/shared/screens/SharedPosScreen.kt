@@ -68,6 +68,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import com.example.infusion_pos.shared.components.OneUiPillButton
 import com.example.infusion_pos.shared.components.touchAndMouseScrollable
+import com.example.infusion_pos.shared.components.launchWindowsTouchKeyboard
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -3027,7 +3028,13 @@ fun SharedLoginScreen(
                         unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
                         focusedBorderColor = MaterialTheme.colorScheme.primary
                     ),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onFocusChanged { focusState ->
+                            if (focusState.isFocused) {
+                                launchWindowsTouchKeyboard()
+                            }
+                        },
                     shape = CircleShape
                 )
 
@@ -3079,11 +3086,17 @@ fun SharedLoginScreen(
                         unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
                         focusedBorderColor = MaterialTheme.colorScheme.primary
                     ),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onFocusChanged { focusState ->
+                            if (focusState.isFocused) {
+                                launchWindowsTouchKeyboard()
+                            }
+                        },
                     shape = CircleShape
                 )
 
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(2.dp))
 
                 Button(
                     onClick = { attemptLogin() },
@@ -4695,54 +4708,95 @@ fun SharedRecipeBomView(
         var selectedMatId by remember { mutableIntStateOf(rawMaterials.firstOrNull()?.id ?: 1) }
         var qtyInput by remember { mutableStateOf("") }
         var variantInput by remember { mutableStateOf("All") }
+        var searchIngredientQuery by remember { mutableStateOf("") }
+
+        val filteredMaterials = remember(rawMaterials, searchIngredientQuery) {
+            if (searchIngredientQuery.isBlank()) rawMaterials
+            else rawMaterials.filter { it.name.contains(searchIngredientQuery, ignoreCase = true) }
+        }
 
         AlertDialog(
             onDismissRequest = { selectedProductForAdd = null },
+            shape = OneUiTokens.FocusBlockShape,
+            modifier = Modifier.widthIn(min = 340.dp, max = 500.dp).wrapContentHeight().clip(OneUiTokens.FocusBlockShape),
             title = { Text("Add Ingredient to ${prod.name}", fontWeight = FontWeight.Bold, fontSize = 16.sp) },
             text = {
                 Column(
                     modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text("Applies to Drink Variant:", fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Applies to Drink Variant:", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         listOf("All / Both" to "All", "Hot Only" to "Hot", "Iced Only" to "Iced").forEach { (label, value) ->
                             val isSel = variantInput == value
                             FilterChip(
                                 selected = isSel,
                                 onClick = { variantInput = value },
-                                label = { Text(label, fontSize = 11.sp) },
+                                label = {
+                                    Text(
+                                        text = label,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                },
+                                shape = OneUiTokens.PillShape,
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                    selectedLabelColor = Color.White
+                                    selectedLabelColor = Color.White,
+                                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                    labelColor = MaterialTheme.colorScheme.onSurface
                                 ),
                                 modifier = Modifier.weight(1f)
                             )
                         }
                     }
 
-                    Text("Select Material Ingredient:", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    Text("Select Material Ingredient:", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface)
+
+                    PosSearchBar(
+                        query = searchIngredientQuery,
+                        onQueryChange = { searchIngredientQuery = it },
+                        placeholderText = "Search ingredient...",
+                        uiScale = 1.0f,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
                     Box(
                         modifier = Modifier
-                            .height(180.dp)
+                            .heightIn(max = 200.dp)
                             .fillMaxWidth()
-                            .border(0.5.dp, Color.LightGray, RoundedCornerShape(6.dp))
+                            .clip(OneUiTokens.FocusBlockShape)
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, OneUiTokens.FocusBlockShape)
                     ) {
-                        LazyColumn(modifier = Modifier.fillMaxSize().padding(4.dp)) {
-                            items(
-                                items = rawMaterials,
-                                key = { mat -> mat.id },
-                                contentType = { "raw_material_select_item" }
-                            ) { mat ->
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { selectedMatId = mat.id }
-                                        .padding(vertical = 4.dp, horizontal = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    RadioButton(selected = selectedMatId == mat.id, onClick = { selectedMatId = mat.id })
-                                    Text("${mat.name} (${mat.stockQty} ${mat.unit} in stock)", fontSize = 12.sp)
+                        if (filteredMaterials.isEmpty()) {
+                            Box(modifier = Modifier.fillMaxSize().padding(12.dp), contentAlignment = Alignment.Center) {
+                                Text("No matching ingredients found", fontSize = 11.5.sp, color = Color.Gray)
+                            }
+                        } else {
+                            LazyColumn(modifier = Modifier.fillMaxSize().padding(4.dp)) {
+                                items(
+                                    items = filteredMaterials,
+                                    key = { mat -> mat.id },
+                                    contentType = { "raw_material_select_item" }
+                                ) { mat ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { selectedMatId = mat.id }
+                                            .padding(vertical = 4.dp, horizontal = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        RadioButton(selected = selectedMatId == mat.id, onClick = { selectedMatId = mat.id })
+                                        Text("${mat.name} (${mat.stockQty} ${mat.unit} in stock)", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                                    }
                                 }
                             }
                         }
@@ -4752,8 +4806,10 @@ fun SharedRecipeBomView(
                         value = qtyInput,
                         onValueChange = { qtyInput = it },
                         label = { Text("Required Qty per Serving") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        placeholder = { Text("e.g. 1.0 or 15") },
                         singleLine = true,
+                        shape = OneUiTokens.PillShape,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -4766,10 +4822,16 @@ fun SharedRecipeBomView(
                             onAddRecipeBOM(prod.id, selectedMatId, q, variantInput)
                             selectedProductForAdd = null
                         }
-                    }
-                ) { Text("Save Ingredient") }
+                    },
+                    shape = OneUiTokens.PillShape,
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                ) { Text("Save Ingredient", fontWeight = FontWeight.Bold) }
             },
-            dismissButton = { TextButton(onClick = { selectedProductForAdd = null }) { Text("Cancel") } }
+            dismissButton = {
+                TextButton(onClick = { selectedProductForAdd = null }) {
+                    Text("Cancel", fontWeight = FontWeight.Bold)
+                }
+            }
         )
     }
 
@@ -4780,25 +4842,44 @@ fun SharedRecipeBomView(
 
         AlertDialog(
             onDismissRequest = { selectedItemForEdit = null },
-            title = { Text("Edit Recipe Ingredient: ${bomItem.inventoryName}", fontWeight = FontWeight.Bold, fontSize = 16.sp) },
+            shape = OneUiTokens.FocusBlockShape,
+            modifier = Modifier.widthIn(min = 320.dp, max = 460.dp).wrapContentHeight().clip(OneUiTokens.FocusBlockShape),
+            title = { Text("Edit Recipe Ingredient: ${bomItem.inventoryName}", fontWeight = FontWeight.Bold, fontSize = 15.sp) },
             text = {
                 Column(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text("Product: ${bomItem.productName}", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text("Product: ${bomItem.productName}", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
 
-                    Text("Applies to Drink Variant:", fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Applies to Drink Variant:", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         listOf("All / Both" to "All", "Hot Only" to "Hot", "Iced Only" to "Iced").forEach { (label, value) ->
                             val isSel = variantInput == value
                             FilterChip(
                                 selected = isSel,
                                 onClick = { variantInput = value },
-                                label = { Text(label, fontSize = 11.sp) },
+                                label = {
+                                    Text(
+                                        text = label,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                },
+                                shape = OneUiTokens.PillShape,
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                    selectedLabelColor = Color.White
+                                    selectedLabelColor = Color.White,
+                                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                    labelColor = MaterialTheme.colorScheme.onSurface
                                 ),
                                 modifier = Modifier.weight(1f)
                             )
@@ -4809,8 +4890,10 @@ fun SharedRecipeBomView(
                         value = qtyInput,
                         onValueChange = { qtyInput = it },
                         label = { Text("Required Quantity (${bomItem.unit})") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        placeholder = { Text("e.g. 1.0 or 15") },
                         singleLine = true,
+                        shape = OneUiTokens.PillShape,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -4821,10 +4904,16 @@ fun SharedRecipeBomView(
                         val q = qtyInput.toDoubleOrNull() ?: bomItem.requiredQty
                         onUpdateRecipeBOM(bomItem.id, q, variantInput)
                         selectedItemForEdit = null
-                    }
-                ) { Text("Update Ingredient") }
+                    },
+                    shape = OneUiTokens.PillShape,
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                ) { Text("Save Ingredient", fontWeight = FontWeight.Bold) }
             },
-            dismissButton = { TextButton(onClick = { selectedItemForEdit = null }) { Text("Cancel") } }
+            dismissButton = {
+                TextButton(onClick = { selectedItemForEdit = null }) {
+                    Text("Cancel", fontWeight = FontWeight.Bold)
+                }
+            }
         )
     }
 

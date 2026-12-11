@@ -65,6 +65,30 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.infusion_pos.shared.theme.OneUiTokens
 
+/**
+ * Utility function to launch the native Windows Touch Keyboard (TabTip.exe / osk.exe)
+ * when a text field gains focus or is tapped on a Windows touch tablet or PC.
+ */
+fun launchWindowsTouchKeyboard() {
+    try {
+        val osName = System.getProperty("os.name")?.lowercase(java.util.Locale.US) ?: ""
+        if (!osName.contains("win")) return
+
+        val tabTipPath = "C:\\Program Files\\Common Files\\microsoft shared\\ink\\TabTip.exe"
+        val tabTipFile = java.io.File(tabTipPath)
+        if (tabTipFile.exists()) {
+            ProcessBuilder("cmd", "/c", "start", "", tabTipPath).start()
+        } else {
+            val system32Osk = "C:\\Windows\\System32\\osk.exe"
+            if (java.io.File(system32Osk).exists()) {
+                ProcessBuilder("cmd", "/c", "start", system32Osk).start()
+            }
+        }
+    } catch (_: Exception) {
+        // Safe catch for non-Windows operating systems
+    }
+}
+
 @Composable
 fun OneUiPillButton(
     onClick: () -> Unit,
