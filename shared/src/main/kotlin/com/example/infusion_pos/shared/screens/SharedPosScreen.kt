@@ -23,10 +23,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -436,7 +438,7 @@ fun SharedPosScreen(
     var selectedAccent by remember { mutableStateOf(parsePosAccentOption(savedSnapshot.themeAccent)) }
     var selectedMode by remember { mutableStateOf(parsePosModeOption(savedSnapshot.themeMode)) }
     var customAccentHex by remember { mutableStateOf(savedSnapshot.customAccentHex.ifBlank { "2F855A" }) }
-    var enablePastelTileAccents by remember { mutableStateOf(true) }
+    var enablePastelTileAccents by remember { mutableStateOf(savedSnapshot.enablePastelTileAccents) }
     var selectedTab by remember { mutableIntStateOf(0) }
     var uiScale by remember { mutableFloatStateOf(savedSnapshot.uiScale) }
 
@@ -522,6 +524,7 @@ fun SharedPosScreen(
             themeAccent = selectedAccent.name,
             themeMode = selectedMode.name,
             customAccentHex = customAccentHex,
+            enablePastelTileAccents = enablePastelTileAccents,
             uiScale = uiScale
         )
         coroutineScope.launch(kotlinx.coroutines.Dispatchers.IO) {
@@ -1274,6 +1277,7 @@ fun SharedPosScreen(
                             uiScale = uiScale,
                             selectedAccent = selectedAccent,
                             selectedMode = selectedMode,
+                            enablePastelTileAccents = enablePastelTileAccents,
                             onAddToCart = { product ->
                                 if (product.hotPrice > 0.0 && product.icedPrice > 0.0) {
                                     selectedVariantProduct = product
@@ -3561,11 +3565,11 @@ fun SharedInventoryView(
                             .fillMaxSize()
                             .touchAndMouseScrollable(invListState, coroutineScope = invScope)
                     ) {
-                        items(
+                        itemsIndexed(
                             items = filteredMaterials,
-                            key = { mat -> mat.id },
-                            contentType = { "inventory_table_row" }
-                        ) { mat ->
+                            key = { idx, mat -> "mat_${mat.id}_${mat.name}_$idx" },
+                            contentType = { _, _ -> "inventory_table_row" }
+                        ) { _, mat ->
                             val isOut = mat.stockQty <= 0.0
                             val isLow = !isOut && mat.stockQty <= mat.minStockAlert
 
@@ -6466,7 +6470,8 @@ fun SharedSettingsView(
     var categoryContainerHeightPx by remember { mutableFloatStateOf(0f) }
     var categoryContainerTopInWindowPx by remember { mutableFloatStateOf(0f) }
     var categoryPointerYInWindow by remember { mutableFloatStateOf(-1f) }
-    val cardSlotHeightDp = 50f
+    var startPointerYInWindow by remember { mutableFloatStateOf(0f) }
+    var cardSlotHeightDp by remember { mutableFloatStateOf(68f) }
     val categoryScrollState = rememberScrollState()
     val categoryHandleCoordsMap = remember { mutableMapOf<Int, LayoutCoordinates>() }
 
@@ -6737,7 +6742,7 @@ fun SharedSettingsView(
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("+ Add Category", fontWeight = FontWeight.Bold, color = Color.White, fontSize = 13.sp)
+                        Text("Add Category", fontWeight = FontWeight.Bold, color = Color.White, fontSize = 13.sp)
                     }
                 }
 
@@ -6753,6 +6758,42 @@ fun SharedSettingsView(
                             }
                             if (kotlin.math.abs(newTop - categoryContainerTopInWindowPx) > 1f) {
                                 categoryContainerTopInWindowPx = newTop
+                            }
+                        }
+                        .pointerInput(draggedCategoryId) {
+                            if (draggedCategoryId == null) return@pointerInput
+                            awaitPointerEventScope {
+                                var startY = -1f
+                                while (draggedCategoryId != null) {
+                                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                                    val change = event.changes.firstOrNull() ?: break
+                                    if (!change.pressed) {
+                                        val activeCatId = draggedCategoryId
+                                        if (activeCatId != null) {
+                                            val dIdx = categories.indexOfFirst { it.id == activeCatId }
+                                            if (dIdx != -1) {
+                                                val sOffset = (totalDragYDp / cardSlotHeightDp).roundToInt()
+                                                val tIdx = (dIdx + sOffset).coerceIn(0, categories.size - 1)
+                                                if (dIdx != tIdx) {
+                                                    onMoveCategory(dIdx, tIdx)
+                                                }
+                                            }
+                                        }
+                                        draggedCategoryId = null
+                                        totalDragYDp = 0f
+                                        categoryPointerYInWindow = -1f
+                                        break
+                                    }
+
+                                    if (startY < 0f) {
+                                        startY = change.position.y
+                                    } else {
+                                        val deltaY = change.position.y - startY
+                                        totalDragYDp = deltaY / density
+                                        categoryPointerYInWindow = categoryContainerTopInWindowPx + change.position.y
+                                    }
+                                    change.consume()
+                                }
                             }
                         }
                 ) {
@@ -6797,6 +6838,17 @@ fun SharedSettingsView(
                                         .zIndex(if (isBeingDragged) 10f else 1f)
                                         .offset(y = itemOffsetY)
                                         .clip(OneUiTokens.FocusBlockShape)
+                                        .onGloballyPositioned { coordinates ->
+                                            if (coordinates.size.height > 0) {
+                                                val currentDensity = localDensity.density
+                                                val hDp = coordinates.size.height / currentDensity
+                                                val spacingDp = 8f * uiScale
+                                                val totalSlotDp = hDp + spacingDp
+                                                if (kotlin.math.abs(totalSlotDp - cardSlotHeightDp) > 1f) {
+                                                    cardSlotHeightDp = totalSlotDp
+                                                }
+                                            }
+                                        }
                                 ) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
@@ -6843,43 +6895,15 @@ fun SharedSettingsView(
                                                 modifier = Modifier
                                                     .padding(start = 4.dp)
                                                     .size(44.dp)
+                                                    .onGloballyPositioned { categoryHandleCoordsMap[cat.id] = it }
                                                     .pointerInput(cat.id) {
-                                                        detectDragGestures(
-                                                            onDragStart = { offset ->
+                                                        awaitPointerEventScope {
+                                                            while (true) {
+                                                                awaitFirstDown(pass = PointerEventPass.Initial, requireUnconsumed = false)
                                                                 draggedCategoryId = cat.id
                                                                 totalDragYDp = 0f
-                                                            },
-                                                            onDrag = { change, dragAmount ->
-                                                                change.consume()
-                                                                totalDragYDp += dragAmount.y / density
-                                                            },
-                                                            onDragEnd = {
-                                                                val currentCatId = cat.id
-                                                                val dIdx = categories.indexOfFirst { it.id == currentCatId }
-                                                                if (dIdx != -1) {
-                                                                    val sOffset = (totalDragYDp / cardSlotHeightDp).roundToInt()
-                                                                    val tIdx = (dIdx + sOffset).coerceIn(0, categories.size - 1)
-                                                                    if (dIdx != tIdx) {
-                                                                        onMoveCategory(dIdx, tIdx)
-                                                                    }
-                                                                }
-                                                                draggedCategoryId = null
-                                                                totalDragYDp = 0f
-                                                            },
-                                                            onDragCancel = {
-                                                                val currentCatId = cat.id
-                                                                val dIdx = categories.indexOfFirst { it.id == currentCatId }
-                                                                if (dIdx != -1) {
-                                                                    val sOffset = (totalDragYDp / cardSlotHeightDp).roundToInt()
-                                                                    val tIdx = (dIdx + sOffset).coerceIn(0, categories.size - 1)
-                                                                    if (dIdx != tIdx) {
-                                                                        onMoveCategory(dIdx, tIdx)
-                                                                    }
-                                                                }
-                                                                draggedCategoryId = null
-                                                                totalDragYDp = 0f
                                                             }
-                                                        )
+                                                        }
                                                     },
                                                 contentAlignment = Alignment.Center
                                             ) {
@@ -6986,11 +7010,11 @@ fun SharedSettingsView(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    items(
+                    itemsIndexed(
                         items = availableCategoryNames,
-                        key = { catName -> catName },
-                        contentType = { "prod_mgmt_cat_chip" }
-                    ) { catName ->
+                        key = { idx, catName -> "prod_cat_${catName}_$idx" },
+                        contentType = { _, _ -> "prod_mgmt_cat_chip" }
+                    ) { _, catName ->
                         val count = if (catName == "All") {
                             products.size
                         } else {
@@ -7042,11 +7066,11 @@ fun SharedSettingsView(
                             .touchAndMouseScrollable(prodMgmtState, coroutineScope = prodMgmtScope),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(
+                        itemsIndexed(
                             items = filteredProducts,
-                            key = { prod -> prod.id },
-                            contentType = { "product_management_item" }
-                        ) { prod ->
+                            key = { idx, prod -> "prod_${prod.id}_${prod.name}_$idx" },
+                            contentType = { _, _ -> "product_management_item" }
+                        ) { _, prod ->
                             Card(
                                 shape = OneUiTokens.FocusBlockShape,
                                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
@@ -10343,7 +10367,7 @@ fun SharedSettingsView(
                                     }
                                 }
                             } else {
-                                items(deletedProducts, key = { "del_prod_${it.id}_${it.name}" }) { prod ->
+                                itemsIndexed(deletedProducts, key = { idx, prod -> "del_prod_${prod.id}_${prod.name}_$idx" }) { _, prod ->
                                     Card(
                                         shape = OneUiTokens.FocusBlockShape,
                                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -10396,7 +10420,7 @@ fun SharedSettingsView(
                                     }
                                 }
                             } else {
-                                items(deletedCategories, key = { "del_cat_${it.id}_${it.name}" }) { cat ->
+                                itemsIndexed(deletedCategories, key = { idx, cat -> "del_cat_${cat.id}_${cat.name}_$idx" }) { _, cat ->
                                     Card(
                                         shape = OneUiTokens.FocusBlockShape,
                                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -10445,7 +10469,7 @@ fun SharedSettingsView(
                                     }
                                 }
                             } else {
-                                items(deletedMaterials, key = { "del_mat_${it.id}_${it.name}" }) { mat ->
+                                itemsIndexed(deletedMaterials, key = { idx, mat -> "del_mat_${mat.id}_${mat.name}_$idx" }) { _, mat ->
                                     Card(
                                         shape = OneUiTokens.FocusBlockShape,
                                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -10498,7 +10522,7 @@ fun SharedSettingsView(
                                     }
                                 }
                             } else {
-                                items(deletedOrders, key = { "del_ord_${it.id}_${it.timestamp}" }) { order ->
+                                itemsIndexed(deletedOrders, key = { idx, order -> "del_ord_${order.id}_${order.timestamp}_$idx" }) { _, order ->
                                     Card(
                                         shape = OneUiTokens.FocusBlockShape,
                                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),

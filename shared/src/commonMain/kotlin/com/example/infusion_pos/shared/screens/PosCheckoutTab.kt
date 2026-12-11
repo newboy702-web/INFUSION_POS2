@@ -217,11 +217,11 @@ fun PosCheckoutTab(
                             .weight(1f),
                         verticalArrangement = Arrangement.spacedBy((10 * uiScale).dp)
                     ) {
-                        items(
+                        itemsIndexed(
                             items = groupedMenu,
-                            key = { (categoryName, _) -> categoryName },
-                            contentType = { "menu_category_group" }
-                        ) { (categoryName, items) ->
+                            key = { idx, (categoryName, _) -> "checkout_group_${categoryName}_$idx" },
+                            contentType = { _, _ -> "menu_category_group" }
+                        ) { _, (categoryName, items) ->
                             val isDark = when (selectedMode) {
                                 PosModeOption.DARK -> true
                                 PosModeOption.LIGHT -> false
@@ -258,7 +258,11 @@ fun PosCheckoutTab(
                                                         Color(r * 0.35f + 0.12f, g * 0.35f + 0.12f, b * 0.35f + 0.12f),
                                                         Color(r * 0.28f + 0.12f, g * 0.38f + 0.12f, b * 0.38f + 0.12f),
                                                         Color(r * 0.38f + 0.12f, g * 0.28f + 0.12f, b * 0.35f + 0.12f),
-                                                        Color(r * 0.30f + 0.12f, g * 0.35f + 0.12f, b * 0.28f + 0.12f)
+                                                        Color(r * 0.30f + 0.12f, g * 0.35f + 0.12f, b * 0.28f + 0.12f),
+                                                        Color(r * 0.29f + 0.12f, g * 0.29f + 0.12f, b * 0.36f + 0.12f),
+                                                        Color(r * 0.36f + 0.12f, g * 0.29f + 0.12f, b * 0.29f + 0.12f),
+                                                        Color(r * 0.31f + 0.12f, g * 0.36f + 0.12f, b * 0.31f + 0.12f),
+                                                        Color(r * 0.28f + 0.12f, g * 0.35f + 0.12f, b * 0.38f + 0.12f)
                                                     )
                                                     darkVariations[index % darkVariations.size]
                                                 } else {
@@ -266,7 +270,11 @@ fun PosCheckoutTab(
                                                         Color(r + (1f - r) * 0.88f, g + (1f - g) * 0.88f, b + (1f - b) * 0.88f),
                                                         Color(r + (1f - r) * 0.82f, g + (1f - g) * 0.86f, b + (1f - b) * 0.90f),
                                                         Color(r + (1f - r) * 0.90f, g + (1f - g) * 0.82f, b + (1f - b) * 0.86f),
-                                                        Color(r + (1f - r) * 0.85f, g + (1f - g) * 0.88f, b + (1f - b) * 0.82f)
+                                                        Color(r + (1f - r) * 0.85f, g + (1f - g) * 0.88f, b + (1f - b) * 0.82f),
+                                                        Color(r + (1f - r) * 0.84f, g + (1f - g) * 0.84f, b + (1f - b) * 0.88f),
+                                                        Color(r + (1f - r) * 0.88f, g + (1f - g) * 0.84f, b + (1f - b) * 0.84f),
+                                                        Color(r + (1f - r) * 0.86f, g + (1f - g) * 0.88f, b + (1f - b) * 0.86f),
+                                                        Color(r + (1f - r) * 0.82f, g + (1f - g) * 0.88f, b + (1f - b) * 0.90f)
                                                     )
                                                     lightVariations[index % lightVariations.size]
                                                 }

@@ -212,6 +212,7 @@ fun SharedPosScreen(
 ) {
     var selectedAccent by remember { mutableStateOf(PosAccentOption.CLASSIC_DARK) }
     var selectedMode by remember { mutableStateOf(PosModeOption.LIGHT) }
+    var enablePastelTileAccents by remember { mutableStateOf(true) }
     var selectedTab by remember { mutableIntStateOf(0) }
     var uiScale by remember { mutableFloatStateOf(1.0f) }
 
@@ -451,6 +452,7 @@ fun SharedPosScreen(
                             uiScale = uiScale,
                             selectedAccent = selectedAccent,
                             selectedMode = selectedMode,
+                            enablePastelTileAccents = enablePastelTileAccents,
                             onAddToCart = { product ->
                                 val existing = cartItems.find { it.id == product.id && it.variant == "Hot" }
                                 if (existing != null) {
