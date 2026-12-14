@@ -1196,6 +1196,7 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
         try { db.execSQL("ALTER TABLE order_history ADD COLUMN is_synced INTEGER NOT NULL DEFAULT 0") } catch (_: Exception) {}
         try { db.execSQL("ALTER TABLE inventory_materials ADD COLUMN min_stock_alert REAL NOT NULL DEFAULT 10.0") } catch (_: Exception) {}
         try { db.execSQL("UPDATE products SET name = 'Turkish Coffee', category = 'Classic Coffee' WHERE name LIKE '%قهوة%' OR name LIKE '%تركي%' OR name = 'قهوة تركي'") } catch (_: Exception) {}
+        deduplicateLocalProducts(db)
     }
 
     fun authenticateUser(username: String, passwordAttempt: String): User? {
@@ -1560,15 +1561,107 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
         }
     }
 
+    fun deduplicateLocalProducts(db: SQLiteDatabase = writableDatabase) {
+        try {
+            val rowsByName = linkedMapOf<String, MutableList<Int>>()
+            val cursor = db.rawQuery(
+                "SELECT id, name FROM products WHERE is_deleted = 0 OR is_deleted IS NULL ORDER BY id ASC",
+                null
+            )
+            cursor.use {
+                while (it.moveToNext()) {
+                    val id = it.getInt(0)
+                    val name = (it.getString(1) ?: "").trim()
+                    if (name.isBlank()) continue
+                    val key = name.lowercase(Locale.US)
+                    rowsByName.getOrPut(key) { mutableListOf() }.add(id)
+                }
+            }
+
+            val hasDuplicates = rowsByName.values.any { it.size > 1 }
+            if (!hasDuplicates) return
+
+            db.transaction {
+                for (ids in rowsByName.values) {
+                    if (ids.size <= 1) continue
+                    val keepId = ids.first()
+                    for (dupId in ids.drop(1)) {
+                        val bomCursor = rawQuery(
+                            "SELECT id, inventory_id, COALESCE(variant_type, 'All') FROM recipe_bom WHERE product_id = ?",
+                            arrayOf(dupId.toString())
+                        )
+                        val bomRows = mutableListOf<Triple<Int, Int, String>>()
+                        bomCursor.use {
+                            while (it.moveToNext()) {
+                                bomRows.add(Triple(it.getInt(0), it.getInt(1), it.getString(2) ?: "All"))
+                            }
+                        }
+                        for ((bomId, invId, variant) in bomRows) {
+                            val existingBomCursor = rawQuery(
+                                "SELECT id FROM recipe_bom WHERE product_id = ? AND inventory_id = ? AND COALESCE(variant_type, 'All') = ?",
+                                arrayOf(keepId.toString(), invId.toString(), variant)
+                            )
+                            var alreadyExists = false
+                            existingBomCursor.use { if (it.moveToFirst()) alreadyExists = true }
+                            if (alreadyExists) {
+                                execSQL("DELETE FROM recipe_bom WHERE id = ?", arrayOf<Any>(bomId))
+                            } else {
+                                execSQL("UPDATE recipe_bom SET product_id = ? WHERE id = ?", arrayOf<Any>(keepId, bomId))
+                            }
+                        }
+                        execSQL("DELETE FROM products WHERE id = ?", arrayOf<Any>(dupId))
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+    }
+
     fun addProduct(name: String, hotPrice: Double, icedPrice: Double, category: String) {
+        val cleanName = name.trim()
+        if (cleanName.isBlank()) return
         val db = writableDatabase
-        db.execSQL("INSERT INTO products (name, hot_price, iced_price, category, is_deleted) VALUES (?, ?, ?, ?, 0)", arrayOf<Any>(name, hotPrice, icedPrice, category))
+        var existingId = -1
+        val existingCursor = db.rawQuery(
+            "SELECT id FROM products WHERE LOWER(TRIM(name)) = LOWER(?) ORDER BY COALESCE(is_deleted, 0) ASC, id ASC LIMIT 1",
+            arrayOf(cleanName)
+        )
+        existingCursor.use {
+            if (it.moveToFirst()) existingId = it.getInt(0)
+        }
+
+        val prodId: Int
+        if (existingId > 0) {
+            db.execSQL(
+                "UPDATE products SET name = ?, hot_price = ?, iced_price = ?, category = ?, is_deleted = 0, deleted_at = NULL WHERE id = ?",
+                arrayOf<Any>(cleanName, hotPrice, icedPrice, category, existingId)
+            )
+            prodId = existingId
+        } else {
+            db.execSQL(
+                "INSERT INTO products (name, hot_price, iced_price, category, is_deleted) VALUES (?, ?, ?, ?, 0)",
+                arrayOf<Any>(cleanName, hotPrice, icedPrice, category)
+            )
+            var insertedId = -1
+            val idCursor = db.rawQuery("SELECT last_insert_rowid()", null)
+            idCursor.use {
+                if (it.moveToFirst()) insertedId = it.getInt(0)
+            }
+            prodId = if (insertedId > 0) insertedId else System.currentTimeMillis().toInt()
+        }
+
         if (prefsManager.isCloudSyncEnabled()) {
             val storeId = prefsManager.getStoreId().ifBlank { "STORE_MAIN_01" }
-            val cursor = db.rawQuery("SELECT id FROM products WHERE name = ?", arrayOf(name))
-            var prodId = System.currentTimeMillis().toInt()
-            cursor.use { if (it.moveToFirst()) prodId = it.getInt(0) }
-            val dto = com.example.infusion_pos.sync.FirestoreProduct(id = prodId, docId = "PROD_$prodId", name = name, hotPrice = hotPrice, icedPrice = icedPrice, category = category, storeId = storeId)
+            val dto = com.example.infusion_pos.sync.FirestoreProduct(
+                id = prodId,
+                docId = "PROD_$prodId",
+                name = cleanName,
+                hotPrice = hotPrice,
+                icedPrice = icedPrice,
+                category = category,
+                storeId = storeId
+            )
             com.example.infusion_pos.sync.FirestoreSyncManager.saveProductToCloud(dto, storeId)
         }
     }
@@ -2498,37 +2591,71 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
     fun syncProductsFromCloud(cloudProducts: List<com.example.infusion_pos.sync.FirestoreProduct>) {
         if (cloudProducts.isEmpty()) return
         try {
-            writableDatabase.transaction {
-                val validLocalIds = mutableSetOf<Int>()
-                for (cp in cloudProducts) {
-                    if (cp.name.isBlank() || cp.name.startsWith("PROD_") || cp.name.startsWith("CAT_")) continue
-                    var targetName = cp.name
-                    var targetCategory = cp.category
-                    if (targetName.contains("قهوة") || targetName.contains("تركي") || targetName == "قهوة تركي") {
-                        targetName = "Turkish Coffee"
-                        if (targetCategory == "Non-Coffee" || targetCategory.isBlank()) {
-                            targetCategory = "Classic Coffee"
-                        }
+            // Deduplicate incoming cloud list by normalized product name
+            val dedupedByName = linkedMapOf<String, com.example.infusion_pos.sync.FirestoreProduct>()
+            for (rawCp in cloudProducts) {
+                var targetName = rawCp.name.trim()
+                if (targetName.isBlank() || targetName.startsWith("PROD_") || targetName.startsWith("CAT_")) continue
+                var targetCategory = rawCp.category
+                if (targetName.contains("قهوة") || targetName.contains("تركي") || targetName == "قهوة تركي") {
+                    targetName = "Turkish Coffee"
+                    if (targetCategory == "Non-Coffee" || targetCategory.isBlank()) {
+                        targetCategory = "Classic Coffee"
                     }
+                }
+                val normalized = rawCp.copy(name = targetName, category = targetCategory)
+                val key = targetName.lowercase(Locale.US)
+                val existing = dedupedByName[key]
+                if (existing == null) {
+                    dedupedByName[key] = normalized
+                } else {
+                    val isCanonical = normalized.docId == "PROD_${normalized.id}"
+                    val existingCanonical = existing.docId == "PROD_${existing.id}"
+                    val replace = when {
+                        normalized.updatedAt != existing.updatedAt -> normalized.updatedAt > existing.updatedAt
+                        isCanonical && !existingCanonical -> true
+                        !isCanonical && existingCanonical -> false
+                        else -> normalized.id < existing.id
+                    }
+                    if (replace) dedupedByName[key] = normalized
+                }
+            }
+            if (dedupedByName.isEmpty()) return
+
+            writableDatabase.transaction {
+                deduplicateLocalProducts(this)
+                val validLocalIds = mutableSetOf<Int>()
+                for (cp in dedupedByName.values) {
                     try {
                         var existingId = -1
-                        if (cp.id > 0) {
+                        val nameCursor = rawQuery(
+                            "SELECT id FROM products WHERE LOWER(TRIM(name)) = LOWER(?) ORDER BY COALESCE(is_deleted, 0) ASC, id ASC LIMIT 1",
+                            arrayOf(cp.name)
+                        )
+                        nameCursor.use { if (it.moveToFirst()) existingId = it.getInt(0) }
+
+                        if (existingId <= 0 && cp.id > 0) {
                             val idCursor = rawQuery("SELECT id FROM products WHERE id = ?", arrayOf(cp.id.toString()))
                             idCursor.use { if (it.moveToFirst()) existingId = it.getInt(0) }
                         }
-                        if (existingId <= 0) {
-                            val nameCursor = rawQuery("SELECT id FROM products WHERE name = ? OR name = ?", arrayOf(targetName, cp.name))
-                            nameCursor.use { if (it.moveToFirst()) existingId = it.getInt(0) }
-                        }
 
                         if (existingId > 0) {
-                            execSQL("UPDATE products SET name = ?, hot_price = ?, iced_price = ?, category = ?, is_deleted = 0 WHERE id = ?", arrayOf<Any>(targetName, cp.hotPrice, cp.icedPrice, targetCategory, existingId))
+                            execSQL(
+                                "UPDATE products SET name = ?, hot_price = ?, iced_price = ?, category = ?, is_deleted = 0, deleted_at = NULL WHERE id = ?",
+                                arrayOf<Any>(cp.name, cp.hotPrice, cp.icedPrice, cp.category, existingId)
+                            )
                             validLocalIds.add(existingId)
                         } else {
-                            execSQL("INSERT OR IGNORE INTO products (id, name, hot_price, iced_price, category, is_deleted) VALUES (?, ?, ?, ?, ?, 0)", arrayOf<Any>(cp.id, targetName, cp.hotPrice, cp.icedPrice, targetCategory))
+                            execSQL(
+                                "INSERT OR IGNORE INTO products (id, name, hot_price, iced_price, category, is_deleted) VALUES (?, ?, ?, ?, ?, 0)",
+                                arrayOf<Any>(cp.id, cp.name, cp.hotPrice, cp.icedPrice, cp.category)
+                            )
                             val lastIdCursor = rawQuery("SELECT last_insert_rowid()", null)
                             lastIdCursor.use {
-                                if (it.moveToFirst()) validLocalIds.add(it.getInt(0))
+                                if (it.moveToFirst()) {
+                                    val insertedId = it.getInt(0)
+                                    if (insertedId > 0) validLocalIds.add(insertedId)
+                                }
                             }
                             if (cp.id > 0) validLocalIds.add(cp.id)
                         }
@@ -2542,6 +2669,7 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
                     val args = validLocalIds.map { it.toString() }.toTypedArray()
                     execSQL("UPDATE products SET is_deleted = 1, deleted_at = CURRENT_TIMESTAMP WHERE id NOT IN ($placeholders)", args)
                 }
+                deduplicateLocalProducts(this)
             }
         } catch (e: Exception) {
             e.printStackTrace()
@@ -4710,6 +4838,7 @@ fun InfusionPosApp(
     var selectedVariantProduct by remember { mutableStateOf<Product?>(null) }
     var showSaveTabDialog by rememberSaveable { mutableStateOf(false) }
     var showExitAppDialog by rememberSaveable { mutableStateOf(false) }
+    var showLogoutConfirmationDialog by rememberSaveable { mutableStateOf(false) }
     var showPayDialog by rememberSaveable { mutableStateOf(false) }
     var customerNameInput by rememberSaveable { mutableStateOf(prefsManager.getActiveCustomerName()) }
     var editingPendingOrderId by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -5337,7 +5466,7 @@ fun InfusionPosApp(
                         Button(
                             onClick = {
                                 scope.launch { drawerState.close() }
-                                onLogout()
+                                showLogoutConfirmationDialog = true
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = PaletteRed),
                             shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
@@ -6155,14 +6284,6 @@ fun InfusionPosApp(
                 .fillMaxWidth(0.92f)
                 .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(24.dp))
                 .clip(RoundedCornerShape(24.dp)),
-            icon = {
-                Icon(
-                    painter = painterResource(id = R.drawable.warning),
-                    contentDescription = "Exit Alert",
-                    tint = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.size((28 * uiScale).dp)
-                )
-            },
             title = {
                 Text(
                     text = "Exit Infusion POS?",
@@ -6196,6 +6317,57 @@ fun InfusionPosApp(
             dismissButton = {
                 OutlinedButton(
                     onClick = { showExitAppDialog = false },
+                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
+                ) {
+                    Text("Cancel", fontSize = (13 * uiScale).sp, fontWeight = FontWeight.Medium)
+                }
+            }
+        )
+    }
+
+    if (showLogoutConfirmationDialog) {
+        AlertDialog(
+            onDismissRequest = { showLogoutConfirmationDialog = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(24.dp),
+            modifier = Modifier
+                .widthIn(max = (400 * uiScale).dp)
+                .fillMaxWidth(0.92f)
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(24.dp))
+                .clip(RoundedCornerShape(24.dp)),
+            title = {
+                Text(
+                    text = "Log Out",
+                    fontSize = (18 * uiScale).sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            },
+            text = {
+                Text(
+                    text = "Are you sure you want to log out of your account?",
+                    fontSize = (13.5 * uiScale).sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showLogoutConfirmationDialog = false
+                        onLogout()
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = PaletteRed,
+                        contentColor = Color.White
+                    ),
+                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
+                ) {
+                    Text("Logout", fontSize = (13 * uiScale).sp, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                OutlinedButton(
+                    onClick = { showLogoutConfirmationDialog = false },
                     shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
                 ) {
                     Text("Cancel", fontSize = (13 * uiScale).sp, fontWeight = FontWeight.Medium)
@@ -10139,10 +10311,12 @@ fun OrderHistoryView(
         }
     }
 
+    val todayDefault = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) }
     var selectedHistoryFilter by rememberSaveable { mutableStateOf("Daily (Today)") }
-    var selectedCustomDate by rememberSaveable {
-        mutableStateOf(SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()))
-    }
+    var selectedCustomDate by rememberSaveable { mutableStateOf(todayDefault) }
+    var selectedCustomEndDate by rememberSaveable { mutableStateOf(todayDefault) }
+    var isCustomDateRange by rememberSaveable { mutableStateOf(false) }
+    var showDateRangeDialog by remember { mutableStateOf(false) }
     var filterDropdownExpanded by remember { mutableStateOf(false) }
 
     val filterOptions = listOf(
@@ -10157,11 +10331,17 @@ fun OrderHistoryView(
 
     val monthPrefix = remember { SimpleDateFormat("yyyy-MM", Locale.US).format(Date()) }
 
-    val filteredItems = remember(historyItems, selectedHistoryFilter, selectedCustomDate) {
+    val filteredItems = remember(historyItems, selectedHistoryFilter, selectedCustomDate, selectedCustomEndDate, isCustomDateRange) {
         val raw = when {
             selectedHistoryFilter.startsWith("Daily") || selectedHistoryFilter == "Today" -> dbHelper.filterOrdersByDateRange(historyItems, "Today")
             selectedHistoryFilter.startsWith("Specific Date") -> {
-                if (selectedCustomDate.isNotBlank()) {
+                if (isCustomDateRange) {
+                    val start = selectedCustomDate.ifBlank { todayDefault }
+                    val end = selectedCustomEndDate.ifBlank { start }
+                    val minDate = if (start <= end) start else end
+                    val maxDate = if (start <= end) end else start
+                    dbHelper.filterOrdersByDateRange(historyItems, "Custom", minDate, maxDate)
+                } else if (selectedCustomDate.isNotBlank()) {
                     historyItems.filter { it.timestamp.startsWith(selectedCustomDate) }
                 } else {
                     dbHelper.filterOrdersByDateRange(historyItems, "Today")
@@ -10236,10 +10416,24 @@ fun OrderHistoryView(
         }.toList().sortedByDescending { it.first }
     }
 
-    val filterTitle = remember(selectedHistoryFilter, selectedCustomDate, monthPrefix) {
+    val filterTitle = remember(selectedHistoryFilter, selectedCustomDate, selectedCustomEndDate, isCustomDateRange, monthPrefix) {
         when {
             selectedHistoryFilter.startsWith("Daily") -> "Today’s Sales Overview"
-            selectedHistoryFilter.startsWith("Specific Date") -> "Sales Overview for $selectedCustomDate"
+            selectedHistoryFilter.startsWith("Specific Date") -> {
+                if (isCustomDateRange && selectedCustomDate.isNotBlank() && selectedCustomEndDate.isNotBlank()) {
+                    val minDate = if (selectedCustomDate <= selectedCustomEndDate) selectedCustomDate else selectedCustomEndDate
+                    val maxDate = if (selectedCustomDate <= selectedCustomEndDate) selectedCustomEndDate else selectedCustomDate
+                    if (minDate == maxDate) {
+                        "Sales Overview for $minDate"
+                    } else {
+                        "Sales Overview from $minDate to $maxDate"
+                    }
+                } else {
+                    "Sales Overview for $selectedCustomDate"
+                }
+            }
+            selectedHistoryFilter == "Last 7 Days" -> "Last 7 Days Sales Overview"
+            selectedHistoryFilter == "Last 30 Days" -> "Last 30 Days Sales Overview"
             selectedHistoryFilter == "Monthly" -> "Monthly Sales Overview ($monthPrefix)"
             selectedHistoryFilter == "1 Year" -> "Yearly Sales Overview"
             else -> "All-Time Sales Overview"
@@ -10335,9 +10529,7 @@ fun OrderHistoryView(
                                             selectedHistoryFilter = opt
                                             filterDropdownExpanded = false
                                             if (opt.startsWith("Specific Date")) {
-                                                showDatePicker(context, selectedCustomDate) { pickedDate ->
-                                                    selectedCustomDate = pickedDate
-                                                }
+                                                showDateRangeDialog = true
                                             }
                                         }
                                     )
@@ -10346,13 +10538,17 @@ fun OrderHistoryView(
                         }
 
                         val isDateFilterSelected = selectedHistoryFilter.startsWith("Specific Date")
+                        val datePillLabel = remember(selectedCustomDate, selectedCustomEndDate, isCustomDateRange) {
+                            if (isCustomDateRange && selectedCustomDate.isNotBlank() && selectedCustomEndDate.isNotBlank()) {
+                                val minDate = if (selectedCustomDate <= selectedCustomEndDate) selectedCustomDate else selectedCustomEndDate
+                                val maxDate = if (selectedCustomDate <= selectedCustomEndDate) selectedCustomEndDate else selectedCustomDate
+                                if (minDate == maxDate) minDate else "$minDate → $maxDate"
+                            } else {
+                                selectedCustomDate.ifBlank { "Select Date" }
+                            }
+                        }
                         Surface(
-                            onClick = {
-                                showDatePicker(context, selectedCustomDate) { pickedDate ->
-                                    selectedCustomDate = pickedDate
-                                    selectedHistoryFilter = "Specific Date"
-                                }
-                            },
+                            onClick = { showDateRangeDialog = true },
                             modifier = Modifier.height(filterPillHeight),
                             shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
                             color = MaterialTheme.colorScheme.surface,
@@ -10370,12 +10566,12 @@ fun OrderHistoryView(
                             ) {
                                 Icon(
                                     painter = painterResource(id = R.drawable.calendar_month),
-                                    contentDescription = "Pick Specific Date",
+                                    contentDescription = "Pick Specific Date or Range",
                                     tint = if (isDateFilterSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.size((16 * uiScale).dp)
                                 )
                                 Text(
-                                    text = if (selectedCustomDate.isNotBlank()) selectedCustomDate else "Select Date",
+                                    text = datePillLabel,
                                     fontSize = (12.5 * uiScale).sp,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
@@ -11096,6 +11292,378 @@ fun OrderHistoryView(
             }
         )
     }
+
+    if (showDateRangeDialog) {
+        val sdf = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US) }
+        var tempIsRange by remember(showDateRangeDialog) { mutableStateOf(isCustomDateRange) }
+        var tempStartDate by remember(showDateRangeDialog) {
+            mutableStateOf(selectedCustomDate.ifBlank { todayDefault })
+        }
+        var tempEndDate by remember(showDateRangeDialog) {
+            mutableStateOf(selectedCustomEndDate.ifBlank { selectedCustomDate.ifBlank { todayDefault } })
+        }
+
+        val rangeDurationDays = remember(tempStartDate, tempEndDate) {
+            try {
+                val d1 = sdf.parse(tempStartDate)
+                val d2 = sdf.parse(tempEndDate)
+                if (d1 != null && d2 != null) {
+                    val diff = kotlin.math.abs(d2.time - d1.time)
+                    java.util.concurrent.TimeUnit.MILLISECONDS.toDays(diff) + 1L
+                } else 1L
+            } catch (_: Exception) {
+                1L
+            }
+        }
+
+        AlertDialog(
+            onDismissRequest = { showDateRangeDialog = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+            modifier = Modifier
+                .widthIn(min = (300 * uiScale).dp, max = (440 * uiScale).dp)
+                .wrapContentHeight()
+                .clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape),
+            title = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp)
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.calendar_month),
+                        contentDescription = "Calendar",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size((20 * uiScale).dp)
+                    )
+                    Text(
+                        text = "Specific Date / Custom Range",
+                        fontSize = (15.5 * uiScale).sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            },
+            text = {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy((12 * uiScale).dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    // Mode selector chips: Single Date vs Custom Date Range
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        FilterChip(
+                            selected = !tempIsRange,
+                            onClick = {
+                                tempIsRange = false
+                                tempEndDate = tempStartDate
+                            },
+                            label = {
+                                Text(
+                                    text = "Single Date",
+                                    fontSize = (12 * uiScale).sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            },
+                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                selectedLabelColor = Color.White,
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                labelColor = MaterialTheme.colorScheme.onSurface
+                            ),
+                            border = null
+                        )
+
+                        FilterChip(
+                            selected = tempIsRange,
+                            onClick = {
+                                tempIsRange = true
+                                if (tempEndDate.isBlank()) tempEndDate = tempStartDate
+                            },
+                            label = {
+                                Text(
+                                    text = "Custom Range (From - To)",
+                                    fontSize = (12 * uiScale).sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            },
+                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                selectedLabelColor = Color.White,
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                labelColor = MaterialTheme.colorScheme.onSurface
+                            ),
+                            border = null
+                        )
+                    }
+
+                    if (!tempIsRange) {
+                        Surface(
+                            onClick = {
+                                showDatePicker(context, tempStartDate) { picked ->
+                                    tempStartDate = picked
+                                    tempEndDate = picked
+                                }
+                            },
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = (14 * uiScale).dp, vertical = (12 * uiScale).dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column {
+                                    Text(
+                                        text = "Selected Date",
+                                        fontSize = (11 * uiScale).sp,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = tempStartDate,
+                                        fontSize = (14 * uiScale).sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                                Icon(
+                                    painter = painterResource(id = R.drawable.calendar_month),
+                                    contentDescription = "Choose Date",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size((20 * uiScale).dp)
+                                )
+                            }
+                        }
+                    } else {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            // From (Start Date)
+                            Surface(
+                                onClick = {
+                                    showDatePicker(context, tempStartDate) { picked ->
+                                        tempStartDate = picked
+                                        if (tempEndDate < picked) {
+                                            tempEndDate = picked
+                                        }
+                                    }
+                                },
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = (12 * uiScale).dp, vertical = (10 * uiScale).dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column {
+                                        Text(
+                                            text = "From",
+                                            fontSize = (11 * uiScale).sp,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = tempStartDate,
+                                            fontSize = (13 * uiScale).sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1
+                                        )
+                                    }
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.calendar_month),
+                                        contentDescription = "Pick From Date",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size((18 * uiScale).dp)
+                                    )
+                                }
+                            }
+
+                            // To (End Date)
+                            Surface(
+                                onClick = {
+                                    showDatePicker(context, tempEndDate) { picked ->
+                                        tempEndDate = picked
+                                        if (picked < tempStartDate) {
+                                            tempStartDate = picked
+                                        }
+                                    }
+                                },
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = (12 * uiScale).dp, vertical = (10 * uiScale).dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column {
+                                        Text(
+                                            text = "To",
+                                            fontSize = (11 * uiScale).sp,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = tempEndDate,
+                                            fontSize = (13 * uiScale).sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1
+                                        )
+                                    }
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.calendar_month),
+                                        contentDescription = "Pick To Date",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size((18 * uiScale).dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        val minTemp = if (tempStartDate <= tempEndDate) tempStartDate else tempEndDate
+                        val maxTemp = if (tempStartDate <= tempEndDate) tempEndDate else tempStartDate
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "Duration: $rangeDurationDays ${if (rangeDurationDays == 1L) "day" else "days"} ($minTemp to $maxTemp)",
+                                fontSize = (11.5 * uiScale).sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(horizontal = (10 * uiScale).dp, vertical = (6 * uiScale).dp)
+                            )
+                        }
+                    }
+
+                    // Quick duration presets
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy((6 * uiScale).dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                    ) {
+                        val yesterdayStr = remember {
+                            Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -1) }.let { sdf.format(it.time) }
+                        }
+                        val last7StartStr = remember {
+                            Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -6) }.let { sdf.format(it.time) }
+                        }
+                        val last30StartStr = remember {
+                            Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -29) }.let { sdf.format(it.time) }
+                        }
+                        val monthStartStr = remember {
+                            Calendar.getInstance().apply { set(Calendar.DAY_OF_MONTH, 1) }.let { sdf.format(it.time) }
+                        }
+
+                        OutlinedButton(
+                            onClick = {
+                                tempIsRange = false
+                                tempStartDate = todayDefault
+                                tempEndDate = todayDefault
+                            },
+                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                            contentPadding = PaddingValues(horizontal = (10 * uiScale).dp, vertical = 2.dp),
+                            modifier = Modifier.height((30 * uiScale).dp)
+                        ) { Text("Today", fontSize = (11 * uiScale).sp, fontWeight = FontWeight.Bold) }
+
+                        OutlinedButton(
+                            onClick = {
+                                tempIsRange = false
+                                tempStartDate = yesterdayStr
+                                tempEndDate = yesterdayStr
+                            },
+                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                            contentPadding = PaddingValues(horizontal = (10 * uiScale).dp, vertical = 2.dp),
+                            modifier = Modifier.height((30 * uiScale).dp)
+                        ) { Text("Yesterday", fontSize = (11 * uiScale).sp, fontWeight = FontWeight.Bold) }
+
+                        OutlinedButton(
+                            onClick = {
+                                tempIsRange = true
+                                tempStartDate = last7StartStr
+                                tempEndDate = todayDefault
+                            },
+                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                            contentPadding = PaddingValues(horizontal = (10 * uiScale).dp, vertical = 2.dp),
+                            modifier = Modifier.height((30 * uiScale).dp)
+                        ) { Text("Last 7 Days", fontSize = (11 * uiScale).sp, fontWeight = FontWeight.Bold) }
+
+                        OutlinedButton(
+                            onClick = {
+                                tempIsRange = true
+                                tempStartDate = last30StartStr
+                                tempEndDate = todayDefault
+                            },
+                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                            contentPadding = PaddingValues(horizontal = (10 * uiScale).dp, vertical = 2.dp),
+                            modifier = Modifier.height((30 * uiScale).dp)
+                        ) { Text("Last 30 Days", fontSize = (11 * uiScale).sp, fontWeight = FontWeight.Bold) }
+
+                        OutlinedButton(
+                            onClick = {
+                                tempIsRange = true
+                                tempStartDate = monthStartStr
+                                tempEndDate = todayDefault
+                            },
+                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                            contentPadding = PaddingValues(horizontal = (10 * uiScale).dp, vertical = 2.dp),
+                            modifier = Modifier.height((30 * uiScale).dp)
+                        ) { Text("This Month", fontSize = (11 * uiScale).sp, fontWeight = FontWeight.Bold) }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val start = tempStartDate.ifBlank { todayDefault }
+                        val end = tempEndDate.ifBlank { start }
+                        val minDate = if (start <= end) start else end
+                        val maxDate = if (start <= end) end else start
+                        selectedCustomDate = minDate
+                        selectedCustomEndDate = maxDate
+                        isCustomDateRange = tempIsRange && minDate != maxDate
+                        selectedHistoryFilter = "Specific Date"
+                        showDateRangeDialog = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
+                ) {
+                    Text("Apply", color = Color.White, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDateRangeDialog = false }) {
+                    Text("Cancel", color = MaterialTheme.colorScheme.onSurface)
+                }
+            }
+        )
+    }
     }
 }
 
@@ -11490,26 +12058,6 @@ fun SettingsTab(
                 .padding((16 * uiScale).dp),
             verticalArrangement = Arrangement.spacedBy((16 * uiScale).dp)
         ) {
-            // Header
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = (4 * uiScale).dp)
-            ) {
-                Text(
-                    text = "Receipt Thermal Printer",
-                    fontSize = (22 * uiScale).sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Spacer(modifier = Modifier.height((4 * uiScale).dp))
-                Text(
-                    text = "Configure Wi-Fi / LAN (Port 9100) or Bluetooth SPP thermal receipt printer.",
-                    fontSize = (13 * uiScale).sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
             // Card 1: Connection Type Selector & Dynamic Connection Settings Consolidated
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -11519,12 +12067,20 @@ fun SettingsTab(
                 modifier = Modifier.fillMaxWidth().clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
             ) {
                 Column(modifier = Modifier.padding((16 * uiScale).dp), verticalArrangement = Arrangement.spacedBy((12 * uiScale).dp)) {
-                    Text(
-                        text = "Primary Connection Mode",
-                        fontSize = (15 * uiScale).sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
+                    Column {
+                        Text(
+                            text = "Primary Connection Mode",
+                            fontSize = (15 * uiScale).sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(modifier = Modifier.height((2 * uiScale).dp))
+                        Text(
+                            text = "Configure Wi-Fi / LAN (Port 9100) or Bluetooth SPP thermal receipt printer.",
+                            fontSize = (12.5 * uiScale).sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
 
                     Row(
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -12797,6 +13353,8 @@ fun SettingsTab(
                                 addProductError = "Please enter a product name."
                             } else if (hp <= 0.0 && ip <= 0.0) {
                                 addProductError = "Please enter a valid Hot or Iced price."
+                            } else if (products.any { it.name.trim().equals(nameInput.trim(), ignoreCase = true) }) {
+                                addProductError = "Product '${nameInput.trim()}' already exists."
                             } else {
                                 val addedProd = nameInput.trim()
                                 val categoryToUse = if (selectedCat.isNotBlank()) selectedCat else (categories.firstOrNull()?.name ?: "Classic Coffee")

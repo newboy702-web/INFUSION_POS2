@@ -164,29 +164,64 @@ object FirestoreSyncManager {
                 if (snapshots == null) return@addSnapshotListener
 
                 Log.d("AutoSync", "[EventListener] Products snapshot received: ${snapshots.documents.size} items.")
-                val list = mutableListOf<FirestoreProduct>()
+                val bestByKey = linkedMapOf<String, FirestoreProduct>()
+                val parsedItems = mutableListOf<FirestoreProduct>()
                 for (doc in snapshots.documents) {
                     try {
                         val item = doc.toObject(FirestoreProduct::class.java)
                         if (item != null) {
+                            item.name = item.name.trim()
                             if (item.name.contains("قهوة") || item.name.contains("تركي") || item.name == "قهوة تركي") {
                                 item.name = "Turkish Coffee"
                                 if (item.category == "Non-Coffee" || item.category.isBlank()) {
                                     item.category = "Classic Coffee"
                                 }
                             }
-                            if (item.docId.isBlank()) item.docId = doc.id
+                            if (item.name.isBlank() || item.name.startsWith("PROD_") || item.name.startsWith("CAT_")) continue
+                            item.docId = doc.id
                             if (item.id <= 0) {
-                                item.id = item.docId.removePrefix("PROD_").toIntOrNull()
-                                    ?: (kotlin.math.abs(item.name.hashCode()) % 1000000 + 1)
+                                item.id = doc.id.removePrefix("PROD_").toIntOrNull()
+                                    ?: (kotlin.math.abs(item.name.lowercase(Locale.US).hashCode()) % 1000000 + 1)
                             }
-                            list.add(item)
+                            parsedItems.add(item)
+
+                            val key = item.name.lowercase(Locale.US)
+                            val existing = bestByKey[key]
+                            if (existing == null) {
+                                bestByKey[key] = item
+                            } else {
+                                val isCanonical = item.docId == "PROD_${item.id}"
+                                val existingCanonical = existing.docId == "PROD_${existing.id}"
+                                val replace = when {
+                                    item.updatedAt != existing.updatedAt -> item.updatedAt > existing.updatedAt
+                                    isCanonical && !existingCanonical -> true
+                                    !isCanonical && existingCanonical -> false
+                                    else -> item.id < existing.id
+                                }
+                                if (replace) {
+                                    bestByKey[key] = item
+                                }
+                            }
                         }
                     } catch (e: Exception) {
                         e.printStackTrace()
                     }
                 }
-                list.sortBy { it.name }
+
+                // Clean up any duplicate cloud product documents sharing the same product name
+                val winningDocIds = bestByKey.values.mapTo(HashSet()) { it.docId }
+                for (dup in parsedItems) {
+                    if (dup.docId.isNotBlank() && dup.docId !in winningDocIds) {
+                        Log.d("AutoSync", "[Dedup] Removing duplicate cloud product '${dup.docId}' ('${dup.name}')")
+                        firestore.collection("stores")
+                            .document(validStoreId)
+                            .collection("products")
+                            .document(dup.docId)
+                            .delete()
+                    }
+                }
+
+                val list = bestByKey.values.sortedBy { it.name }.toMutableList()
                 onProductsUpdated(list)
             }
     }

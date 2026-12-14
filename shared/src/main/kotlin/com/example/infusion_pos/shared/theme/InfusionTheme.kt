@@ -141,6 +141,12 @@ fun getPresetColorScheme(preset: AccentPreset, isDark: Boolean): ColorScheme {
             onSurface = Color(0xFFF0F4F8),
             surfaceVariant = Color(0xFF2A343A),
             onSurfaceVariant = Color(0xFFD0D8E0),
+            surfaceTint = Color.Transparent,
+            surfaceContainerLowest = Color(0xFF12181B),
+            surfaceContainerLow = Color(0xFF1A2226),
+            surfaceContainer = Color(0xFF1E272C),
+            surfaceContainerHigh = Color(0xFF242E34),
+            surfaceContainerHighest = Color(0xFF2A343A),
             outline = Color(0xFF4A5862),
             outlineVariant = Color(0xFF3A4850)
         )
@@ -162,6 +168,12 @@ fun getPresetColorScheme(preset: AccentPreset, isDark: Boolean): ColorScheme {
             onSurface = Color(0xFF1E272C),
             surfaceVariant = Color(0xFFF4F6F7),
             onSurfaceVariant = Color(0xFF424242),
+            surfaceTint = Color.Transparent,
+            surfaceContainerLowest = Color.White,
+            surfaceContainerLow = Color(0xFFF8FAFB),
+            surfaceContainer = Color.White,
+            surfaceContainerHigh = Color(0xFFF4F6F7),
+            surfaceContainerHighest = Color(0xFFECEFF1),
             outline = Color(0xFFCFD8DC),
             outlineVariant = Color(0xFFE0E0E0)
         )

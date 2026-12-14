@@ -276,6 +276,7 @@ fun SharedPosScreen(
 
     var showPayDialog by remember { mutableStateOf(false) }
     var showSaveDialog by remember { mutableStateOf(false) }
+    var showLogoutConfirmationDialog by remember { mutableStateOf(false) }
     var customerNameInput by remember { mutableStateOf("") }
     var cashTenderedInput by remember { mutableStateOf("") }
     var selectedPaymentMethod by remember { mutableStateOf("Cash") }
@@ -461,8 +462,7 @@ fun SharedPosScreen(
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Button(
                                     onClick = {
-                                        activeUserSession = null
-                                        onLogout()
+                                        showLogoutConfirmationDialog = true
                                     },
                                     colors = ButtonDefaults.buttonColors(containerColor = PaletteRed),
                                     shape = OneUiTokens.PillShape,
@@ -1162,6 +1162,58 @@ fun SharedPosScreen(
                 dismissButton = {
                     TextButton(onClick = { showSaveDialog = false; customerNameInput = "" }) {
                         Text("Cancel")
+                    }
+                }
+            )
+        }
+
+        if (showLogoutConfirmationDialog) {
+            AlertDialog(
+                onDismissRequest = { showLogoutConfirmationDialog = false },
+                containerColor = MaterialTheme.colorScheme.surface,
+                shape = RoundedCornerShape(24.dp),
+                modifier = Modifier
+                    .widthIn(max = (400 * uiScale).dp)
+                    .fillMaxWidth(0.92f)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(24.dp))
+                    .clip(RoundedCornerShape(24.dp)),
+                title = {
+                    Text(
+                        text = "Log Out",
+                        fontSize = (18 * uiScale).sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                },
+                text = {
+                    Text(
+                        text = "Are you sure you want to log out of your account?",
+                        fontSize = (13.5 * uiScale).sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            showLogoutConfirmationDialog = false
+                            activeUserSession = null
+                            onLogout()
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = PaletteRed,
+                            contentColor = Color.White
+                        ),
+                        shape = OneUiTokens.PillShape
+                    ) {
+                        Text("Logout", fontSize = (13 * uiScale).sp, fontWeight = FontWeight.Bold)
+                    }
+                },
+                dismissButton = {
+                    OutlinedButton(
+                        onClick = { showLogoutConfirmationDialog = false },
+                        shape = OneUiTokens.PillShape
+                    ) {
+                        Text("Cancel", fontSize = (13 * uiScale).sp, fontWeight = FontWeight.Medium)
                     }
                 }
             )
