@@ -107,6 +107,16 @@ data class FirestoreUser(
     var storeId: String = "STORE_MAIN_01"
 )
 
+@IgnoreExtraProperties
+data class FirestoreAppUpdateInfo(
+    var versionCode: Long = 0L,
+    var versionName: String = "",
+    var apkUrl: String = "",
+    var releaseNotes: String = "",
+    var forceUpdate: Boolean = false,
+    var updatedAt: String = ""
+)
+
 // ==========================================
 // REAL-TIME FIRESTORE SYNC MANAGER
 // ==========================================
@@ -985,6 +995,130 @@ object FirestoreSyncManager {
             }
             .addOnFailureListener { e ->
                 Log.e("AutoSync", "[Writer] Error querying user for deletion", e)
+            }
+    }
+
+    /**
+     * Checks Firestore wirelessly for a newer app version configuration.
+     * Queries stores/{storeId}/app_config/version first, then falls back to app_updates/latest.
+     */
+    fun checkForAppUpdateViaFirestore(
+        storeId: String = "STORE_MAIN_01",
+        onResult: (FirestoreAppUpdateInfo?) -> Unit
+    ) {
+        enableOfflinePersistence()
+        val firestore = FirebaseFirestore.getInstance()
+        val validStoreId = if (storeId.isBlank()) "STORE_MAIN_01" else storeId.trim()
+
+        firestore.collection("stores")
+            .document(validStoreId)
+            .collection("app_config")
+            .document("version")
+            .get()
+            .addOnSuccessListener { snapshot ->
+                if (snapshot != null && snapshot.exists()) {
+                    val update = snapshot.toObject(FirestoreAppUpdateInfo::class.java)
+                    if (update != null && update.versionCode > 0L) {
+                        onResult(update)
+                        return@addOnSuccessListener
+                    }
+                }
+                firestore.collection("app_updates")
+                    .document("latest")
+                    .get()
+                    .addOnSuccessListener { globalSnapshot ->
+                        if (globalSnapshot != null && globalSnapshot.exists()) {
+                            val update = globalSnapshot.toObject(FirestoreAppUpdateInfo::class.java)
+                            onResult(update)
+                        } else {
+                            onResult(null)
+                        }
+                    }
+                    .addOnFailureListener { e ->
+                        Log.e("AutoSync", "[AppUpdate] Error checking global app_updates/latest", e)
+                        onResult(null)
+                    }
+            }
+            .addOnFailureListener { e ->
+                Log.w("AutoSync", "[AppUpdate] Error checking store app_config/version, attempting fallback", e)
+                firestore.collection("app_updates")
+                    .document("latest")
+                    .get()
+                    .addOnSuccessListener { globalSnapshot ->
+                        if (globalSnapshot != null && globalSnapshot.exists()) {
+                            val update = globalSnapshot.toObject(FirestoreAppUpdateInfo::class.java)
+                            onResult(update)
+                        } else {
+                            onResult(null)
+                        }
+                    }
+                    .addOnFailureListener {
+                        onResult(null)
+                    }
+            }
+    }
+
+    /**
+     * Listens in real-time to wireless app update releases published in Firestore.
+     */
+    fun listenToAppUpdatesRealtime(
+        storeId: String = "STORE_MAIN_01",
+        onUpdateAvailable: (FirestoreAppUpdateInfo) -> Unit
+    ): ListenerRegistration {
+        enableOfflinePersistence()
+        val firestore = FirebaseFirestore.getInstance()
+        val validStoreId = if (storeId.isBlank()) "STORE_MAIN_01" else storeId.trim()
+        Log.d("AutoSync", "[AppUpdateListener] Subscribing real-time wireless app update listener for store '$validStoreId'...")
+
+        return firestore.collection("stores")
+            .document(validStoreId)
+            .collection("app_config")
+            .document("version")
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    Log.e("AutoSync", "[AppUpdateListener] Listener error", error)
+                    return@addSnapshotListener
+                }
+                if (snapshot != null && snapshot.exists()) {
+                    val update = snapshot.toObject(FirestoreAppUpdateInfo::class.java)
+                    if (update != null && update.versionCode > 0L) {
+                        onUpdateAvailable(update)
+                    }
+                }
+            }
+    }
+
+    /**
+     * Publishes a new app version release configuration wirelessly to Firestore.
+     */
+    fun publishAppUpdateToFirestore(
+        updateInfo: FirestoreAppUpdateInfo,
+        storeId: String = "STORE_MAIN_01",
+        onComplete: (Boolean, String?) -> Unit = { _, _ -> }
+    ) {
+        enableOfflinePersistence()
+        val firestore = FirebaseFirestore.getInstance()
+        val validStoreId = if (storeId.isBlank()) "STORE_MAIN_01" else storeId.trim()
+        val batch = firestore.batch()
+
+        val storeRef = firestore.collection("stores")
+            .document(validStoreId)
+            .collection("app_config")
+            .document("version")
+        val globalRef = firestore.collection("app_updates")
+            .document("latest")
+
+        batch.set(storeRef, updateInfo)
+        batch.set(globalRef, updateInfo)
+
+        batch.commit()
+            .addOnSuccessListener {
+                Log.d("AutoSync", "[AppUpdate] Published wireless app update v${updateInfo.versionName} (build ${updateInfo.versionCode}) to Firestore!")
+                onComplete(true, null)
+            }
+            .addOnFailureListener { e ->
+                Log.e("AutoSync", "[AppUpdate] Failed to publish app update to Firestore", e)
+                onComplete(false, e.localizedMessage)
             }
     }
 }

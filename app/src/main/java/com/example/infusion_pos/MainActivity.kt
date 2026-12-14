@@ -4839,6 +4839,9 @@ fun InfusionPosApp(
     var showSaveTabDialog by rememberSaveable { mutableStateOf(false) }
     var showExitAppDialog by rememberSaveable { mutableStateOf(false) }
     var showLogoutConfirmationDialog by rememberSaveable { mutableStateOf(false) }
+    var showWirelessUpdateDialog by rememberSaveable { mutableStateOf(false) }
+    var pendingWirelessUpdateInfo by remember { mutableStateOf<com.example.infusion_pos.sync.FirestoreAppUpdateInfo?>(null) }
+    var showPublishUpdateDialog by rememberSaveable { mutableStateOf(false) }
     var showPayDialog by rememberSaveable { mutableStateOf(false) }
     var customerNameInput by rememberSaveable { mutableStateOf(prefsManager.getActiveCustomerName()) }
     var editingPendingOrderId by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -5106,6 +5109,22 @@ fun InfusionPosApp(
                 }
             }
         }
+        val updateReg = com.example.infusion_pos.sync.FirestoreSyncManager.listenToAppUpdatesRealtime(storeId) { updateInfo ->
+            val currentVersionCode = try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode
+                } else {
+                    @Suppress("DEPRECATION")
+                    context.packageManager.getPackageInfo(context.packageName, 0).versionCode.toLong()
+                }
+            } catch (_: Exception) {
+                1L
+            }
+            if (updateInfo.versionCode > currentVersionCode && updateInfo.apkUrl.isNotBlank()) {
+                pendingWirelessUpdateInfo = updateInfo
+                showWirelessUpdateDialog = true
+            }
+        }
 
         onDispose {
             pReg.remove()
@@ -5115,6 +5134,7 @@ fun InfusionPosApp(
             poReg.remove()
             bReg.remove()
             uReg.remove()
+            updateReg.remove()
         }
     }
 
@@ -11823,6 +11843,9 @@ fun SettingsTab(
     var isDownloadingUpdate by rememberSaveable { mutableStateOf(false) }
     var updateDownloadProgress by rememberSaveable { mutableFloatStateOf(0f) }
     var updateDownloadDetails by rememberSaveable { mutableStateOf<String?>(null) }
+    var showWirelessUpdateDialog by rememberSaveable { mutableStateOf(false) }
+    var pendingWirelessUpdateInfo by remember { mutableStateOf<com.example.infusion_pos.sync.FirestoreAppUpdateInfo?>(null) }
+    var showPublishUpdateDialog by rememberSaveable { mutableStateOf(false) }
 
     val launchApkInstallerFile: (java.io.File) -> Unit = remember(context) {
         { apkFile ->
@@ -15244,119 +15267,74 @@ fun SettingsTab(
                             onClick = {
                                 if (!isCheckingUpdate && !isDownloadingUpdate) {
                                     isCheckingUpdate = true
-                                    updateStatusText = "Checking..."
-                                    coroutineScope.launch {
-                                        try {
-                                            val currentVersionCode = try {
-                                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                                                    context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode
-                                                } else {
-                                                    @Suppress("DEPRECATION")
-                                                    context.packageManager.getPackageInfo(context.packageName, 0).versionCode.toLong()
-                                                }
-                                            } catch (_: Exception) {
-                                                12L
-                                            }
+                                    updateStatusText = "Checking Firestore Cloud..."
 
-                                            val updateUrlStr = prefsManager.getUpdateUrl()
-                                            val (remoteVersionCode, remoteVersionName, apkUrl) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                                val url = java.net.URL(updateUrlStr)
-                                                val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
-                                                    connectTimeout = 10000
-                                                    readTimeout = 10000
-                                                    requestMethod = "GET"
-                                                    setRequestProperty("Accept", "application/json")
-                                                }
-                                                val code = conn.responseCode
-                                                if (code != 200) {
-                                                    throw Exception("Server returned HTTP $code")
-                                                }
-                                                val jsonStr = conn.inputStream.bufferedReader().use { it.readText() }
-                                                val jsonObj = org.json.JSONObject(jsonStr)
-                                                Triple(
-                                                    jsonObj.optLong("versionCode", jsonObj.optLong("version_code", 0L)),
-                                                    jsonObj.optString("versionName", jsonObj.optString("version_name", "")),
-                                                    jsonObj.optString("apkUrl", jsonObj.optString("apk_url", ""))
-                                                )
-                                            }
+                                    val currentVersionCode = try {
+                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                                            context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode
+                                        } else {
+                                            @Suppress("DEPRECATION")
+                                            context.packageManager.getPackageInfo(context.packageName, 0).versionCode.toLong()
+                                        }
+                                    } catch (_: Exception) {
+                                        1L
+                                    }
 
-                                            if (remoteVersionCode > currentVersionCode) {
-                                                if (apkUrl.isBlank()) {
-                                                    throw Exception("No APK URL provided in version.json")
-                                                }
-                                                if (!apkUrl.lowercase(java.util.Locale.ROOT).startsWith("https://")) {
-                                                    throw SecurityException("Insecure HTTP update URL rejected. Update downloads must use HTTPS.")
-                                                }
-                                                isCheckingUpdate = false
-                                                isDownloadingUpdate = true
-                                                updateDownloadProgress = 0f
-                                                updateDownloadDetails = null
-                                                updateStatusText = "Downloading update..."
-
-                                                val cacheFile = java.io.File(context.cacheDir, "update.apk")
-                                                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                                    val apkConn = (java.net.URL(apkUrl).openConnection() as java.net.HttpURLConnection).apply {
-                                                        connectTimeout = 15000
-                                                        readTimeout = 60000
-                                                        setRequestProperty("Accept-Encoding", "identity")
-                                                    }
-                                                    if (apkConn.responseCode != 200) {
-                                                        throw Exception("Server returned HTTP ${apkConn.responseCode} while downloading APK")
-                                                    }
-                                                    val contentLength = apkConn.contentLengthLong
-
-                                                    apkConn.inputStream.use { input ->
-                                                        java.io.FileOutputStream(cacheFile).use { output ->
-                                                            val buffer = ByteArray(8192)
-                                                            var totalRead = 0L
-                                                            var bytesRead: Int
-                                                            var lastUIUpdateMs = 0L
-
-                                                            while (input.read(buffer).also { bytesRead = it } != -1) {
-                                                                output.write(buffer, 0, bytesRead)
-                                                                totalRead += bytesRead
-
-                                                                val now = System.currentTimeMillis()
-                                                                if (now - lastUIUpdateMs > 100 || (contentLength > 0L && totalRead == contentLength)) {
-                                                                    lastUIUpdateMs = now
-                                                                    if (contentLength > 0L) {
-                                                                        val progress = (totalRead.toFloat() / contentLength.toFloat()).coerceIn(0f, 1f)
-                                                                        val percent = (progress * 100).toInt()
-                                                                        val downloadedMb = String.format(java.util.Locale.US, "%.1f", totalRead / (1024f * 1024f))
-                                                                        val totalMb = String.format(java.util.Locale.US, "%.1f", contentLength / (1024f * 1024f))
-                                                                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-                                                                            updateDownloadProgress = progress
-                                                                            updateDownloadDetails = "$downloadedMb MB / $totalMb MB ($percent%)"
-                                                                            updateStatusText = "Downloading update ($percent%)..."
-                                                                        }
-                                                                    } else {
-                                                                        val downloadedMb = String.format(java.util.Locale.US, "%.1f", totalRead / (1024f * 1024f))
-                                                                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-                                                                            updateDownloadDetails = "$downloadedMb MB downloaded"
-                                                                            updateStatusText = "Downloading update ($downloadedMb MB)..."
-                                                                        }
-                                                                    }
-                                                                }
-                                                            }
-                                                        }
-                                                    }
-                                                }
-
-                                                if (!cacheFile.exists() || cacheFile.length() <= 0L) {
-                                                    throw IllegalStateException("Downloaded APK file is empty or corrupted.")
-                                                }
-
-                                                isDownloadingUpdate = false
-                                                updateStatusText = "Up to date"
-                                                launchApkInstallerFile(cacheFile)
-                                            } else {
-                                                isCheckingUpdate = false
-                                                updateStatusText = "Up to date"
-                                            }
-                                        } catch (e: Exception) {
+                                    com.example.infusion_pos.sync.FirestoreSyncManager.checkForAppUpdateViaFirestore(storeIdInput) { firestoreUpdateInfo ->
+                                        if (firestoreUpdateInfo != null && firestoreUpdateInfo.versionCode > 0L) {
                                             isCheckingUpdate = false
-                                            isDownloadingUpdate = false
-                                            updateStatusText = "Error: ${e.message ?: "Failed to check update"}. Fallback to local file picker."
+                                            if (firestoreUpdateInfo.versionCode > currentVersionCode) {
+                                                pendingWirelessUpdateInfo = firestoreUpdateInfo
+                                                showWirelessUpdateDialog = true
+                                                updateStatusText = "Wireless Update v${firestoreUpdateInfo.versionName} available!"
+                                            } else {
+                                                updateStatusText = "Up to date (v$versionName)"
+                                                Toast.makeText(context, "✅ Your app is up to date (v$versionName).", Toast.LENGTH_SHORT).show()
+                                            }
+                                        } else {
+                                            coroutineScope.launch {
+                                                try {
+                                                    val updateUrlStr = prefsManager.getUpdateUrl()
+                                                    val (remoteVersionCode, remoteVersionName, apkUrl) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                                        val url = java.net.URL(updateUrlStr)
+                                                        val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
+                                                            connectTimeout = 8000
+                                                            readTimeout = 8000
+                                                            requestMethod = "GET"
+                                                            setRequestProperty("Accept", "application/json")
+                                                        }
+                                                        val code = conn.responseCode
+                                                        if (code != 200) throw Exception("Server returned HTTP $code")
+                                                        val jsonStr = conn.inputStream.bufferedReader().use { it.readText() }
+                                                        val jsonObj = org.json.JSONObject(jsonStr)
+                                                        Triple(
+                                                            jsonObj.optLong("versionCode", jsonObj.optLong("version_code", 0L)),
+                                                            jsonObj.optString("versionName", jsonObj.optString("version_name", "")),
+                                                            jsonObj.optString("apkUrl", jsonObj.optString("apk_url", ""))
+                                                        )
+                                                    }
+
+                                                    if (remoteVersionCode > currentVersionCode && apkUrl.isNotBlank()) {
+                                                        isCheckingUpdate = false
+                                                        pendingWirelessUpdateInfo = com.example.infusion_pos.sync.FirestoreAppUpdateInfo(
+                                                            versionCode = remoteVersionCode,
+                                                            versionName = remoteVersionName.ifBlank { "v$remoteVersionCode" },
+                                                            apkUrl = apkUrl,
+                                                            releaseNotes = "Software update available."
+                                                        )
+                                                        showWirelessUpdateDialog = true
+                                                        updateStatusText = "Update v$remoteVersionName available!"
+                                                    } else {
+                                                        isCheckingUpdate = false
+                                                        updateStatusText = "Up to date (v$versionName)"
+                                                        Toast.makeText(context, "✅ App is up to date.", Toast.LENGTH_SHORT).show()
+                                                    }
+                                                } catch (e: Exception) {
+                                                    isCheckingUpdate = false
+                                                    updateStatusText = "No wireless update found in Firestore."
+                                                    Toast.makeText(context, "ℹ️ No cloud update config found. You can use 'Browse Local APK' to install manually.", Toast.LENGTH_LONG).show()
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -15427,6 +15405,33 @@ fun SettingsTab(
                                     color = MaterialTheme.colorScheme.primary,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1
+                                )
+                            }
+                        }
+                    }
+
+                    if (currentUser.role.equals("Administrator", ignoreCase = true) || currentUser.username.equals("admin", ignoreCase = true)) {
+                        Spacer(modifier = Modifier.height((8 * uiScale).dp))
+                        OutlinedButton(
+                            onClick = { showPublishUpdateDialog = true },
+                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.primary),
+                            modifier = Modifier.fillMaxWidth().height((40 * uiScale).dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy((6 * uiScale).dp)
+                            ) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.cloud_sync),
+                                    contentDescription = "Publish Release",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size((16 * uiScale).dp)
+                                )
+                                Text(
+                                    text = "Publish Wireless Update to Firestore",
+                                    fontSize = (11.5 * uiScale).sp,
+                                    fontWeight = FontWeight.Bold
                                 )
                             }
                         }
@@ -17072,6 +17077,399 @@ fun SettingsTab(
             dismissButton = {
                 TextButton(onClick = { pendingDeleteUser = null }) {
                     Text("Cancel", color = MaterialTheme.colorScheme.onSurface)
+                }
+            }
+        )
+    }
+
+    DisposableEffect(storeIdInput) {
+        val updateReg = com.example.infusion_pos.sync.FirestoreSyncManager.listenToAppUpdatesRealtime(storeIdInput) { updateInfo ->
+            val currentVersionCode = try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode
+                } else {
+                    @Suppress("DEPRECATION")
+                    context.packageManager.getPackageInfo(context.packageName, 0).versionCode.toLong()
+                }
+            } catch (_: Exception) {
+                1L
+            }
+            if (updateInfo.versionCode > currentVersionCode && updateInfo.apkUrl.isNotBlank()) {
+                pendingWirelessUpdateInfo = updateInfo
+                showWirelessUpdateDialog = true
+            }
+        }
+        onDispose {
+            updateReg.remove()
+        }
+    }
+
+    if (showWirelessUpdateDialog && pendingWirelessUpdateInfo != null) {
+        val updateInfo = pendingWirelessUpdateInfo!!
+        AlertDialog(
+            onDismissRequest = {
+                if (!updateInfo.forceUpdate && !isDownloadingUpdate) {
+                    showWirelessUpdateDialog = false
+                }
+            },
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(24.dp),
+            modifier = Modifier
+                .widthIn(max = (440 * uiScale).dp)
+                .fillMaxWidth(0.92f)
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(24.dp))
+                .clip(RoundedCornerShape(24.dp)),
+            title = {
+                Column {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.cloud_sync),
+                            contentDescription = "Wireless Update",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size((24 * uiScale).dp)
+                        )
+                        Text(
+                            text = "Wireless Update Available",
+                            fontSize = (18 * uiScale).sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    Spacer(modifier = Modifier.height((4 * uiScale).dp))
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text(
+                            text = "Version ${updateInfo.versionName} (Build ${updateInfo.versionCode})",
+                            fontSize = (12 * uiScale).sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = (8 * uiScale).dp, vertical = (3 * uiScale).dp)
+                        )
+                    }
+                }
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy((10 * uiScale).dp)) {
+                    if (updateInfo.releaseNotes.isNotBlank()) {
+                        Text(
+                            text = "What's New:",
+                            fontSize = (13 * uiScale).sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = updateInfo.releaseNotes,
+                                fontSize = (12.5 * uiScale).sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .padding((12 * uiScale).dp)
+                                    .heightIn(max = (120 * uiScale).dp)
+                                    .verticalScroll(rememberScrollState())
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = "A new wireless software update is ready for installation.",
+                            fontSize = (13 * uiScale).sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    if (isDownloadingUpdate) {
+                        Spacer(modifier = Modifier.height((4 * uiScale).dp))
+                        Column(verticalArrangement = Arrangement.spacedBy((4 * uiScale).dp)) {
+                            LinearProgressIndicator(
+                                progress = { updateDownloadProgress },
+                                modifier = Modifier.fillMaxWidth().height((6 * uiScale).dp).clip(RoundedCornerShape(3.dp)),
+                                color = MaterialTheme.colorScheme.primary,
+                                trackColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
+                            )
+                            updateDownloadDetails?.let { details ->
+                                Text(
+                                    text = details,
+                                    fontSize = (11.5 * uiScale).sp,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Medium,
+                                    textAlign = TextAlign.End,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val apkUrl = updateInfo.apkUrl
+                        if (apkUrl.isBlank()) return@Button
+                        if (!apkUrl.lowercase(java.util.Locale.ROOT).startsWith("https://")) {
+                            Toast.makeText(context, "❌ Insecure HTTP URL rejected. Update downloads must use HTTPS.", Toast.LENGTH_LONG).show()
+                            return@Button
+                        }
+                        isDownloadingUpdate = true
+                        updateDownloadProgress = 0f
+                        updateDownloadDetails = "Starting download..."
+                        updateStatusText = "Downloading update..."
+
+                        coroutineScope.launch {
+                            try {
+                                val cacheFile = java.io.File(context.cacheDir, "update.apk")
+                                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                    val apkConn = (java.net.URL(apkUrl).openConnection() as java.net.HttpURLConnection).apply {
+                                        connectTimeout = 15000
+                                        readTimeout = 60000
+                                        setRequestProperty("Accept-Encoding", "identity")
+                                    }
+                                    if (apkConn.responseCode != 200) {
+                                        throw Exception("Server returned HTTP ${apkConn.responseCode} while downloading APK")
+                                    }
+                                    val contentLength = apkConn.contentLengthLong
+
+                                    apkConn.inputStream.use { input ->
+                                        java.io.FileOutputStream(cacheFile).use { output ->
+                                            val buffer = ByteArray(8192)
+                                            var totalRead = 0L
+                                            var bytesRead: Int
+                                            var lastUIUpdateMs = 0L
+
+                                            while (input.read(buffer).also { bytesRead = it } != -1) {
+                                                output.write(buffer, 0, bytesRead)
+                                                totalRead += bytesRead
+
+                                                val now = System.currentTimeMillis()
+                                                if (now - lastUIUpdateMs > 100 || (contentLength > 0L && totalRead == contentLength)) {
+                                                    lastUIUpdateMs = now
+                                                    if (contentLength > 0L) {
+                                                        val progress = (totalRead.toFloat() / contentLength.toFloat()).coerceIn(0f, 1f)
+                                                        val percent = (progress * 100).toInt()
+                                                        val downloadedMb = String.format(java.util.Locale.US, "%.1f", totalRead / (1024f * 1024f))
+                                                        val totalMb = String.format(java.util.Locale.US, "%.1f", contentLength / (1024f * 1024f))
+                                                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                                            updateDownloadProgress = progress
+                                                            updateDownloadDetails = "$downloadedMb MB / $totalMb MB ($percent%)"
+                                                            updateStatusText = "Downloading update ($percent%)..."
+                                                        }
+                                                    } else {
+                                                        val downloadedMb = String.format(java.util.Locale.US, "%.1f", totalRead / (1024f * 1024f))
+                                                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                                            updateDownloadDetails = "$downloadedMb MB downloaded"
+                                                            updateStatusText = "Downloading update ($downloadedMb MB)..."
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                if (!cacheFile.exists() || cacheFile.length() <= 0L) {
+                                    throw IllegalStateException("Downloaded APK file is empty or corrupted.")
+                                }
+
+                                isDownloadingUpdate = false
+                                showWirelessUpdateDialog = false
+                                updateStatusText = "Up to date"
+                                launchApkInstallerFile(cacheFile)
+                            } catch (e: Exception) {
+                                isDownloadingUpdate = false
+                                updateStatusText = "Error: ${e.message ?: "Failed to download update"}."
+                                Toast.makeText(context, "❌ Update download failed: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    },
+                    enabled = !isDownloadingUpdate,
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
+                ) {
+                    if (isDownloadingUpdate) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy((6 * uiScale).dp)
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size((14 * uiScale).dp),
+                                color = Color.White,
+                                strokeWidth = 2.dp
+                            )
+                            Text("Downloading...", fontSize = (13 * uiScale).sp, fontWeight = FontWeight.Bold)
+                        }
+                    } else {
+                        Text("Download & Install", fontSize = (13 * uiScale).sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            },
+            dismissButton = {
+                if (!updateInfo.forceUpdate && !isDownloadingUpdate) {
+                    OutlinedButton(
+                        onClick = { showWirelessUpdateDialog = false },
+                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
+                    ) {
+                        Text("Later", fontSize = (13 * uiScale).sp, fontWeight = FontWeight.Medium)
+                    }
+                }
+            }
+        )
+    }
+
+    if (showPublishUpdateDialog) {
+        var pubVersionCode by remember { mutableStateOf("13") }
+        var pubVersionName by remember { mutableStateOf("6.1.0") }
+        var pubApkUrl by remember { mutableStateOf("https://firebasestorage.googleapis.com/v0/b/infusion-pos.appspot.com/o/apks%2Fapp-release.apk?alt=media") }
+        var pubNotes by remember { mutableStateOf("Wireless update release via Firestore.") }
+        var pubForceUpdate by remember { mutableStateOf(false) }
+        var isPublishing by remember { mutableStateOf(false) }
+
+        AlertDialog(
+            onDismissRequest = { showPublishUpdateDialog = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(24.dp),
+            modifier = Modifier
+                .widthIn(max = (440 * uiScale).dp)
+                .fillMaxWidth(0.92f)
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(24.dp))
+                .clip(RoundedCornerShape(24.dp)),
+            title = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp)
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.cloud_sync),
+                        contentDescription = "Publish Update",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size((22 * uiScale).dp)
+                    )
+                    Text(
+                        text = "Publish Wireless Update",
+                        fontSize = (17 * uiScale).sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy((10 * uiScale).dp)
+                ) {
+                    Text(
+                        text = "Publish a new app version configuration to Firestore Cloud. All connected POS terminals will receive this update wirelessly.",
+                        fontSize = (12.5 * uiScale).sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp)
+                    ) {
+                        OutlinedTextField(
+                            value = pubVersionCode,
+                            onValueChange = { pubVersionCode = it.filter { c -> c.isDigit() } },
+                            label = { Text("Build Code") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = pubVersionName,
+                            onValueChange = { pubVersionName = it },
+                            label = { Text("Version Name") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    OutlinedTextField(
+                        value = pubApkUrl,
+                        onValueChange = { pubApkUrl = it },
+                        label = { Text("HTTPS APK Direct Download URL") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    OutlinedTextField(
+                        value = pubNotes,
+                        onValueChange = { pubNotes = it },
+                        label = { Text("Release Notes / Change Log") },
+                        minLines = 2,
+                        maxLines = 4,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.clickable { pubForceUpdate = !pubForceUpdate }
+                    ) {
+                        Checkbox(
+                            checked = pubForceUpdate,
+                            onCheckedChange = { pubForceUpdate = it }
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "Require mandatory force update",
+                            fontSize = (13 * uiScale).sp,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val vCode = pubVersionCode.toLongOrNull() ?: 0L
+                        if (vCode <= 0L) {
+                            Toast.makeText(context, "⚠️ Please enter a valid build code number.", Toast.LENGTH_SHORT).show()
+                            return@Button
+                        }
+                        if (pubApkUrl.isBlank() || !pubApkUrl.lowercase(java.util.Locale.ROOT).startsWith("https://")) {
+                            Toast.makeText(context, "⚠️ Please enter a valid HTTPS APK download URL.", Toast.LENGTH_SHORT).show()
+                            return@Button
+                        }
+                        isPublishing = true
+                        val info = com.example.infusion_pos.sync.FirestoreAppUpdateInfo(
+                            versionCode = vCode,
+                            versionName = pubVersionName.trim().ifBlank { "v$vCode" },
+                            apkUrl = pubApkUrl.trim(),
+                            releaseNotes = pubNotes.trim(),
+                            forceUpdate = pubForceUpdate,
+                            updatedAt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
+                        )
+                        com.example.infusion_pos.sync.FirestoreSyncManager.publishAppUpdateToFirestore(
+                            updateInfo = info,
+                            storeId = storeIdInput
+                        ) { success, errorMsg ->
+                            isPublishing = false
+                            if (success) {
+                                showPublishUpdateDialog = false
+                                onShowNotification("🚀 Successfully published wireless update v${info.versionName} to Firestore!")
+                            } else {
+                                Toast.makeText(context, "❌ Publish failed: $errorMsg", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    },
+                    enabled = !isPublishing,
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
+                ) {
+                    Text("Publish to Firestore", fontSize = (13 * uiScale).sp, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                OutlinedButton(
+                    onClick = { showPublishUpdateDialog = false },
+                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
+                ) {
+                    Text("Cancel", fontSize = (13 * uiScale).sp, fontWeight = FontWeight.Medium)
                 }
             }
         )
