@@ -11121,7 +11121,7 @@ fun SharedSettingsView(
                                 shape = OneUiTokens.PillShape
                             ) {
                                 Text(
-                                    text = "Version 6.0.3",
+                                    text = "Version 6.0.4",
                                     fontSize = 12.5.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -11137,7 +11137,7 @@ fun SharedSettingsView(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Button(
-                                onClick = { onShowNotification("Your Infusion POS software is up to date! (v6.0.3)") },
+                                onClick = { onShowNotification("Your Infusion POS software is up to date! (v6.0.4)") },
                                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                                 shape = OneUiTokens.PillShape,
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
@@ -11443,7 +11443,7 @@ fun SharedSettingsView(
                 item {
                     SettingsItemCard(
                         title = "About",
-                        subtitle = "Version 6.0.3",
+                        subtitle = "Version 6.0.4",
                         iconPath = "drawable/about.xml",
                         iconColor = Color(0xFF546E7A),
                         onClick = { settingsSubScreen = "ABOUT" }
