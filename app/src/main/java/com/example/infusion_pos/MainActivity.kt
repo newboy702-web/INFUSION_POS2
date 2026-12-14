@@ -7089,8 +7089,8 @@ fun InventoryItemsTab(
             modifier = Modifier.fillMaxSize().clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
         ) {
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                val isWidescreen = maxWidth >= 940.dp
-                val contentWidth = if (isWidescreen) maxWidth else (1020 * uiScale).dp
+                val isWidescreen = maxWidth >= 880.dp
+                val contentWidth = if (isWidescreen) maxWidth else (960 * uiScale).dp
 
                 Column(
                     modifier = Modifier
@@ -7161,15 +7161,15 @@ fun InventoryItemsTab(
                                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    val m01 = if (isWidescreen) Modifier.weight(0.11f) else Modifier.width((100 * uiScale).dp)
-                                    val m02 = if (isWidescreen) Modifier.weight(0.20f) else Modifier.width((170 * uiScale).dp)
-                                    val m03 = if (isWidescreen) Modifier.weight(0.18f) else Modifier.width((150 * uiScale).dp)
-                                    val m04 = if (isWidescreen) Modifier.weight(0.06f) else Modifier.width((60 * uiScale).dp)
-                                    val m05 = if (isWidescreen) Modifier.weight(0.10f) else Modifier.width((95 * uiScale).dp)
-                                    val m06 = if (isWidescreen) Modifier.weight(0.11f) else Modifier.width((100 * uiScale).dp)
-                                    val m07 = if (isWidescreen) Modifier.weight(0.08f) else Modifier.width((80 * uiScale).dp)
-                                    val m08 = if (isWidescreen) Modifier.weight(0.10f) else Modifier.width((90 * uiScale).dp)
-                                    val m09 = if (isWidescreen) Modifier.weight(0.06f) else Modifier.width((125 * uiScale).dp)
+                                    val m01 = (if (isWidescreen) Modifier.weight(0.09f) else Modifier.width((88 * uiScale).dp)).padding(end = 6.dp)
+                                    val m02 = (if (isWidescreen) Modifier.weight(0.165f) else Modifier.width((160 * uiScale).dp)).padding(end = 8.dp)
+                                    val m03 = (if (isWidescreen) Modifier.weight(0.16f) else Modifier.width((150 * uiScale).dp)).padding(end = 6.dp)
+                                    val m04 = (if (isWidescreen) Modifier.weight(0.055f) else Modifier.width((52 * uiScale).dp)).padding(end = 4.dp)
+                                    val m05 = (if (isWidescreen) Modifier.weight(0.095f) else Modifier.width((95 * uiScale).dp)).padding(end = 6.dp)
+                                    val m06 = (if (isWidescreen) Modifier.weight(0.125f) else Modifier.width((118 * uiScale).dp)).padding(end = 6.dp)
+                                    val m07 = (if (isWidescreen) Modifier.weight(0.08f) else Modifier.width((78 * uiScale).dp)).padding(end = 6.dp)
+                                    val m08 = (if (isWidescreen) Modifier.weight(0.105f) else Modifier.width((95 * uiScale).dp)).padding(end = 4.dp)
+                                    val m09 = if (isWidescreen) Modifier.weight(0.125f) else Modifier.width((100 * uiScale).dp)
 
                                     Text("SKU / Item ID", fontSize = (12.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer, maxLines = 1, softWrap = false, modifier = m01)
                                     Text("Item Name", fontSize = (12.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer, maxLines = 1, softWrap = false, modifier = m02)
@@ -7218,18 +7218,18 @@ fun InventoryItemsTab(
                                                     .padding(horizontal = 12.dp, vertical = 8.dp),
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
-                                                val m01 = if (isWidescreen) Modifier.weight(0.11f) else Modifier.width((100 * uiScale).dp)
-                                                val m02 = if (isWidescreen) Modifier.weight(0.20f) else Modifier.width((170 * uiScale).dp)
-                                                val m03 = if (isWidescreen) Modifier.weight(0.18f) else Modifier.width((150 * uiScale).dp)
-                                                val m04 = if (isWidescreen) Modifier.weight(0.06f) else Modifier.width((60 * uiScale).dp)
-                                                val m05 = if (isWidescreen) Modifier.weight(0.10f) else Modifier.width((95 * uiScale).dp)
-                                                val m06 = if (isWidescreen) Modifier.weight(0.11f) else Modifier.width((100 * uiScale).dp)
-                                                val m07 = if (isWidescreen) Modifier.weight(0.08f) else Modifier.width((80 * uiScale).dp)
-                                                val m08 = if (isWidescreen) Modifier.weight(0.10f) else Modifier.width((90 * uiScale).dp)
-                                                val m09 = if (isWidescreen) Modifier.weight(0.06f) else Modifier.width((125 * uiScale).dp)
+                                                val m01 = (if (isWidescreen) Modifier.weight(0.09f) else Modifier.width((88 * uiScale).dp)).padding(end = 6.dp)
+                                                val m02 = (if (isWidescreen) Modifier.weight(0.165f) else Modifier.width((160 * uiScale).dp)).padding(end = 8.dp)
+                                                val m03 = (if (isWidescreen) Modifier.weight(0.16f) else Modifier.width((150 * uiScale).dp)).padding(end = 6.dp)
+                                                val m04 = (if (isWidescreen) Modifier.weight(0.055f) else Modifier.width((52 * uiScale).dp)).padding(end = 4.dp)
+                                                val m05 = (if (isWidescreen) Modifier.weight(0.095f) else Modifier.width((95 * uiScale).dp)).padding(end = 6.dp)
+                                                val m06 = (if (isWidescreen) Modifier.weight(0.125f) else Modifier.width((118 * uiScale).dp)).padding(end = 6.dp)
+                                                val m07 = (if (isWidescreen) Modifier.weight(0.08f) else Modifier.width((78 * uiScale).dp)).padding(end = 6.dp)
+                                                val m08 = (if (isWidescreen) Modifier.weight(0.105f) else Modifier.width((95 * uiScale).dp)).padding(end = 4.dp)
+                                                val m09 = if (isWidescreen) Modifier.weight(0.125f) else Modifier.width((100 * uiScale).dp)
 
                                                 // 1. SKU
-                                                Text(mat.sku, fontSize = (12.5 * uiScale).sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, modifier = m01)
+                                                Text(mat.sku, fontSize = (12.5 * uiScale).sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = m01)
 
                                                 // 2. Item Name
                                                 Text(mat.name, fontSize = (14 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, modifier = m02, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -7237,7 +7237,7 @@ fun InventoryItemsTab(
                                                 // 3. Category Dropdown Selector
                                                 var categoryMenuExpanded by remember { mutableStateOf(false) }
 
-                                                Box(modifier = m03.padding(end = 4.dp)) {
+                                                Box(modifier = m03) {
                                                     Surface(
                                                         color = MaterialTheme.colorScheme.secondaryContainer,
                                                         shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
@@ -7310,7 +7310,7 @@ fun InventoryItemsTab(
                                                 }
 
                                                 // 4. Unit
-                                                Text(mat.unit, fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = m04)
+                                                Text(mat.unit, fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = m04)
 
                                                 // 5. Current Stock
                                                 Text(
@@ -7318,6 +7318,8 @@ fun InventoryItemsTab(
                                                     fontSize = (13.5 * uiScale).sp,
                                                     fontWeight = FontWeight.Bold,
                                                     color = if (isOutOfStock) PaletteRed else if (isLowStock) PaletteAmber else MaterialTheme.colorScheme.onSurface,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
                                                     modifier = m05
                                                 )
 
@@ -7326,6 +7328,8 @@ fun InventoryItemsTab(
                                                     text = "${if (mat.minStockAlert % 1.0 == 0.0) mat.minStockAlert.toInt().toString() else mat.minStockAlert} ${mat.unit}",
                                                     fontSize = (12.5 * uiScale).sp,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
                                                     modifier = m06
                                                 )
 
@@ -7335,6 +7339,8 @@ fun InventoryItemsTab(
                                                     fontSize = (12.5 * uiScale).sp,
                                                     fontWeight = FontWeight.Bold,
                                                     color = MaterialTheme.colorScheme.onSurface,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
                                                     modifier = m07
                                                 )
 
@@ -7358,6 +7364,8 @@ fun InventoryItemsTab(
                                                             fontSize = (11 * uiScale).sp,
                                                             fontWeight = FontWeight.Bold,
                                                             color = statusFg,
+                                                            maxLines = 1,
+                                                            softWrap = false,
                                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                                         )
                                                     }
@@ -7366,10 +7374,10 @@ fun InventoryItemsTab(
                                                 // 9. Quick Actions Column
                                                 Row(
                                                     modifier = m09,
-                                                    horizontalArrangement = Arrangement.Center,
+                                                    horizontalArrangement = Arrangement.spacedBy((2 * uiScale).dp, Alignment.CenterHorizontally),
                                                     verticalAlignment = Alignment.CenterVertically
                                                 ) {
-                                                    IconButton(onClick = { showRestockMaterial = mat }, modifier = Modifier.size((30 * uiScale).dp)) {
+                                                    IconButton(onClick = { showRestockMaterial = mat }, modifier = Modifier.size((28 * uiScale).dp)) {
                                                         Icon(
                                                             painter = painterResource(id = R.drawable.add),
                                                             contentDescription = "Restock",
@@ -7377,7 +7385,7 @@ fun InventoryItemsTab(
                                                             modifier = Modifier.size((18 * uiScale).dp)
                                                         )
                                                     }
-                                                    IconButton(onClick = { showEditMaterialDialog = mat }, modifier = Modifier.size((30 * uiScale).dp)) {
+                                                    IconButton(onClick = { showEditMaterialDialog = mat }, modifier = Modifier.size((28 * uiScale).dp)) {
                                                         Icon(
                                                             painter = painterResource(id = R.drawable.edit),
                                                             contentDescription = "Edit",
@@ -7385,7 +7393,7 @@ fun InventoryItemsTab(
                                                             modifier = Modifier.size((18 * uiScale).dp)
                                                         )
                                                     }
-                                                    IconButton(onClick = { pendingDeleteMaterial = mat; SoundManager(ctx).vibrateDevice() }, modifier = Modifier.size((30 * uiScale).dp)) {
+                                                    IconButton(onClick = { pendingDeleteMaterial = mat; SoundManager(ctx).vibrateDevice() }, modifier = Modifier.size((28 * uiScale).dp)) {
                                                         Icon(
                                                             painter = painterResource(id = R.drawable.delete),
                                                             contentDescription = "Delete",
@@ -8050,16 +8058,41 @@ fun RecipeBOMTab(
                 .padding(bottom = (10 * uiScale).dp)
         )
 
-        // Horizontal Pill Filter Row
-        LazyRow(
+        // Horizontal Pill Filter Row (Matching Checkout FilterChip style)
+        val bomCategoryScrollState = rememberScrollState()
+        val bomCategoryCoroutineScope = rememberCoroutineScope()
+        @Suppress("DEPRECATION")
+        val isPortraitBom = LocalConfiguration.current.screenWidthDp < 800
+
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = (10 * uiScale).dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(horizontal = 4.dp),
+                .padding(bottom = (6 * uiScale).dp)
+                .horizontalScroll(bomCategoryScrollState)
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            if (event.type == PointerEventType.Scroll) {
+                                val changes = event.changes
+                                for (change in changes) {
+                                    val scrollDelta = change.scrollDelta
+                                    val delta = if (scrollDelta.y != 0f) scrollDelta.y else scrollDelta.x
+                                    if (delta != 0f) {
+                                        bomCategoryCoroutineScope.launch {
+                                            bomCategoryScrollState.scrollBy(delta * 45f)
+                                        }
+                                        change.consume()
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+            horizontalArrangement = Arrangement.spacedBy((if (isPortraitBom) 6 else 4).times(uiScale).dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            items(bomCategories) { cat ->
+            bomCategories.forEach { cat ->
                 val isSelected = selectedBomFilter.equals(cat, ignoreCase = true)
                 FilterChip(
                     selected = isSelected,
@@ -8071,21 +8104,20 @@ fun RecipeBOMTab(
                     },
                     label = {
                         Text(
-                            text = cat,
-                            fontSize = (11.5 * uiScale).sp,
+                            text = if (cat.equals("All", ignoreCase = true)) "All Items" else cat,
+                            fontSize = ((if (isPortraitBom) 15f else 13.5f) * uiScale).sp,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                             maxLines = 1,
                             softWrap = false
                         )
                     },
-                    shape = CircleShape,
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = MaterialTheme.colorScheme.primary,
                         selectedLabelColor = Color.White,
                         containerColor = MaterialTheme.colorScheme.surfaceVariant,
                         labelColor = MaterialTheme.colorScheme.onSurface
                     ),
-                    border = null
+                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
                 )
             }
         }
@@ -8132,7 +8164,7 @@ fun RecipeBOMTab(
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(
                                             text = categoryName,
-                                            fontSize = (16 * uiScale).sp,
+                                            fontSize = (14 * uiScale).sp,
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.onSurface
                                         )
@@ -10224,128 +10256,133 @@ fun OrderHistoryView(
         ) {
 
             item(key = "oh_filters_row") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    ExposedDropdownMenuBox(
-                        expanded = filterDropdownExpanded,
-                        onExpandedChange = { filterDropdownExpanded = !filterDropdownExpanded },
-                        modifier = if (isCompact) Modifier.weight(1f) else Modifier.width((230 * uiScale).dp)
+                val filterPillHeight = (48 * uiScale).dp
+                CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides androidx.compose.ui.unit.Dp.Unspecified) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        val dropdownInteractionSource = remember { MutableInteractionSource() }
-                        BasicTextField(
-                            value = selectedHistoryFilter,
-                            onValueChange = {},
-                            readOnly = true,
-                            singleLine = true,
-                            textStyle = TextStyle(
-                                fontSize = (12.5 * uiScale).sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            ),
-                            interactionSource = dropdownInteractionSource,
-                            modifier = Modifier
-                                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable, enabled = true)
-                                .height((46 * uiScale).dp)
-                                .fillMaxWidth()
-                        ) { innerTextField ->
-                            OutlinedTextFieldDefaults.DecorationBox(
-                                value = selectedHistoryFilter,
-                                innerTextField = innerTextField,
-                                enabled = true,
-                                singleLine = true,
-                                visualTransformation = VisualTransformation.None,
-                                interactionSource = dropdownInteractionSource,
-                                placeholder = { Text("Sales Filter", fontSize = (12 * uiScale).sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = filterDropdownExpanded) },
-                                contentPadding = PaddingValues(
-                                    start = (14 * uiScale).dp,
-                                    end = (4 * uiScale).dp,
-                                    top = (2 * uiScale).dp,
-                                    bottom = (2 * uiScale).dp
-                                ),
-                                container = {
-                                    OutlinedTextFieldDefaults.Container(
-                                        enabled = true,
-                                        isError = false,
-                                        interactionSource = dropdownInteractionSource,
-                                        colors = OutlinedTextFieldDefaults.colors(
-                                            focusedBorderColor = MaterialTheme.colorScheme.primary,
-                                            unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-                                            focusedContainerColor = MaterialTheme.colorScheme.surface,
-                                            unfocusedContainerColor = MaterialTheme.colorScheme.surface
-                                        ),
-                                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
-                                    )
-                                }
-                            )
-                        }
-
-                        ExposedDropdownMenu(
+                        ExposedDropdownMenuBox(
                             expanded = filterDropdownExpanded,
-                            onDismissRequest = { filterDropdownExpanded = false }
+                            onExpandedChange = { filterDropdownExpanded = !filterDropdownExpanded },
+                            modifier = if (isCompact) Modifier.weight(1f) else Modifier.width((230 * uiScale).dp)
                         ) {
-                            filterOptions.forEach { opt ->
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            text = opt,
-                                            fontSize = (12.5 * uiScale).sp,
-                                            fontWeight = if (selectedHistoryFilter == opt) FontWeight.Bold else FontWeight.Medium,
-                                            color = MaterialTheme.colorScheme.onSurface
+                            val dropdownInteractionSource = remember { MutableInteractionSource() }
+                            BasicTextField(
+                                value = selectedHistoryFilter,
+                                onValueChange = {},
+                                readOnly = true,
+                                singleLine = true,
+                                textStyle = TextStyle(
+                                    fontSize = (12.5 * uiScale).sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                ),
+                                interactionSource = dropdownInteractionSource,
+                                modifier = Modifier
+                                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable, enabled = true)
+                                    .height(filterPillHeight)
+                                    .fillMaxWidth()
+                            ) { innerTextField ->
+                                OutlinedTextFieldDefaults.DecorationBox(
+                                    value = selectedHistoryFilter,
+                                    innerTextField = innerTextField,
+                                    enabled = true,
+                                    singleLine = true,
+                                    visualTransformation = VisualTransformation.None,
+                                    interactionSource = dropdownInteractionSource,
+                                    placeholder = { Text("Sales Filter", fontSize = (12 * uiScale).sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = filterDropdownExpanded) },
+                                    contentPadding = PaddingValues(
+                                        start = (14 * uiScale).dp,
+                                        end = (4 * uiScale).dp,
+                                        top = (2 * uiScale).dp,
+                                        bottom = (2 * uiScale).dp
+                                    ),
+                                    container = {
+                                        OutlinedTextFieldDefaults.Container(
+                                            enabled = true,
+                                            isError = false,
+                                            interactionSource = dropdownInteractionSource,
+                                            colors = OutlinedTextFieldDefaults.colors(
+                                                focusedBorderColor = MaterialTheme.colorScheme.primary,
+                                                unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+                                                focusedContainerColor = MaterialTheme.colorScheme.surface,
+                                                unfocusedContainerColor = MaterialTheme.colorScheme.surface
+                                            ),
+                                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
                                         )
-                                    },
-                                    onClick = {
-                                        selectedHistoryFilter = opt
-                                        filterDropdownExpanded = false
-                                        if (opt.startsWith("Specific Date")) {
-                                            showDatePicker(context, selectedCustomDate) { pickedDate ->
-                                                selectedCustomDate = pickedDate
-                                            }
-                                        }
                                     }
                                 )
                             }
-                        }
-                    }
 
-                    Surface(
-                        onClick = {
-                            showDatePicker(context, selectedCustomDate) { pickedDate ->
-                                selectedCustomDate = pickedDate
-                                selectedHistoryFilter = "Specific Date"
+                            ExposedDropdownMenu(
+                                expanded = filterDropdownExpanded,
+                                onDismissRequest = { filterDropdownExpanded = false }
+                            ) {
+                                filterOptions.forEach { opt ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = opt,
+                                                fontSize = (12.5 * uiScale).sp,
+                                                fontWeight = if (selectedHistoryFilter == opt) FontWeight.Bold else FontWeight.Medium,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                        },
+                                        onClick = {
+                                            selectedHistoryFilter = opt
+                                            filterDropdownExpanded = false
+                                            if (opt.startsWith("Specific Date")) {
+                                                showDatePicker(context, selectedCustomDate) { pickedDate ->
+                                                    selectedCustomDate = pickedDate
+                                                }
+                                            }
+                                        }
+                                    )
+                                }
                             }
-                        },
-                        modifier = Modifier
-                            .height((46 * uiScale).dp)
-                            .clip(com.example.infusion_pos.shared.theme.OneUiTokens.PillShape)
-                            .border(
-                                width = 1.dp,
-                                color = if (selectedHistoryFilter.startsWith("Specific Date")) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                                shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
-                            ),
-                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
-                        color = MaterialTheme.colorScheme.surface
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = (12 * uiScale).dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy((6 * uiScale).dp)
+                        }
+
+                        val isDateFilterSelected = selectedHistoryFilter.startsWith("Specific Date")
+                        Surface(
+                            onClick = {
+                                showDatePicker(context, selectedCustomDate) { pickedDate ->
+                                    selectedCustomDate = pickedDate
+                                    selectedHistoryFilter = "Specific Date"
+                                }
+                            },
+                            modifier = Modifier.height(filterPillHeight),
+                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(
+                                width = if (isDateFilterSelected) 1.5.dp else 1.dp,
+                                color = if (isDateFilterSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+                            )
                         ) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.calendar_month),
-                                contentDescription = "Pick Specific Date",
-                                tint = if (selectedHistoryFilter.startsWith("Specific Date")) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size((16 * uiScale).dp)
-                            )
-                            Text(
-                                text = if (selectedCustomDate.isNotBlank()) selectedCustomDate else "Select Date",
-                                fontSize = (12 * uiScale).sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (selectedHistoryFilter.startsWith("Specific Date")) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .padding(horizontal = (16 * uiScale).dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp)
+                            ) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.calendar_month),
+                                    contentDescription = "Pick Specific Date",
+                                    tint = if (isDateFilterSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size((16 * uiScale).dp)
+                                )
+                                Text(
+                                    text = if (selectedCustomDate.isNotBlank()) selectedCustomDate else "Select Date",
+                                    fontSize = (12.5 * uiScale).sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    color = if (isDateFilterSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                )
+                            }
                         }
                     }
                 }

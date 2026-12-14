@@ -9,6 +9,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -3667,15 +3668,15 @@ fun SharedInventoryView(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("SKU / Item ID", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1.0f))
-                        Text("Item Name", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1.4f))
-                        Text("Category", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1.3f))
-                        Text("Unit", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(0.6f))
-                        Text("Current Stock", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1.0f))
-                        Text("Reorder Threshold", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1.2f))
-                        Text("Unit Cost", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1.0f))
-                        Text("Status", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1.1f))
-                        Text("Actions", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1.0f))
+                        Text("SKU / Item ID", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, maxLines = 1, softWrap = false, modifier = Modifier.weight(0.09f).padding(end = 6.dp))
+                        Text("Item Name", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, maxLines = 1, softWrap = false, modifier = Modifier.weight(0.165f).padding(end = 8.dp))
+                        Text("Category", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, maxLines = 1, softWrap = false, modifier = Modifier.weight(0.16f).padding(end = 6.dp))
+                        Text("Unit", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, maxLines = 1, softWrap = false, modifier = Modifier.weight(0.055f).padding(end = 4.dp))
+                        Text("Current Stock", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, maxLines = 1, softWrap = false, modifier = Modifier.weight(0.095f).padding(end = 6.dp))
+                        Text("Reorder Threshold", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, maxLines = 1, softWrap = false, modifier = Modifier.weight(0.125f).padding(end = 6.dp))
+                        Text("Unit Cost", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, maxLines = 1, softWrap = false, modifier = Modifier.weight(0.08f).padding(end = 6.dp))
+                        Text("Status", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, maxLines = 1, softWrap = false, modifier = Modifier.weight(0.105f).padding(end = 4.dp))
+                        Text("Actions", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center, maxLines = 1, softWrap = false, modifier = Modifier.weight(0.125f))
                     }
                 }
 
@@ -3720,7 +3721,9 @@ fun SharedInventoryView(
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.weight(1.0f)
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(0.09f).padding(end = 6.dp)
                                     )
 
                                     // Item Name
@@ -3729,13 +3732,15 @@ fun SharedInventoryView(
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.weight(1.4f)
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(0.165f).padding(end = 8.dp)
                                     )
 
                                     // Category Cell with Dropdown Selector (Matching Android Surface)
                                     var categoryMenuExpanded by remember { mutableStateOf(false) }
 
-                                    Box(modifier = Modifier.weight(1.3f)) {
+                                    Box(modifier = Modifier.weight(0.16f).padding(end = 6.dp)) {
                                         Surface(
                                             color = MaterialTheme.colorScheme.secondaryContainer,
                                             shape = OneUiTokens.PillShape,
@@ -3754,6 +3759,7 @@ fun SharedInventoryView(
                                                     fontSize = 11.5.sp,
                                                     fontWeight = FontWeight.Bold,
                                                     color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                    modifier = Modifier.weight(1f, fill = false),
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
@@ -3800,7 +3806,9 @@ fun SharedInventoryView(
                                         text = mat.unit,
                                         fontSize = 12.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.weight(0.6f)
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(0.055f).padding(end = 4.dp)
                                     )
 
                                     // Current Stock
@@ -3809,7 +3817,9 @@ fun SharedInventoryView(
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = if (isOut || isLow) PaletteRed else MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.weight(1.0f)
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(0.095f).padding(end = 6.dp)
                                     )
 
                                     // Reorder Threshold
@@ -3817,7 +3827,9 @@ fun SharedInventoryView(
                                         text = formattedThreshold,
                                         fontSize = 12.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.weight(1.2f)
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(0.125f).padding(end = 6.dp)
                                     )
 
                                     // Unit Cost
@@ -3826,12 +3838,14 @@ fun SharedInventoryView(
                                         fontSize = 12.5.sp,
                                         fontWeight = if (mat.costPrice > 0.0) FontWeight.Bold else FontWeight.Medium,
                                         color = MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.weight(1.0f)
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(0.08f).padding(end = 6.dp)
                                     )
 
                                     // Status Badge (Matching Android Surface)
                                     Box(
-                                        modifier = Modifier.weight(1.1f),
+                                        modifier = Modifier.weight(0.105f).padding(end = 4.dp),
                                         contentAlignment = Alignment.CenterStart
                                     ) {
                                         val statusText = when {
@@ -3855,6 +3869,8 @@ fun SharedInventoryView(
                                                 fontWeight = FontWeight.Bold,
                                                 color = Color.White,
                                                 textAlign = TextAlign.Center,
+                                                maxLines = 1,
+                                                softWrap = false,
                                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                             )
                                         }
@@ -3862,8 +3878,8 @@ fun SharedInventoryView(
 
                                     // Actions (Restock + Edit + Delete)
                                     Row(
-                                        modifier = Modifier.weight(1.0f),
-                                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                        modifier = Modifier.weight(0.125f),
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         IconButton(
@@ -11344,7 +11360,12 @@ fun SharedSettingsView(
 
                 // 6. Appearance
                 item {
-                    val modeText = if (selectedMode.name.contains("DARK")) "Dark" else "Light"
+                    val isSystemDark = isSystemInDarkTheme()
+                    val modeText = when (selectedMode) {
+                        PosModeOption.DARK -> "Dark"
+                        PosModeOption.LIGHT -> "Light"
+                        PosModeOption.SYSTEM -> if (isSystemDark) "Device Default (Dark)" else "Device Default (Light)"
+                    }
                     val accentText = selectedAccent.name.lowercase().split("_").joinToString(" ") { c -> c.replaceFirstChar { it.uppercase() } }
                     SettingsItemCard(
                         title = "Appearance",
