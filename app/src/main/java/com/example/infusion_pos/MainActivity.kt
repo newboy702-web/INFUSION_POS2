@@ -13138,26 +13138,29 @@ fun SettingsTab(
                     val isSel = (productSettingsCategoryFilter == catName)
                     val labelText = if (catName == "All") "All ($count)" else "$catName ($count)"
 
-                    FilterChip(
-                        selected = isSel,
+                    Surface(
                         onClick = { productSettingsCategoryFilter = catName },
-                        label = {
+                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                        color = if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                        border = BorderStroke(1.dp, if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .height((38 * uiScale).dp)
+                                .padding(horizontal = (14 * uiScale).dp)
+                        ) {
                             Text(
                                 text = labelText,
-                                fontSize = (12.5 * uiScale).sp,
-                                fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium
+                                fontSize = (13 * uiScale).sp,
+                                fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
+                                color = if (isSel) Color.White else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
                             )
-                        },
-                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
-                        modifier = Modifier.height((36 * uiScale).dp),
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primary,
-                            selectedLabelColor = Color.White,
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                            labelColor = MaterialTheme.colorScheme.onSurface
-                        ),
-                        border = null
-                    )
+                        }
+                    }
                 }
             }
 
