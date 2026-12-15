@@ -826,7 +826,7 @@ fun SharedPosScreen(
                     onLogout()
                 } else if (myCloudUser != null) {
                     activeUserSession = myCloudUser
-                    if (System.currentTimeMillis() >= inFlightThemeUntil && myCloudUser.themeAccent.isNotBlank()) {
+                    if (System.currentTimeMillis() >= inFlightThemeUntil && myCloudUser.themeAccent.isNotBlank() && myCloudUser.themeMode.isNotBlank()) {
                         val cloudAccent = parsePosAccentOption(myCloudUser.themeAccent)
                         val cloudMode = parsePosModeOption(myCloudUser.themeMode)
                         if (cloudAccent != selectedAccent) {
@@ -1290,7 +1290,7 @@ fun SharedPosScreen(
                                         showLogoutConfirmationDialog = true
                                     },
                                     colors = ButtonDefaults.buttonColors(containerColor = PaletteRed),
-                                    shape = RoundedCornerShape(6.dp),
+                                    shape = OneUiTokens.PillShape,
                                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
                                     modifier = Modifier.height(34.dp)
                                 ) {
@@ -2511,7 +2511,7 @@ fun SharedPosScreen(
                                         colors = ButtonDefaults.buttonColors(
                                             containerColor = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
                                         ),
-                                        shape = RoundedCornerShape(6.dp),
+                                        shape = OneUiTokens.PillShape,
                                         contentPadding = PaddingValues(2.dp),
                                         modifier = Modifier.weight(1f).height(40.dp)
                                     ) {
@@ -2601,7 +2601,7 @@ fun SharedPosScreen(
                                                         colors = ButtonDefaults.buttonColors(
                                                             containerColor = if (isExact) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface
                                                         ),
-                                                        shape = RoundedCornerShape(6.dp),
+                                                        shape = OneUiTokens.PillShape,
                                                         contentPadding = PaddingValues(2.dp),
                                                         modifier = Modifier.weight(1f).height(36.dp)
                                                     ) {
@@ -2760,7 +2760,7 @@ fun SharedPosScreen(
                         },
                         enabled = (selectedPaymentMethod != "Cash" && selectedPaymentMethod != "Split") || (cashTendered >= finalTotalDue && finalTotalDue > 0),
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                        shape = RoundedCornerShape(6.dp),
+                        shape = OneUiTokens.PillShape,
                         modifier = Modifier.height(44.dp)
                     ) {
                         Text("Confirm & Complete Order", fontWeight = FontWeight.Bold, fontSize = 14.sp)
@@ -5732,7 +5732,7 @@ fun SharedOrdersHistoryView(
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         OutlinedButton(
                                             onClick = { onPrintReceipt(order) },
-                                            shape = RoundedCornerShape(6.dp),
+                                            shape = OneUiTokens.PillShape,
                                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
                                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                                             modifier = Modifier.height(34.dp)
@@ -5744,7 +5744,7 @@ fun SharedOrdersHistoryView(
                                             Button(
                                                 onClick = { pendingVoidItem = order },
                                                 colors = ButtonDefaults.buttonColors(containerColor = PaletteRed),
-                                                shape = RoundedCornerShape(6.dp),
+                                                shape = OneUiTokens.PillShape,
                                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                                                 modifier = Modifier.height(34.dp)
                                             ) {
@@ -11121,7 +11121,7 @@ fun SharedSettingsView(
                                 shape = OneUiTokens.PillShape
                             ) {
                                 Text(
-                                    text = "Version 6.0.4",
+                                    text = "Version 6.0.5",
                                     fontSize = 12.5.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -11131,63 +11131,60 @@ fun SharedSettingsView(
                             }
                         }
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                        // Software Update Subpage Trigger Row (Single Clickable Element)
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
+                            shape = OneUiTokens.FocusBlockShape,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { settingsSubScreen = "SOFTWARE_UPDATE" }
                         ) {
-                            Button(
-                                onClick = { onShowNotification("Your Infusion POS software is up to date! (v6.0.4)") },
-                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                                shape = OneUiTokens.PillShape,
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                modifier = Modifier.weight(1f).height(42.dp)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    Icon(
-                                        painter = painterResource("drawable/cloud_sync.xml"),
-                                        contentDescription = "Cloud Update",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Text(
-                                        text = "Check Cloud Update",
-                                        fontSize = 12.sp,
-                                        color = Color.White,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1
-                                    )
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
+                                        shape = OneUiTokens.PillShape
+                                    ) {
+                                        Icon(
+                                            painter = painterResource("drawable/cloud_sync.xml"),
+                                            contentDescription = "Cloud Update",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier
+                                                .padding(8.dp)
+                                                .size(20.dp)
+                                        )
+                                    }
+                                    Column {
+                                        Text(
+                                            text = "Check Cloud Update",
+                                            fontSize = 13.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = "Open update subpage to check & download online releases",
+                                            fontSize = 11.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
                                 }
-                            }
 
-                            OutlinedButton(
-                                onClick = { onShowNotification("Local package selection opened.") },
-                                shape = OneUiTokens.PillShape,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                modifier = Modifier.weight(1f).height(42.dp)
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Icon(
-                                        painter = painterResource("drawable/folder_open.xml"),
-                                        contentDescription = "Browse Local Update",
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Text(
-                                        text = "Browse Local APK",
-                                        fontSize = 12.sp,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1
-                                    )
-                                }
+                                Icon(
+                                    painter = painterResource("drawable/arrow_back_new.xml"),
+                                    contentDescription = "Open Subpage",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
                             }
                         }
                     }
@@ -11267,6 +11264,281 @@ fun SharedSettingsView(
                         .height(48.dp)
                 ) {
                     Text("Done", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        "SOFTWARE_UPDATE" -> {
+            val updateScrollState = rememberScrollState()
+            val updateScope = rememberCoroutineScope()
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(updateScrollState)
+                    .touchAndMouseScrollable(updateScrollState, coroutineScope = updateScope)
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { settingsSubScreen = "ABOUT" }) {
+                        Icon(
+                            painter = painterResource("drawable/arrow_back_new.xml"),
+                            contentDescription = "Back",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Software Update", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                }
+
+                // Main Unified Software Update Hero Card
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    shape = OneUiTokens.FocusBlockShape,
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
+                            shape = CircleShape,
+                            modifier = Modifier.size(64.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    painter = painterResource("drawable/cloud_sync.xml"),
+                                    contentDescription = "Cloud Update",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(30.dp)
+                                )
+                            }
+                        }
+
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "Infusion Café POS",
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                shape = OneUiTokens.PillShape
+                            ) {
+                                Text(
+                                    text = "v6.0.5 (Build 17)",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+
+                        // Status Banner
+                        Surface(
+                            color = PaletteGreen.copy(alpha = 0.12f),
+                            shape = OneUiTokens.FocusBlockShape,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = "✓ Your Software is Up to Date",
+                                    fontSize = 14.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = PaletteGreen,
+                                    textAlign = TextAlign.Center
+                                )
+                                Text(
+                                    text = "You are running the latest official build of Infusion Café POS.",
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        }
+
+                        // Integrated Action Controls
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = { onShowNotification("Your Infusion POS software is up to date! (v6.0.5)") },
+                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                                shape = OneUiTokens.PillShape,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(46.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        painter = painterResource("drawable/cloud_sync.xml"),
+                                        contentDescription = "Check Updates",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = "Check Cloud Update",
+                                        fontSize = 13.5.sp,
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+
+                            TextButton(
+                                onClick = { onShowNotification("Local package selection opened.") },
+                                modifier = Modifier.align(Alignment.CenterHorizontally)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        painter = painterResource("drawable/folder_open.xml"),
+                                        contentDescription = "Browse Local APK",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = "Browse Local APK Package",
+                                        fontSize = 12.5.sp,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Minimalist Release Highlights Card
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    shape = OneUiTokens.FocusBlockShape,
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = "Release Highlights (v6.0.5)",
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+
+                        val changelogItems = listOf(
+                            "Enhanced One UI 6 design tokens & touch target accessibility",
+                            "Performance & memory optimizations for low-spec phones & tablets",
+                            "Real-time Firestore cloud synchronization & offline resilience",
+                            "Instant queue number tracking & VAT-exempt group meal calculation"
+                        )
+
+                        changelogItems.forEach { item ->
+                            Row(
+                                verticalAlignment = Alignment.Top,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
+                                    shape = CircleShape,
+                                    modifier = Modifier
+                                        .padding(top = 6.dp)
+                                        .size(6.dp)
+                                ) {}
+                                Text(
+                                    text = item,
+                                    fontSize = 12.5.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    lineHeight = 17.sp
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Minimalist System Info Card
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    shape = OneUiTokens.FocusBlockShape,
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Update Specifications",
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf(
+                                "Channel" to "Production Stable",
+                                "Package" to "com.example.infusion_pos",
+                                "Arch" to "ARM64 Universal"
+                            ).forEach { (label, value) ->
+                                Surface(
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                                    shape = OneUiTokens.PillShape,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Text(label, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Medium)
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Text(value, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Button(
+                    onClick = { settingsSubScreen = "ABOUT" },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                    shape = OneUiTokens.PillShape,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(46.dp)
+                ) {
+                    Text("Return to About", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }

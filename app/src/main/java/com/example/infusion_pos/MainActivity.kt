@@ -4591,6 +4591,7 @@ class MainActivity : ComponentActivity() {
             var selectedAccent by rememberSaveable(stateSaver = PosAccentOptionSaver) { mutableStateOf(prefsManager.getThemeAccent()) }
             var selectedMode by rememberSaveable(stateSaver = PosModeOptionSaver) { mutableStateOf(prefsManager.getThemeMode()) }
             var customAccentHex by rememberSaveable { mutableStateOf(prefsManager.getCustomAccentColorHex()) }
+            var inFlightThemeUntil by remember { mutableLongStateOf(0L) }
 
             InfusionCafe_POSTheme(accentOption = selectedAccent, modeOption = selectedMode, customAccentHex = customAccentHex) {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -4629,6 +4630,7 @@ class MainActivity : ComponentActivity() {
                                 prefsManager.setCustomAccentColorHex(hex)
                             },
                             onAccentChange = { accent ->
+                                inFlightThemeUntil = System.currentTimeMillis() + 8000L
                                 selectedAccent = accent
                                 prefsManager.saveThemePreferences(accent, selectedMode, uiScale, customAccentHex)
                                 val user = currentUser
@@ -4641,6 +4643,7 @@ class MainActivity : ComponentActivity() {
                             },
                             selectedMode = selectedMode,
                             onModeChange = { mode ->
+                                inFlightThemeUntil = System.currentTimeMillis() + 8000L
                                 selectedMode = mode
                                 prefsManager.saveThemePreferences(selectedAccent, mode, uiScale, customAccentHex)
                                 val user = currentUser
@@ -4650,7 +4653,8 @@ class MainActivity : ComponentActivity() {
                                     prefsManager.saveUserSession(updatedUser)
                                     dbHelper.updateUserTheme(user.id, selectedAccent, mode)
                                 }
-                            }
+                            },
+                            inFlightThemeUntil = inFlightThemeUntil
                         )
                     }
                 }
@@ -4804,7 +4808,8 @@ fun InfusionPosApp(
     onCustomAccentHexChange: (String) -> Unit = {},
     onAccentChange: (PosAccentOption) -> Unit,
     selectedMode: PosModeOption,
-    onModeChange: (PosModeOption) -> Unit
+    onModeChange: (PosModeOption) -> Unit,
+    inFlightThemeUntil: Long = 0L
 ) {
     val context = LocalContext.current
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
@@ -5092,7 +5097,7 @@ fun InfusionPosApp(
                         }
                     }
                     val myCloudUser = cloudUsers.find { it.username.equals(currentActiveUser.username, ignoreCase = true) }
-                    if (myCloudUser != null && myCloudUser.themeAccent.isNotBlank()) {
+                    if (myCloudUser != null && System.currentTimeMillis() >= inFlightThemeUntil && myCloudUser.themeAccent.isNotBlank() && myCloudUser.themeMode.isNotBlank()) {
                         val cloudAccent = parsePosAccentOption(myCloudUser.themeAccent)
                         val cloudMode = parsePosModeOption(myCloudUser.themeMode)
                         if (cloudAccent != currentAccentState) {
@@ -5257,6 +5262,7 @@ fun InfusionPosApp(
                     "SYSTEM_VIBRATION", "HAPTIC_TRIGGERS" -> "System Vibration"
                     "MULTI_DEVICE_ALERTS" -> "Multi-Device Order Alerts"
                     "ABOUT" -> "About"
+                    "SOFTWARE_UPDATE" -> "Software Update"
                     else -> "Settings"
                 }
             } else {
@@ -5296,6 +5302,7 @@ fun InfusionPosApp(
                     "COLOR_PICKER" -> "APPEARANCE"
                     "PRINTER", "CLOUD_SYNC" -> "CONNECTIONS"
                     "CATEGORIES", "PRODUCTS" -> "PRODUCT_HUB"
+                    "SOFTWARE_UPDATE" -> "ABOUT"
                     "PRODUCT_HUB" -> "MAIN"
                     "CONNECTIONS" -> "MAIN"
                     "SOUND_SELECTION", "NOTIFICATION_VIBRATION", "SYSTEM_VIBRATION", "HAPTIC_TRIGGERS", "MULTI_DEVICE_ALERTS" -> "NOTIFICATION_SOUND"
@@ -7134,8 +7141,8 @@ fun InfusionPosApp(
                         containerColor = MaterialTheme.colorScheme.primary,
                         disabledContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
                     ),
-                    shape = RoundedCornerShape(6.dp),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                    contentPadding = PaddingValues(horizontal = 24.dp, vertical = 10.dp)
                 ) {
                     Text("Confirm & Pay", fontSize = (13.5 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold)
                 }
@@ -7379,7 +7386,7 @@ fun InventoryItemsTab(
                                         }
                                     }
                                 } else {
-                                    items(displayedMaterials) { mat ->
+                                    items(displayedMaterials, key = { it.id }, contentType = { "material_row" }) { mat ->
                                         val isOutOfStock = mat.stock <= 0.0
                                         val isLowStock = mat.stock <= mat.minStockAlert
 
@@ -8311,7 +8318,7 @@ fun RecipeBOMTab(
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy((12 * uiScale).dp)
                 ) {
-                    items(groupedProducts, key = { it.first }) { (categoryName, catProducts) ->
+                    items(groupedProducts, key = { it.first }, contentType = { "recipe_category_card" }) { (categoryName, catProducts) ->
                         val isCatExpanded = expandedCategories[categoryName] ?: recipeSearchQuery.isNotBlank()
                         val catRecipeCount = catProducts.sumOf { prod -> recipeBOM.count { it.productId == prod.id } }
 
@@ -8673,7 +8680,7 @@ fun RecipeBOMTab(
                             }
                         } else {
                             LazyColumn(modifier = Modifier.fillMaxSize().padding(4.dp)) {
-                                items(filteredMaterials) { mat ->
+                                items(filteredMaterials, key = { it.id }, contentType = { "select_material_row" }) { mat ->
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -9104,7 +9111,7 @@ fun PosCheckoutTab(
                                 }
                             }
 
-                            items(cartItems) { item ->
+                            items(cartItems, key = { "${it.id}_${it.variant}" }, contentType = { "cart_item_row" }) { item ->
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -9293,7 +9300,7 @@ fun PosCheckoutTab(
                         }
                     }
 
-                    val groupedMenu = filteredProducts.groupBy { it.category }.toList()
+                    val groupedMenu = remember(filteredProducts) { filteredProducts.groupBy { it.category }.toList() }
 
                     LazyColumn(
                         modifier = Modifier
@@ -9301,7 +9308,7 @@ fun PosCheckoutTab(
                             .weight(1f),
                         verticalArrangement = Arrangement.spacedBy((6 * uiScale).dp)
                     ) {
-                        items(groupedMenu) { (categoryName, items) ->
+                        items(groupedMenu, key = { it.first }, contentType = { "menu_category_group" }) { (categoryName, items) ->
                             val isDark = when (selectedMode) {
                                 PosModeOption.DARK -> true
                                 PosModeOption.LIGHT -> false
@@ -9498,7 +9505,7 @@ fun PosCheckoutTab(
 
                         Spacer(modifier = Modifier.height((4 * uiScale).dp))
 
-                        val groupedMenu = filteredProducts.groupBy { it.category }.toList()
+                        val groupedMenu = remember(filteredProducts) { filteredProducts.groupBy { it.category }.toList() }
 
                         LazyColumn(
                             modifier = Modifier
@@ -9506,7 +9513,7 @@ fun PosCheckoutTab(
                                 .weight(1f),
                             verticalArrangement = Arrangement.spacedBy((6 * uiScale).dp)
                         ) {
-                            items(groupedMenu) { (categoryName, items) ->
+                            items(groupedMenu, key = { it.first }, contentType = { "menu_category_group" }) { (categoryName, items) ->
                                 val isDark = when (selectedMode) {
                                     PosModeOption.DARK -> true
                                     PosModeOption.LIGHT -> false
@@ -9653,7 +9660,7 @@ fun PosCheckoutTab(
 
                             Box(modifier = Modifier.fillMaxWidth().weight(1f).padding(vertical = (2 * uiScale).dp)) {
                                 LazyColumn(modifier = Modifier.fillMaxSize()) {
-                                    items(cartItems) { item ->
+                                    items(cartItems, key = { "${it.id}_${it.variant}" }, contentType = { "checkout_cart_item" }) { item ->
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -9975,7 +9982,7 @@ fun PendingTabsView(
                     }
                 }
             } else {
-                items(pendingOrders, key = { it.id }) { order ->
+                items(pendingOrders, key = { it.id }, contentType = { "pending_order_card" }) { order ->
                     val orderItems = remember(order) { parsePendingOrderItems(order, productList) }
                     val (formattedTime, elapsedTime) = remember(order.timestamp, currentTimeMillis) { formatOrderTimeAndElapsed(order.timestamp, currentTimeMillis) }
 
@@ -10752,7 +10759,7 @@ fun OrderHistoryView(
                             }
                         }
 
-                        items(groupRecords, key = { it.id }) { record ->
+                        items(groupRecords, key = { it.id }, contentType = { "order_history_record" }) { record ->
                             val historyOrderItems = remember(record.itemsSummary) { parseHistoryOrderItems(record.itemsSummary) }
 
                             Card(
@@ -11831,11 +11838,18 @@ fun SettingsTab(
                     throw IllegalStateException("Update package file is invalid or empty.")
                 }
                 if (!context.packageManager.canRequestPackageInstalls()) {
-                    val permissionIntent = Intent(
-                        android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                        Uri.parse("package:${context.packageName}")
-                    )
-                    context.startActivity(permissionIntent)
+                    try {
+                        val permissionIntent = Intent(
+                            android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                            Uri.parse("package:${context.packageName}")
+                        )
+                        context.startActivity(permissionIntent)
+                    } catch (_: Exception) {
+                        try {
+                            val fallbackIntent = Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS)
+                            context.startActivity(fallbackIntent)
+                        } catch (_: Exception) {}
+                    }
                     Toast.makeText(context, "⚠️ Please allow 'Install unknown apps' permission then retry.", Toast.LENGTH_LONG).show()
                 } else {
                     val installUri = FileProvider.getUriForFile(
@@ -13198,7 +13212,7 @@ fun SettingsTab(
                 modifier = Modifier.fillMaxSize().weight(1f),
                 verticalArrangement = Arrangement.spacedBy((6 * uiScale).dp)
             ) {
-                items(filteredSettingsProducts) { prod ->
+                items(filteredSettingsProducts, key = { it.id }, contentType = { "settings_product_row" }) { prod ->
                     Card(
                         shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
@@ -15203,7 +15217,7 @@ fun SettingsTab(
                 .padding((16 * uiScale).dp),
             verticalArrangement = Arrangement.spacedBy((16 * uiScale).dp)
         ) {
-            // Focus Block 1: Application Information
+            // Focus Block 1: Application Information & Software Update Entry
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
@@ -15211,7 +15225,7 @@ fun SettingsTab(
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding((16 * uiScale).dp), verticalArrangement = Arrangement.spacedBy((10 * uiScale).dp)) {
+                Column(modifier = Modifier.padding((16 * uiScale).dp), verticalArrangement = Arrangement.spacedBy((12 * uiScale).dp)) {
                     Text("Application Information", fontSize = (16 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                     Text("• Application Name: Infusion Café POS", fontSize = (13 * uiScale).sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
 
@@ -15235,285 +15249,61 @@ fun SettingsTab(
                         }
                     }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    // Software Update Subpage Trigger Row
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
+                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { settingsSubScreen = "SOFTWARE_UPDATE" }
                     ) {
-                        Button(
-                            onClick = {
-                                if (!isCheckingUpdate && !isDownloadingUpdate) {
-                                    isCheckingUpdate = true
-                                    updateStatusText = "Checking..."
-                                    coroutineScope.launch {
-                                        try {
-                                            val currentVersionCode = try {
-                                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                                                    context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode
-                                                } else {
-                                                    @Suppress("DEPRECATION")
-                                                    context.packageManager.getPackageInfo(context.packageName, 0).versionCode.toLong()
-                                                }
-                                            } catch (_: Exception) {
-                                                12L
-                                            }
-
-                                            val updateUrlStr = prefsManager.getUpdateUrl()
-                                            val (remoteVersionCode, remoteVersionName, apkUrl) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                                val url = java.net.URL(updateUrlStr)
-                                                val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
-                                                    connectTimeout = 10000
-                                                    readTimeout = 10000
-                                                    requestMethod = "GET"
-                                                    setRequestProperty("Accept", "application/json")
-                                                }
-                                                val code = conn.responseCode
-                                                if (code != 200) {
-                                                    throw Exception("Server returned HTTP $code")
-                                                }
-                                                val jsonStr = conn.inputStream.bufferedReader().use { it.readText() }
-                                                val jsonObj = org.json.JSONObject(jsonStr)
-                                                Triple(
-                                                    jsonObj.optLong("versionCode", jsonObj.optLong("version_code", 0L)),
-                                                    jsonObj.optString("versionName", jsonObj.optString("version_name", "")),
-                                                    jsonObj.optString("apkUrl", jsonObj.optString("apk_url", ""))
-                                                )
-                                            }
-
-                                            if (remoteVersionCode > currentVersionCode) {
-                                                if (apkUrl.isBlank()) {
-                                                    throw Exception("No APK URL provided in version.json")
-                                                }
-                                                if (!apkUrl.lowercase(java.util.Locale.ROOT).startsWith("https://")) {
-                                                    throw SecurityException("Insecure HTTP update URL rejected. Update downloads must use HTTPS.")
-                                                }
-                                                isCheckingUpdate = false
-                                                isDownloadingUpdate = true
-                                                updateDownloadProgress = 0f
-                                                updateDownloadDetails = null
-                                                updateStatusText = "Downloading update..."
-
-                                                val cacheFile = java.io.File(context.cacheDir, "update.apk")
-                                                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                                    val apkConn = (java.net.URL(apkUrl).openConnection() as java.net.HttpURLConnection).apply {
-                                                        connectTimeout = 15000
-                                                        readTimeout = 60000
-                                                        setRequestProperty("Accept-Encoding", "identity")
-                                                    }
-                                                    if (apkConn.responseCode != 200) {
-                                                        throw Exception("Server returned HTTP ${apkConn.responseCode} while downloading APK")
-                                                    }
-                                                    val contentLength = apkConn.contentLengthLong
-
-                                                    apkConn.inputStream.use { input ->
-                                                        java.io.FileOutputStream(cacheFile).use { output ->
-                                                            val buffer = ByteArray(8192)
-                                                            var totalRead = 0L
-                                                            var bytesRead: Int
-                                                            var lastUIUpdateMs = 0L
-
-                                                            while (input.read(buffer).also { bytesRead = it } != -1) {
-                                                                output.write(buffer, 0, bytesRead)
-                                                                totalRead += bytesRead
-
-                                                                val now = System.currentTimeMillis()
-                                                                if (now - lastUIUpdateMs > 100 || (contentLength > 0L && totalRead == contentLength)) {
-                                                                    lastUIUpdateMs = now
-                                                                    if (contentLength > 0L) {
-                                                                        val progress = (totalRead.toFloat() / contentLength.toFloat()).coerceIn(0f, 1f)
-                                                                        val percent = (progress * 100).toInt()
-                                                                        val downloadedMb = String.format(java.util.Locale.US, "%.1f", totalRead / (1024f * 1024f))
-                                                                        val totalMb = String.format(java.util.Locale.US, "%.1f", contentLength / (1024f * 1024f))
-                                                                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-                                                                            updateDownloadProgress = progress
-                                                                            updateDownloadDetails = "$downloadedMb MB / $totalMb MB ($percent%)"
-                                                                            updateStatusText = "Downloading update ($percent%)..."
-                                                                        }
-                                                                    } else {
-                                                                        val downloadedMb = String.format(java.util.Locale.US, "%.1f", totalRead / (1024f * 1024f))
-                                                                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-                                                                            updateDownloadDetails = "$downloadedMb MB downloaded"
-                                                                            updateStatusText = "Downloading update ($downloadedMb MB)..."
-                                                                        }
-                                                                    }
-                                                                }
-                                                            }
-                                                        }
-                                                    }
-                                                }
-
-                                                if (!cacheFile.exists() || cacheFile.length() <= 0L) {
-                                                    throw IllegalStateException("Downloaded APK file is empty or corrupted.")
-                                                }
-
-                                                isDownloadingUpdate = false
-                                                updateStatusText = "Up to date"
-                                                launchApkInstallerFile(cacheFile)
-                                            } else {
-                                                isCheckingUpdate = false
-                                                updateStatusText = "Up to date"
-                                            }
-                                        } catch (e: Exception) {
-                                            isCheckingUpdate = false
-                                            isDownloadingUpdate = false
-                                            updateStatusText = "Error: ${e.message ?: "Failed to check update"}. Fallback to local file picker."
-                                        }
-                                    }
-                                }
-                            },
-                            enabled = !isCheckingUpdate && !isDownloadingUpdate,
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
-                            contentPadding = PaddingValues(horizontal = (10 * uiScale).dp, vertical = (6 * uiScale).dp),
-                            modifier = Modifier.weight(1f).height((42 * uiScale).dp)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = (14 * uiScale).dp, vertical = (12 * uiScale).dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy((6 * uiScale).dp)
+                                horizontalArrangement = Arrangement.spacedBy((10 * uiScale).dp)
                             ) {
-                                if (isCheckingUpdate || isDownloadingUpdate) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size((14 * uiScale).dp),
-                                        color = Color.White,
-                                        strokeWidth = 2.dp
-                                    )
-                                } else {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
+                                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
+                                ) {
                                     Icon(
                                         painter = painterResource(id = R.drawable.cloud_sync),
                                         contentDescription = "Cloud Update",
-                                        tint = Color.White,
-                                        modifier = Modifier.size((16 * uiScale).dp)
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier
+                                            .padding((8 * uiScale).dp)
+                                            .size((20 * uiScale).dp)
                                     )
                                 }
-                                Text(
-                                    text = when {
-                                        isCheckingUpdate -> "Checking..."
-                                        isDownloadingUpdate -> "Downloading ${(updateDownloadProgress * 100).toInt().coerceIn(0, 100)}%"
-                                        else -> "Check Cloud Update"
-                                    },
-                                    fontSize = (11 * uiScale).sp,
-                                    color = Color.White,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1
-                                )
-                            }
-                        }
-
-                        OutlinedButton(
-                            onClick = {
-                                try {
-                                    pickApkLauncher.launch("application/vnd.android.package-archive")
-                                } catch (_: Exception) {
-                                    pickApkLauncher.launch("*/*")
-                                }
-                            },
-                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
-                            contentPadding = PaddingValues(horizontal = (10 * uiScale).dp, vertical = (6 * uiScale).dp),
-                            modifier = Modifier.weight(1f).height((42 * uiScale).dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy((6 * uiScale).dp)
-                            ) {
-                                Icon(
-                                    painter = painterResource(id = R.drawable.folder_open),
-                                    contentDescription = "Browse Local Update",
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size((16 * uiScale).dp)
-                                )
-                                Text(
-                                    text = "Browse Local APK",
-                                    fontSize = (11 * uiScale).sp,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1
-                                )
-                            }
-                        }
-                    }
-
-                    if (isDownloadingUpdate) {
-                        Card(
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
-                            ),
-                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
-                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = (8 * uiScale).dp)
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(horizontal = (14 * uiScale).dp, vertical = (10 * uiScale).dp),
-                                verticalArrangement = Arrangement.spacedBy((6 * uiScale).dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy((6 * uiScale).dp)
-                                    ) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size((14 * uiScale).dp),
-                                            color = MaterialTheme.colorScheme.primary,
-                                            strokeWidth = 2.dp
-                                        )
-                                        Text(
-                                            text = "Downloading Cloud Update...",
-                                            fontSize = (12 * uiScale).sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                    }
-
+                                Column {
                                     Text(
-                                        text = "${(updateDownloadProgress * 100).toInt().coerceIn(0, 100)}%",
-                                        fontSize = (13 * uiScale).sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = MaterialTheme.colorScheme.primary
+                                        text = "Check Cloud Update",
+                                        fontSize = (13.5 * uiScale).sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
                                     )
-                                }
-
-                                LinearProgressIndicator(
-                                    progress = { updateDownloadProgress.coerceIn(0f, 1f) },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height((8 * uiScale).dp)
-                                        .clip(com.example.infusion_pos.shared.theme.OneUiTokens.PillShape),
-                                    color = MaterialTheme.colorScheme.primary,
-                                    trackColor = MaterialTheme.colorScheme.surfaceVariant
-                                )
-
-                                updateDownloadDetails?.let { details ->
                                     Text(
-                                        text = details,
+                                        text = "Open update subpage to check & download online releases",
                                         fontSize = (11 * uiScale).sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.align(Alignment.End)
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }
-                        }
-                    }
 
-                    updateStatusText?.let { status ->
-                        val statusColor = when {
-                            status.startsWith("Error", ignoreCase = true) -> PaletteRed
-                            status.equals("Up to date", ignoreCase = true) -> MaterialTheme.colorScheme.primary
-                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                            Icon(
+                                painter = painterResource(id = R.drawable.expand),
+                                contentDescription = "Open Subpage",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size((22 * uiScale).dp)
+                            )
                         }
-                        Text(
-                            text = "Status: $status",
-                            fontSize = (12 * uiScale).sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = statusColor,
-                            modifier = Modifier.padding(top = (2 * uiScale).dp)
-                        )
                     }
                 }
             }
@@ -15582,17 +15372,474 @@ fun SettingsTab(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(top = (4 * uiScale).dp)
             )
+        }
+    } else if (settingsSubScreen == "SOFTWARE_UPDATE") {
+        fun runCloudUpdateCheck() {
+            if (!isCheckingUpdate && !isDownloadingUpdate) {
+                isCheckingUpdate = true
+                updateStatusText = "Checking..."
+                coroutineScope.launch {
+                    try {
+                        val currentVersionCode = try {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                                context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode
+                            } else {
+                                @Suppress("DEPRECATION")
+                                context.packageManager.getPackageInfo(context.packageName, 0).versionCode.toLong()
+                            }
+                        } catch (_: Exception) {
+                            12L
+                        }
+
+                        val updateUrlStr = prefsManager.getUpdateUrl()
+                        val cacheBustedUrl = if (updateUrlStr.contains("?")) "$updateUrlStr&t=${System.currentTimeMillis()}" else "$updateUrlStr?t=${System.currentTimeMillis()}"
+                        val (remoteVersionCode, remoteVersionName, apkUrl) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            val url = java.net.URL(cacheBustedUrl)
+                            val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
+                                connectTimeout = 10000
+                                readTimeout = 10000
+                                requestMethod = "GET"
+                                setRequestProperty("Accept", "application/json")
+                                setRequestProperty("Cache-Control", "no-cache, no-store, must-revalidate")
+                                setRequestProperty("Pragma", "no-cache")
+                            }
+                            val code = conn.responseCode
+                            if (code != 200) {
+                                throw Exception("Server returned HTTP $code")
+                            }
+                            val jsonStr = conn.inputStream.bufferedReader().use { it.readText() }
+                            val jsonObj = org.json.JSONObject(jsonStr)
+                            Triple(
+                                jsonObj.optLong("versionCode", jsonObj.optLong("version_code", 0L)),
+                                jsonObj.optString("versionName", jsonObj.optString("version_name", "")),
+                                jsonObj.optString("apkUrl", jsonObj.optString("apk_url", ""))
+                            )
+                        }
+
+                        if (remoteVersionCode > currentVersionCode) {
+                            if (apkUrl.isBlank()) {
+                                throw Exception("No APK URL provided in version.json")
+                            }
+                            if (!apkUrl.lowercase(java.util.Locale.ROOT).startsWith("https://")) {
+                                throw SecurityException("Insecure HTTP update URL rejected. Update downloads must use HTTPS.")
+                            }
+                            isCheckingUpdate = false
+                            isDownloadingUpdate = true
+                            updateDownloadProgress = 0f
+                            updateDownloadDetails = null
+                            updateStatusText = "Downloading update..."
+
+                            val apkFileName = "Infusion_POS_v${remoteVersionName.ifBlank { "6.0.4" }}.apk"
+                            val publicDownloadsDir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
+                            val externalFilesDir = context.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS) ?: context.externalCacheDir ?: context.cacheDir
+                            val primaryApkFile = try {
+                                if (!publicDownloadsDir.exists()) publicDownloadsDir.mkdirs()
+                                java.io.File(publicDownloadsDir, apkFileName)
+                            } catch (_: Exception) {
+                                java.io.File(externalFilesDir, apkFileName)
+                            }
+                            val cacheFile = java.io.File(context.cacheDir, "update.apk")
+                            val secondaryApkFile = java.io.File(externalFilesDir, apkFileName)
+
+                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                val apkConn = (java.net.URL(apkUrl).openConnection() as java.net.HttpURLConnection).apply {
+                                    connectTimeout = 15000
+                                    readTimeout = 60000
+                                    setRequestProperty("Accept-Encoding", "identity")
+                                }
+                                if (apkConn.responseCode != 200) {
+                                    throw Exception("Server returned HTTP ${apkConn.responseCode} while downloading APK")
+                                }
+                                val contentLength = apkConn.contentLengthLong
+
+                                apkConn.inputStream.use { input ->
+                                    val fosPrimary = try { java.io.FileOutputStream(primaryApkFile) } catch (_: Exception) { null }
+                                    val fosSecondary = try { java.io.FileOutputStream(secondaryApkFile) } catch (_: Exception) { null }
+                                    val fosCache = java.io.FileOutputStream(cacheFile)
+
+                                    try {
+                                        val buffer = ByteArray(8192)
+                                        var totalRead = 0L
+                                        var bytesRead: Int
+                                        var lastUIUpdateMs = 0L
+
+                                        while (input.read(buffer).also { bytesRead = it } != -1) {
+                                            fosPrimary?.write(buffer, 0, bytesRead)
+                                            fosSecondary?.write(buffer, 0, bytesRead)
+                                            fosCache.write(buffer, 0, bytesRead)
+                                            totalRead += bytesRead
+
+                                            val now = System.currentTimeMillis()
+                                            if (now - lastUIUpdateMs > 100 || (contentLength > 0L && totalRead == contentLength)) {
+                                                lastUIUpdateMs = now
+                                                if (contentLength > 0L) {
+                                                    val progress = (totalRead.toFloat() / contentLength.toFloat()).coerceIn(0f, 1f)
+                                                    val percent = (progress * 100).toInt()
+                                                    val downloadedMb = String.format(java.util.Locale.US, "%.1f", totalRead / (1024f * 1024f))
+                                                    val totalMb = String.format(java.util.Locale.US, "%.1f", contentLength / (1024f * 1024f))
+                                                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                                        updateDownloadProgress = progress
+                                                        updateDownloadDetails = "$downloadedMb MB / $totalMb MB ($percent%)"
+                                                        updateStatusText = "Downloading update ($percent%)..."
+                                                    }
+                                                } else {
+                                                    val downloadedMb = String.format(java.util.Locale.US, "%.1f", totalRead / (1024f * 1024f))
+                                                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                                        updateDownloadDetails = "$downloadedMb MB downloaded"
+                                                        updateStatusText = "Downloading update ($downloadedMb MB)..."
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    } finally {
+                                        fosPrimary?.close()
+                                        fosSecondary?.close()
+                                        fosCache.close()
+                                    }
+                                }
+                            }
+
+                            val finalInstallerFile = when {
+                                primaryApkFile.exists() && primaryApkFile.length() > 0L -> primaryApkFile
+                                secondaryApkFile.exists() && secondaryApkFile.length() > 0L -> secondaryApkFile
+                                cacheFile.exists() && cacheFile.length() > 0L -> cacheFile
+                                else -> throw IllegalStateException("Downloaded APK file is empty or corrupted.")
+                            }
+
+                            isDownloadingUpdate = false
+                            updateStatusText = "Up to date"
+                            onShowNotification("✅ APK downloaded & saved to Downloads: $apkFileName")
+                            launchApkInstallerFile(finalInstallerFile)
+                        } else {
+                            isCheckingUpdate = false
+                            updateStatusText = "Up to date"
+                        }
+                    } catch (e: Exception) {
+                        isCheckingUpdate = false
+                        isDownloadingUpdate = false
+                        updateStatusText = "Error: ${e.message ?: "Failed to check update"}. Fallback to local file picker."
+                    }
+                }
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding((16 * uiScale).dp),
+            verticalArrangement = Arrangement.spacedBy((14 * uiScale).dp)
+        ) {
+            // Main Unified Software Update Hero Card
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding((20 * uiScale).dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy((14 * uiScale).dp)
+                ) {
+                    // App Icon Avatar Badge
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
+                        shape = CircleShape,
+                        modifier = Modifier.size((64 * uiScale).dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            if (isCheckingUpdate || isDownloadingUpdate) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size((28 * uiScale).dp),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    strokeWidth = 3.dp
+                                )
+                            } else {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.cloud_sync),
+                                    contentDescription = "Software Update",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size((30 * uiScale).dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy((4 * uiScale).dp)
+                    ) {
+                        Text(
+                            text = "Infusion Café POS",
+                            fontSize = (18 * uiScale).sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
+                        ) {
+                            Text(
+                                text = "Installed Version: v$versionName",
+                                fontSize = (11.5 * uiScale).sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = (12 * uiScale).dp, vertical = (4 * uiScale).dp)
+                            )
+                        }
+                    }
+
+                    val statusText = when {
+                        isCheckingUpdate -> "Checking for updates..."
+                        isDownloadingUpdate -> "Downloading update package..."
+                        updateStatusText?.startsWith("Error", ignoreCase = true) == true -> "Update Check Failed"
+                        else -> "✓ Your Software is Up to Date"
+                    }
+                    val statusSub = when {
+                        isCheckingUpdate -> "Connecting to secure update repository..."
+                        isDownloadingUpdate -> updateDownloadDetails ?: "Downloading package..."
+                        updateStatusText?.startsWith("Error", ignoreCase = true) == true -> updateStatusText ?: "Error checking updates"
+                        else -> "You are running the latest official build of Infusion Café POS."
+                    }
+                    val statusBg = when {
+                        isCheckingUpdate || isDownloadingUpdate -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+                        updateStatusText?.startsWith("Error", ignoreCase = true) == true -> PaletteRed.copy(alpha = 0.12f)
+                        else -> PaletteGreen.copy(alpha = 0.12f)
+                    }
+                    val statusContentColor = when {
+                        isCheckingUpdate || isDownloadingUpdate -> MaterialTheme.colorScheme.primary
+                        updateStatusText?.startsWith("Error", ignoreCase = true) == true -> PaletteRed
+                        else -> PaletteGreen
+                    }
+
+                    Surface(
+                        color = statusBg,
+                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = (16 * uiScale).dp, vertical = (12 * uiScale).dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy((4 * uiScale).dp)
+                        ) {
+                            Text(
+                                text = statusText,
+                                fontSize = (14.5 * uiScale).sp,
+                                fontWeight = FontWeight.Bold,
+                                color = statusContentColor,
+                                textAlign = TextAlign.Center
+                            )
+                            Text(
+                                text = statusSub,
+                                fontSize = (12 * uiScale).sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
+                            )
+
+                            if (isDownloadingUpdate) {
+                                Spacer(modifier = Modifier.height((6 * uiScale).dp))
+                                LinearProgressIndicator(
+                                    progress = { updateDownloadProgress.coerceIn(0f, 1f) },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height((8 * uiScale).dp)
+                                        .clip(com.example.infusion_pos.shared.theme.OneUiTokens.PillShape),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    trackColor = MaterialTheme.colorScheme.surfaceVariant
+                                )
+                            }
+                        }
+                    }
+
+                    // Primary Action Controls Inside Hero Card
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy((8 * uiScale).dp)
+                    ) {
+                        Button(
+                            onClick = { runCloudUpdateCheck() },
+                            enabled = !isCheckingUpdate && !isDownloadingUpdate,
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height((46 * uiScale).dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp)
+                            ) {
+                                if (isCheckingUpdate || isDownloadingUpdate) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size((16 * uiScale).dp),
+                                        color = Color.White,
+                                        strokeWidth = 2.dp
+                                    )
+                                } else {
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.cloud_sync),
+                                        contentDescription = "Check Updates",
+                                        tint = Color.White,
+                                        modifier = Modifier.size((18 * uiScale).dp)
+                                    )
+                                }
+                                Text(
+                                    text = when {
+                                        isCheckingUpdate -> "Checking Cloud Repository..."
+                                        isDownloadingUpdate -> "Downloading Update..."
+                                        else -> "Check Cloud Update"
+                                    },
+                                    fontSize = (13.5 * uiScale).sp,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+
+                        TextButton(
+                            onClick = {
+                                try {
+                                    pickApkLauncher.launch("application/vnd.android.package-archive")
+                                } catch (_: Exception) {
+                                    pickApkLauncher.launch("*/*")
+                                }
+                            },
+                            modifier = Modifier.align(Alignment.CenterHorizontally)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy((6 * uiScale).dp)
+                            ) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.folder_open),
+                                    contentDescription = "Browse Local APK",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size((16 * uiScale).dp)
+                                )
+                                Text(
+                                    text = "Browse Local APK Package",
+                                    fontSize = (12.5 * uiScale).sp,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Clean Minimalist Release Highlights Card
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding((16 * uiScale).dp),
+                    verticalArrangement = Arrangement.spacedBy((10 * uiScale).dp)
+                ) {
+                    Text(
+                        text = "Release Highlights (v$versionName)",
+                        fontSize = (14.5 * uiScale).sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+
+                    val changelogItems = listOf(
+                        "Enhanced One UI 6 design tokens & touch target accessibility",
+                        "Performance & memory optimizations for low-spec phones & tablets",
+                        "Real-time Firestore cloud synchronization & offline resilience",
+                        "Instant queue number tracking & VAT-exempt group meal calculation"
+                    )
+
+                    changelogItems.forEach { item ->
+                        Row(
+                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.spacedBy((10 * uiScale).dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
+                                shape = CircleShape,
+                                modifier = Modifier
+                                    .padding(top = (6 * uiScale).dp)
+                                    .size((6 * uiScale).dp)
+                            ) {}
+                            Text(
+                                text = item,
+                                fontSize = (12.5 * uiScale).sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                lineHeight = (17 * uiScale).sp
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Minimalist System Info Grid Card
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding((16 * uiScale).dp),
+                    verticalArrangement = Arrangement.spacedBy((8 * uiScale).dp)
+                ) {
+                    Text(
+                        text = "Update Specifications",
+                        fontSize = (14.5 * uiScale).sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp)
+                    ) {
+                        listOf(
+                            "Channel" to "Production Stable",
+                            "Package" to "com.example.infusion_pos",
+                            "Arch" to "ARM64 Universal"
+                        ).forEach { (label, value) ->
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                                shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = (10 * uiScale).dp, vertical = (8 * uiScale).dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(label, fontSize = (10 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Medium)
+                                    Spacer(modifier = Modifier.height((2 * uiScale).dp))
+                                    Text(value, fontSize = (11 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
 
             Button(
-                onClick = { settingsSubScreen = "MAIN" },
+                onClick = { settingsSubScreen = "ABOUT" },
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                 shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height((48 * uiScale).dp)
-                    .shadow(elevation = (2 * uiScale).dp, shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape)
+                    .height((46 * uiScale).dp)
             ) {
-                Text("Done", color = Color.White, fontSize = (15 * uiScale).sp, fontWeight = FontWeight.Bold)
+                Text("Return to About", color = Color.White, fontSize = (14 * uiScale).sp, fontWeight = FontWeight.Bold)
             }
         }
     } else if (settingsSubScreen == "RECYCLE_BIN") {
@@ -15735,7 +15982,7 @@ fun SettingsTab(
                                 }
                             }
                         } else {
-                            items(deletedProducts) { prod ->
+                            items(deletedProducts, key = { it.id }, contentType = { "deleted_product" }) { prod ->
                                 Card(
                                     shape = OneUiTokens.FocusBlockShape,
                                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -15797,7 +16044,7 @@ fun SettingsTab(
                                 }
                             }
                         } else {
-                            items(deletedCategories) { cat ->
+                            items(deletedCategories, key = { it.id }, contentType = { "deleted_category" }) { cat ->
                                 Card(
                                     shape = OneUiTokens.FocusBlockShape,
                                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -15855,7 +16102,7 @@ fun SettingsTab(
                                 }
                             }
                         } else {
-                            items(deletedMaterials) { mat ->
+                            items(deletedMaterials, key = { it.id }, contentType = { "deleted_material" }) { mat ->
                                 Card(
                                     shape = OneUiTokens.FocusBlockShape,
                                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -15917,7 +16164,7 @@ fun SettingsTab(
                                 }
                             }
                         } else {
-                            items(deletedOrders) { order ->
+                            items(deletedOrders, key = { it.id }, contentType = { "deleted_order" }) { order ->
                                 Card(
                                     shape = OneUiTokens.FocusBlockShape,
                                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),

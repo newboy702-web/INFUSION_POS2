@@ -1095,7 +1095,8 @@ fun SharedPosScreen(
                             showPayDialog = false
                         },
                         enabled = (selectedPaymentMethod != "Cash" && selectedPaymentMethod != "Split") || (cashTendered >= finalTotalDue && finalTotalDue > 0),
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                        shape = OneUiTokens.PillShape
                     ) {
                         Text("Confirm & Complete Order", fontWeight = FontWeight.Bold)
                     }
@@ -4118,7 +4119,7 @@ fun SharedSettingsView(
                 item {
                     SettingsItemCard(
                         title = "About",
-                        subtitle = "Version 6.0.4",
+                        subtitle = "Version 6.0.5",
                         iconVector = Icons.Default.Info,
                         iconColor = Color(0xFF546E7A),
                         onClick = { settingsSubScreen = "ABOUT" }
