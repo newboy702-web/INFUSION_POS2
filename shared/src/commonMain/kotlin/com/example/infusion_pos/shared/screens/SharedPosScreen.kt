@@ -4108,7 +4108,7 @@ fun SharedSettingsView(
                 item {
                     SettingsItemCard(
                         title = "About",
-                        subtitle = "Version 6.0.5",
+                        subtitle = "Version 6.0.6",
                         iconVector = Icons.Default.Info,
                         iconColor = Color(0xFF546E7A),
                         onClick = { settingsSubScreen = "ABOUT" }

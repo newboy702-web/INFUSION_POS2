@@ -11250,7 +11250,7 @@ fun SharedSettingsView(
                                 shape = OneUiTokens.PillShape
                             ) {
                                 Text(
-                                    text = "Version 6.0.5",
+                                    text = "Version 6.0.6",
                                     fontSize = 12.5.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -11466,7 +11466,7 @@ fun SharedSettingsView(
                                 shape = OneUiTokens.PillShape
                             ) {
                                 Text(
-                                    text = "v6.0.5 (Build 17)",
+                                    text = "v6.0.6 (Build 18)",
                                     fontSize = 11.5.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -11510,7 +11510,7 @@ fun SharedSettingsView(
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Button(
-                                onClick = { onShowNotification("Your Infusion POS software is up to date! (v6.0.5)") },
+                                onClick = { onShowNotification("Your Infusion POS software is up to date! (v6.0.6)") },
                                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                                 shape = OneUiTokens.PillShape,
                                 modifier = Modifier
@@ -11575,17 +11575,17 @@ fun SharedSettingsView(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
-                            text = "Release Highlights (v6.0.5)",
+                            text = "Release Highlights (v6.0.6)",
                             fontSize = 14.5.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
 
                         val changelogItems = listOf(
-                            "Enhanced One UI 6 design tokens & touch target accessibility",
-                            "Performance & memory optimizations for low-spec phones & tablets",
-                            "Real-time Firestore cloud synchronization & offline resilience",
-                            "Instant queue number tracking & VAT-exempt group meal calculation"
+                            "Adaptive 2-column landscape product grid layout for phones & compact screens",
+                            "Collapsible compact search bar in portrait mode across Checkout, Inventory & BOM",
+                            "Auto-collapse search when scrolling filter pills or selecting category chips",
+                            "Build & memory optimizations (R8 bytecode shrinking, large heap & GC tuning)"
                         )
 
                         changelogItems.forEach { item ->
