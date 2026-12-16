@@ -33,6 +33,9 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.offset
+import androidx.compose.animation.animateContentSize
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -3600,60 +3603,134 @@ fun SharedInventoryView(
         )
     }
 
-    Column(
-        modifier = Modifier.fillMaxSize().padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        // Top Header Row with Add Item Button (Title removed)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Button(
-                onClick = { showAddDialog = true },
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                shape = OneUiTokens.PillShape,
-                modifier = Modifier.height(38.dp)
-            ) {
-                Icon(
-                    painter = painterResource("drawable/add.xml"),
-                    contentDescription = "Add Item",
-                    tint = Color.White,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Add Item", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color.White)
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val isPortrait = maxWidth < 800.dp
+        val invFilterState = rememberLazyListState()
+        val invFilterScope = rememberCoroutineScope()
+        var isInventorySearchExpanded by remember { mutableStateOf(false) }
+
+        LaunchedEffect(invFilterState.isScrollInProgress) {
+            if (invFilterState.isScrollInProgress && isInventorySearchExpanded) {
+                searchQuery = ""
+                isInventorySearchExpanded = false
             }
         }
 
-        val invFilterState = rememberLazyListState()
-        val invFilterScope = rememberCoroutineScope()
-
-        // Category Filter Chips (Matching Android FilterChip)
-        LazyRow(
-            state = invFilterState,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .touchAndMouseScrollable(invFilterState, orientation = Orientation.Horizontal, coroutineScope = invFilterScope)
+        Column(
+            modifier = Modifier.fillMaxSize().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            item(key = "inventory_search_bar") {
-                PosSearchBar(
-                    query = searchQuery,
-                    onQueryChange = { searchQuery = it },
-                    placeholderText = "Search...",
-                    uiScale = 1.0f,
-                    modifier = Modifier.width(220.dp)
-                )
+            // Top Header Row with Add Item Button (Title removed)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Button(
+                    onClick = { showAddDialog = true },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                    shape = OneUiTokens.PillShape,
+                    modifier = Modifier.height(38.dp)
+                ) {
+                    Icon(
+                        painter = painterResource("drawable/add.xml"),
+                        contentDescription = "Add Item",
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Add Item", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color.White)
+                }
             }
 
-            items(categories, key = { it }, contentType = { "inventory_filter_chip" }) { cat ->
-                val isSelected = selectedFilterPill == cat
-                FilterChip(
-                    selected = isSelected,
-                    onClick = { selectedFilterPill = cat },
+            // Category Filter Chips with Pinned Static Search Bar
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (isPortrait) {
+                    Box(
+                        modifier = Modifier
+                            .height(36.dp)
+                            .animateContentSize()
+                    ) {
+                        if (!isInventorySearchExpanded && searchQuery.isEmpty()) {
+                            Surface(
+                                onClick = { isInventorySearchExpanded = true },
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                                shadowElevation = 1.dp,
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        painter = painterResource("drawable/sharp_search_24.xml"),
+                                        contentDescription = "Search",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        } else {
+                            val focusRequester = remember { FocusRequester() }
+                            LaunchedEffect(Unit) {
+                                focusRequester.requestFocus()
+                            }
+                            PosSearchBar(
+                                query = searchQuery,
+                                onQueryChange = {
+                                    searchQuery = it
+                                    if (it.isEmpty()) {
+                                        isInventorySearchExpanded = false
+                                    }
+                                },
+                                onClose = {
+                                    searchQuery = ""
+                                    isInventorySearchExpanded = false
+                                },
+                                placeholderText = "Search...",
+                                uiScale = 1.0f,
+                                fontSize = 12.sp,
+                                modifier = Modifier
+                                    .width(160.dp)
+                                    .focusRequester(focusRequester)
+                            )
+                        }
+                    }
+                } else {
+                    PosSearchBar(
+                        query = searchQuery,
+                        onQueryChange = { searchQuery = it },
+                        placeholderText = "Search...",
+                        uiScale = 1.0f,
+                        modifier = Modifier.width(220.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(8.dp))
+
+                LazyRow(
+                    state = invFilterState,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .weight(1f)
+                        .touchAndMouseScrollable(invFilterState, orientation = Orientation.Horizontal, coroutineScope = invFilterScope)
+                ) {
+                    items(categories, key = { it }, contentType = { "inventory_filter_chip" }) { cat ->
+                        val isSelected = selectedFilterPill == cat
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = {
+                                selectedFilterPill = cat
+                                if (isPortrait && isInventorySearchExpanded) {
+                                    searchQuery = ""
+                                    isInventorySearchExpanded = false
+                                }
+                            },
                     label = {
                         Text(
                             text = cat,
@@ -3674,6 +3751,7 @@ fun SharedInventoryView(
                 )
             }
         }
+    }
 
         // High Density Inventory Table Container
         Card(
@@ -4427,6 +4505,7 @@ fun SharedInventoryView(
         )
     }
 }
+}
 
 @Composable
 fun SharedRecipeBomView(
@@ -4468,21 +4547,78 @@ fun SharedRecipeBomView(
 
     val groupedProducts = remember(filteredProducts) { filteredProducts.groupBy { it.category }.toList() }
 
-    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val isPortrait = maxWidth < 800.dp
         val bomFilterState = rememberLazyListState()
         val bomFilterScope = rememberCoroutineScope()
+        var isBomSearchExpanded by remember { mutableStateOf(false) }
 
-        // Category Filter Chips Row with Inline Search Bar
-        LazyRow(
-            state = bomFilterState,
+        LaunchedEffect(bomFilterState.isScrollInProgress) {
+            if (bomFilterState.isScrollInProgress && isBomSearchExpanded) {
+                searchQuery = ""
+                isBomSearchExpanded = false
+            }
+        }
+
+        Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 10.dp)
-                .touchAndMouseScrollable(bomFilterState, orientation = Orientation.Horizontal, coroutineScope = bomFilterScope),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                .padding(bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            item(key = "bom_search_bar") {
+            if (isPortrait) {
+                Box(
+                    modifier = Modifier
+                        .height(36.dp)
+                        .animateContentSize()
+                ) {
+                    if (!isBomSearchExpanded && searchQuery.isEmpty()) {
+                        Surface(
+                            onClick = { isBomSearchExpanded = true },
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                            shadowElevation = 1.dp,
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    painter = painterResource("drawable/sharp_search_24.xml"),
+                                    contentDescription = "Search",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    } else {
+                        val focusRequester = remember { FocusRequester() }
+                        LaunchedEffect(Unit) {
+                            focusRequester.requestFocus()
+                        }
+                        PosSearchBar(
+                            query = searchQuery,
+                            onQueryChange = {
+                                searchQuery = it
+                                if (it.isEmpty()) {
+                                    isBomSearchExpanded = false
+                                }
+                            },
+                            onClose = {
+                                searchQuery = ""
+                                isBomSearchExpanded = false
+                            },
+                            placeholderText = "Search...",
+                            uiScale = 1.0f,
+                            fontSize = 12.sp,
+                            modifier = Modifier
+                                .width(160.dp)
+                                .focusRequester(focusRequester)
+                        )
+                    }
+                }
+            } else {
                 PosSearchBar(
                     query = searchQuery,
                     onQueryChange = { searchQuery = it },
@@ -4492,13 +4628,28 @@ fun SharedRecipeBomView(
                 )
             }
 
-            items(bomCategoryOptions, key = { it }, contentType = { "bom_filter_chip" }) { catName ->
+            Spacer(modifier = Modifier.width(6.dp))
+
+            // Category Filter Chips Row with Inline Search Bar
+            LazyRow(
+                state = bomFilterState,
+                modifier = Modifier
+                    .weight(1f)
+                    .touchAndMouseScrollable(bomFilterState, orientation = Orientation.Horizontal, coroutineScope = bomFilterScope),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                items(bomCategoryOptions, key = { it }, contentType = { "bom_filter_chip" }) { catName ->
                 val isSel = selectedCategoryFilter.equals(catName, ignoreCase = true)
                 Surface(
                     onClick = {
                         selectedCategoryFilter = catName
                         if (!catName.equals("All", ignoreCase = true)) {
                             expandedCategories[catName] = true
+                        }
+                        if (isPortrait && isBomSearchExpanded) {
+                            searchQuery = ""
+                            isBomSearchExpanded = false
                         }
                     },
                     shape = OneUiTokens.PillShape,
@@ -4525,10 +4676,15 @@ fun SharedRecipeBomView(
                 }
             }
         }
+    }
 
         BoxWithConstraints(modifier = Modifier.fillMaxSize().weight(1f)) {
             val screenWidthDp = maxWidth.value
-            val columns = if (screenWidthDp < 800f) 1 else 3
+            val columns = when {
+                screenWidthDp < 600f -> 1
+                screenWidthDp < 1000f -> 2
+                else -> 3
+            }
 
             if (groupedProducts.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -4994,6 +5150,7 @@ fun SharedRecipeBomView(
             },
             dismissButton = { TextButton(onClick = { pendingDeleteRecipeForProduct = null }) { Text("Cancel") } }
         )
+    }
     }
 }
 

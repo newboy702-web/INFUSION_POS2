@@ -48,6 +48,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.res.painterResource
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -136,17 +140,26 @@ fun PosSearchBar(
     uiScale: Float,
     modifier: Modifier = Modifier,
     searchBarHeight: androidx.compose.ui.unit.Dp = (36 * uiScale).dp,
-    fontSize: androidx.compose.ui.unit.TextUnit = (12.5 * uiScale).sp
+    fontSize: androidx.compose.ui.unit.TextUnit = (12.5 * uiScale).sp,
+    onClose: (() -> Unit)? = null
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val shape = OneUiTokens.PillShape
+    var hasHadFocus by remember { mutableStateOf(false) }
 
     BasicTextField(
         value = query,
         onValueChange = onQueryChange,
         modifier = modifier
             .height(searchBarHeight)
-            .shadow(elevation = (1 * uiScale).dp, shape = shape),
+            .shadow(elevation = (1 * uiScale).dp, shape = shape)
+            .onFocusChanged { focusState ->
+                if (focusState.isFocused) {
+                    hasHadFocus = true
+                } else if (hasHadFocus && query.isEmpty()) {
+                    onClose?.invoke()
+                }
+            },
         singleLine = true,
         textStyle = TextStyle(
             fontSize = fontSize,
@@ -180,14 +193,19 @@ fun PosSearchBar(
                 )
             },
             trailingIcon = {
-                if (query.isNotEmpty()) {
+                if (query.isNotEmpty() || onClose != null) {
                     IconButton(
-                        onClick = { onQueryChange("") },
+                        onClick = {
+                            if (query.isNotEmpty()) {
+                                onQueryChange("")
+                            }
+                            onClose?.invoke()
+                        },
                         modifier = Modifier.size((24 * uiScale).dp)
                     ) {
                         Icon(
                             painter = painterResource("drawable/ic_clear_24.xml"),
-                            contentDescription = "Clear search",
+                            contentDescription = if (query.isNotEmpty()) "Clear search" else "Close search",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size((16 * uiScale).dp)
                         )

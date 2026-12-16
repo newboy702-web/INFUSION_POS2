@@ -113,8 +113,8 @@ fun PosCheckoutTab(
 
         val categoryColumns = when {
             menuPaneWidthDp < 320f -> 1
-            menuPaneWidthDp < 600f -> 2
-            menuPaneWidthDp < 900f -> 3
+            menuPaneWidthDp < 720f -> 2
+            menuPaneWidthDp < 1050f -> 3
             else -> 4
         }
 
