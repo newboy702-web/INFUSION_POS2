@@ -134,9 +134,10 @@ fun PosSearchBar(
     onQueryChange: (String) -> Unit,
     placeholderText: String,
     uiScale: Float,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    searchBarHeight: androidx.compose.ui.unit.Dp = (36 * uiScale).dp,
+    fontSize: androidx.compose.ui.unit.TextUnit = (12.5 * uiScale).sp
 ) {
-    val searchBarHeight = (48 * uiScale).dp
     val interactionSource = remember { MutableInteractionSource() }
     val shape = OneUiTokens.PillShape
 
@@ -145,10 +146,10 @@ fun PosSearchBar(
         onValueChange = onQueryChange,
         modifier = modifier
             .height(searchBarHeight)
-            .shadow(elevation = (2 * uiScale).dp, shape = shape),
+            .shadow(elevation = (1 * uiScale).dp, shape = shape),
         singleLine = true,
         textStyle = TextStyle(
-            fontSize = (15 * uiScale).sp,
+            fontSize = fontSize,
             color = MaterialTheme.colorScheme.onSurface
         ),
         interactionSource = interactionSource,
@@ -164,7 +165,7 @@ fun PosSearchBar(
             placeholder = {
                 Text(
                     text = placeholderText,
-                    fontSize = (15 * uiScale).sp,
+                    fontSize = fontSize,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -175,27 +176,29 @@ fun PosSearchBar(
                     painter = painterResource("drawable/sharp_search_24.xml"),
                     contentDescription = "Search",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size((20 * uiScale).dp)
+                    modifier = Modifier.size((16 * uiScale).dp)
                 )
             },
             trailingIcon = {
                 if (query.isNotEmpty()) {
                     IconButton(
                         onClick = { onQueryChange("") },
-                        modifier = Modifier.size((28 * uiScale).dp)
+                        modifier = Modifier.size((24 * uiScale).dp)
                     ) {
                         Icon(
                             painter = painterResource("drawable/ic_clear_24.xml"),
                             contentDescription = "Clear search",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size((18 * uiScale).dp)
+                            modifier = Modifier.size((16 * uiScale).dp)
                         )
                     }
                 }
             },
             contentPadding = PaddingValues(
-                horizontal = (16 * uiScale).dp,
-                vertical = (8 * uiScale).dp
+                start = (10 * uiScale).dp,
+                end = (8 * uiScale).dp,
+                top = 0.dp,
+                bottom = 0.dp
             ),
             container = {
                 OutlinedTextFieldDefaults.Container(

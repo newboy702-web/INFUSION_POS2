@@ -78,12 +78,15 @@ fun PosCheckoutTab(
     selectedAccent: PosAccentOption = PosAccentOption.CLASSIC_DARK,
     selectedMode: PosModeOption = PosModeOption.LIGHT,
     enablePastelTileAccents: Boolean = true,
+    searchQuery: String = "",
+    onSearchQueryChange: (String) -> Unit = {},
     onAddToCart: (Product) -> Unit,
     onClearCart: () -> Unit,
     onSaveTabClick: () -> Unit,
     onPayClick: () -> Unit
 ) {
-    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var localSearchQuery by rememberSaveable { mutableStateOf("") }
+    val effectiveSearchQuery = searchQuery.ifEmpty { localSearchQuery }
     var selectedCategoryShortcut by rememberSaveable { mutableStateOf("All") }
 
     val categoriesList = remember(productList) {
@@ -91,11 +94,11 @@ fun PosCheckoutTab(
         listOf("All") + cats
     }
 
-    val filteredProducts = remember(productList, searchQuery, selectedCategoryShortcut) {
+    val filteredProducts = remember(productList, effectiveSearchQuery, selectedCategoryShortcut) {
         productList.filter { product ->
-            val matchesSearch = searchQuery.isBlank() ||
-                    product.name.contains(searchQuery, ignoreCase = true) ||
-                    product.category.contains(searchQuery, ignoreCase = true)
+            val matchesSearch = effectiveSearchQuery.isBlank() ||
+                    product.name.contains(effectiveSearchQuery, ignoreCase = true) ||
+                    product.category.contains(effectiveSearchQuery, ignoreCase = true)
 
             val matchesCategory = selectedCategoryShortcut == "All" ||
                     product.category.equals(selectedCategoryShortcut, ignoreCase = true)
@@ -115,8 +118,8 @@ fun PosCheckoutTab(
 
         val categoryColumns = when {
             menuPaneWidthDp < 320f -> 1
-            menuPaneWidthDp < 520f -> 2
-            menuPaneWidthDp < 750f -> 3
+            menuPaneWidthDp < 600f -> 2
+            menuPaneWidthDp < 900f -> 3
             else -> 4
         }
 
@@ -145,13 +148,6 @@ fun PosCheckoutTab(
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
-                        PosSearchBar(
-                            query = searchQuery,
-                            onQueryChange = { searchQuery = it },
-                            placeholderText = "Search menu items or categories...",
-                            uiScale = uiScale,
-                            modifier = Modifier.width((320 * uiScale).dp)
-                        )
                     }
 
                     val groupedMenu = remember(filteredProducts) { filteredProducts.groupBy { it.category }.toList() }
@@ -159,52 +155,77 @@ fun PosCheckoutTab(
                     val productCoroutineScope = rememberCoroutineScope()
                     val categoryListState = rememberLazyListState()
 
-                    // Touch & Mouse Wheel Scrollable Category Filters Row
-                    LazyRow(
-                        state = categoryListState,
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(bottom = (10 * uiScale).dp)
-                            .touchAndMouseScrollable(categoryListState, orientation = Orientation.Horizontal, coroutineScope = productCoroutineScope),
-                        horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp)
                     ) {
-                        itemsIndexed(
-                            items = categoriesList,
-                            key = { idx, catName -> "checkout_cat_${catName}_$idx" },
-                            contentType = { _, _ -> "checkout_category_pill" }
-                        ) { _, catName ->
-                            val isSelected = selectedCategoryShortcut == catName
-                            Surface(
-                                onClick = {
-                                    selectedCategoryShortcut = catName
-                                    if (catName == "All") {
-                                        productCoroutineScope.launch { productListState.animateScrollToItem(0) }
-                                    } else {
-                                        val targetIdx = groupedMenu.indexOfFirst { (categoryName, _) ->
-                                            categoryName.equals(catName, ignoreCase = true)
-                                        }
-                                        if (targetIdx >= 0) {
-                                            productCoroutineScope.launch { productListState.animateScrollToItem(targetIdx) }
-                                        }
-                                    }
+                        // Touch & Mouse Wheel Scrollable Category Filters Vertical Sidebar
+                        Column(
+                            modifier = Modifier
+                                .width((160 * uiScale).dp)
+                                .fillMaxHeight()
+                        ) {
+                            PosSearchBar(
+                                query = effectiveSearchQuery,
+                                onQueryChange = {
+                                    localSearchQuery = it
+                                    onSearchQueryChange(it)
                                 },
-                                shape = OneUiTokens.PillShape,
-                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(1.dp, if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)
+                                placeholderText = "Search...",
+                                uiScale = uiScale,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            Spacer(modifier = Modifier.height((8 * uiScale).dp))
+
+                            LazyColumn(
+                                state = categoryListState,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f)
+                                    .touchAndMouseScrollable(categoryListState, orientation = Orientation.Vertical, coroutineScope = productCoroutineScope),
+                                verticalArrangement = Arrangement.spacedBy((7 * uiScale).dp)
                             ) {
+                            itemsIndexed(
+                                items = categoriesList,
+                                key = { idx, catName -> "checkout_cat_${catName}_$idx" },
+                                contentType = { _, _ -> "checkout_category_pill" }
+                            ) { _, catName ->
+                                val isSelected = selectedCategoryShortcut == catName
+                                val pillShape = OneUiTokens.PillShape
+                                val pillBg = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
+                                val pillBorderColor = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+
                                 Box(
-                                    contentAlignment = Alignment.Center,
+                                    contentAlignment = Alignment.CenterStart,
                                     modifier = Modifier
-                                        .height((40 * uiScale).dp)
-                                        .padding(horizontal = (16 * uiScale).dp)
+                                        .fillMaxWidth()
+                                        .height((34 * uiScale).dp)
+                                        .clip(pillShape)
+                                        .background(pillBg, pillShape)
+                                        .border(1.dp, pillBorderColor, pillShape)
+                                        .clickable {
+                                            selectedCategoryShortcut = catName
+                                            if (catName == "All") {
+                                                productCoroutineScope.launch { productListState.animateScrollToItem(0) }
+                                            } else {
+                                                val targetIdx = groupedMenu.indexOfFirst { (categoryName, _) ->
+                                                    categoryName.equals(catName, ignoreCase = true)
+                                                }
+                                                if (targetIdx >= 0) {
+                                                    productCoroutineScope.launch { productListState.animateScrollToItem(targetIdx) }
+                                                }
+                                            }
+                                        }
+                                        .padding(horizontal = (12 * uiScale).dp)
                                 ) {
                                     Text(
                                         text = if (catName == "All") "All Items" else catName,
-                                        fontSize = (13.5 * uiScale).sp,
+                                        fontSize = (12.5 * uiScale).sp,
                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                         color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                                        textAlign = TextAlign.Center,
                                         maxLines = 1,
                                         softWrap = false,
                                         overflow = TextOverflow.Ellipsis
@@ -212,13 +233,20 @@ fun PosCheckoutTab(
                                 }
                             }
                         }
-                    }
 
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                    ) {
+                        // Vertical Divider
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .width(1.dp)
+                                .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        )
+
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                        ) {
                         LazyColumn(
                             state = productListState,
                             modifier = Modifier
@@ -354,6 +382,7 @@ fun PosCheckoutTab(
                 }
             }
         }
+    }
 
             // Cart & Touch-Friendly Checkout Summary Section Focus Block
             FocusBlockCard(
@@ -569,4 +598,5 @@ fun PosCheckoutTab(
             }
         }
     }
+}
 }

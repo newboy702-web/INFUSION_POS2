@@ -488,6 +488,7 @@ fun SharedPosScreen(
     var enablePastelTileAccents by remember { mutableStateOf(savedSnapshot.enablePastelTileAccents) }
     var selectedTab by remember { mutableIntStateOf(0) }
     var uiScale by remember { mutableFloatStateOf(savedSnapshot.uiScale) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
 
     val productsList = remember {
         mutableStateListOf<Product>().apply {
@@ -1209,8 +1210,7 @@ fun SharedPosScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.weight(1f, fill = false)
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
                                     text = "INFUSION POS",
@@ -1272,37 +1272,6 @@ fun SharedPosScreen(
                                     }
                                 }
                             }
-
-                            Spacer(modifier = Modifier.width(12.dp))
-
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = "${user.fullName} (${user.role})",
-                                    color = Color.White,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Button(
-                                    onClick = {
-                                        showLogoutConfirmationDialog = true
-                                    },
-                                    colors = ButtonDefaults.buttonColors(containerColor = PaletteRed),
-                                    shape = OneUiTokens.PillShape,
-                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
-                                    modifier = Modifier.height(34.dp)
-                                ) {
-                                    Text(
-                                        text = "Logout",
-                                        fontSize = 12.sp,
-                                        color = Color.White,
-                                        fontWeight = FontWeight.Bold,
-                                        style = androidx.compose.material3.LocalTextStyle.current.copy(lineHeight = 12.sp)
-                                    )
-                                }
-                            }
                         }
                     }
 
@@ -1325,6 +1294,8 @@ fun SharedPosScreen(
                             selectedAccent = selectedAccent,
                             selectedMode = selectedMode,
                             enablePastelTileAccents = enablePastelTileAccents,
+                            searchQuery = searchQuery,
+                            onSearchQueryChange = { searchQuery = it },
                             onAddToCart = { product ->
                                 if (product.hotPrice > 0.0 && product.icedPrice > 0.0) {
                                     selectedVariantProduct = product
@@ -3656,15 +3627,6 @@ fun SharedInventoryView(
             }
         }
 
-        // Search Bar Spanning Width
-        PosSearchBar(
-            query = searchQuery,
-            onQueryChange = { searchQuery = it },
-            placeholderText = "Search SKU, item name, or category...",
-            uiScale = 1.0f,
-            modifier = Modifier.fillMaxWidth()
-        )
-
         val invFilterState = rememberLazyListState()
         val invFilterScope = rememberCoroutineScope()
 
@@ -3672,10 +3634,21 @@ fun SharedInventoryView(
         LazyRow(
             state = invFilterState,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
                 .touchAndMouseScrollable(invFilterState, orientation = Orientation.Horizontal, coroutineScope = invFilterScope)
         ) {
+            item(key = "inventory_search_bar") {
+                PosSearchBar(
+                    query = searchQuery,
+                    onQueryChange = { searchQuery = it },
+                    placeholderText = "Search...",
+                    uiScale = 1.0f,
+                    modifier = Modifier.width(220.dp)
+                )
+            }
+
             items(categories, key = { it }, contentType = { "inventory_filter_chip" }) { cat ->
                 val isSelected = selectedFilterPill == cat
                 FilterChip(
@@ -4496,29 +4469,29 @@ fun SharedRecipeBomView(
     val groupedProducts = remember(filteredProducts) { filteredProducts.groupBy { it.category }.toList() }
 
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
-        // Search Input Bar
-        PosSearchBar(
-            query = searchQuery,
-            onQueryChange = { searchQuery = it },
-            placeholderText = "Search recipe products or ingredients...",
-            uiScale = 1.0f,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 10.dp)
-        )
-
         val bomFilterState = rememberLazyListState()
         val bomFilterScope = rememberCoroutineScope()
 
-        // Category Filter Chips Row
+        // Category Filter Chips Row with Inline Search Bar
         LazyRow(
             state = bomFilterState,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(bottom = 10.dp)
                 .touchAndMouseScrollable(bomFilterState, orientation = Orientation.Horizontal, coroutineScope = bomFilterScope),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
+            item(key = "bom_search_bar") {
+                PosSearchBar(
+                    query = searchQuery,
+                    onQueryChange = { searchQuery = it },
+                    placeholderText = "Search...",
+                    uiScale = 1.0f,
+                    modifier = Modifier.width(220.dp)
+                )
+            }
+
             items(bomCategoryOptions, key = { it }, contentType = { "bom_filter_chip" }) { catName ->
                 val isSel = selectedCategoryFilter.equals(catName, ignoreCase = true)
                 Surface(
@@ -7472,18 +7445,7 @@ fun SharedSettingsView(
                     )
                 }
 
-                // Search Bar
-                PosSearchBar(
-                    query = productSearchQuery,
-                    onQueryChange = { productSearchQuery = it },
-                    placeholderText = "Search products or categories...",
-                    uiScale = 1.0f,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                // Category Filter Pills Row
+                // Category Filter Pills Row with Inline Search Bar
                 val prodCatListState = rememberLazyListState()
                 val prodCatScope = rememberCoroutineScope()
 
@@ -7495,6 +7457,16 @@ fun SharedSettingsView(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    item(key = "product_search_bar") {
+                        PosSearchBar(
+                            query = productSearchQuery,
+                            onQueryChange = { productSearchQuery = it },
+                            placeholderText = "Search...",
+                            uiScale = 1.0f,
+                            modifier = Modifier.width(220.dp)
+                        )
+                    }
+
                     itemsIndexed(
                         items = availableCategoryNames,
                         key = { idx, catName -> "prod_cat_${catName}_$idx" },

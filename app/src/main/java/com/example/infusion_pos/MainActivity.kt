@@ -30,6 +30,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -4712,9 +4713,10 @@ fun PosSearchBar(
     onQueryChange: (String) -> Unit,
     placeholderText: String,
     uiScale: Float,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    searchBarHeight: androidx.compose.ui.unit.Dp = (36 * uiScale).dp,
+    fontSize: TextUnit = (12.5 * uiScale).sp
 ) {
-    val searchBarHeight = (48 * uiScale).dp
     val interactionSource = remember { MutableInteractionSource() }
     val shape = CircleShape
 
@@ -4723,10 +4725,10 @@ fun PosSearchBar(
         onValueChange = onQueryChange,
         modifier = modifier
             .height(searchBarHeight)
-            .shadow(elevation = (2 * uiScale).dp, shape = shape),
+            .shadow(elevation = (1 * uiScale).dp, shape = shape),
         singleLine = true,
         textStyle = TextStyle(
-            fontSize = (15 * uiScale).sp,
+            fontSize = fontSize,
             color = MaterialTheme.colorScheme.onSurface
         ),
         interactionSource = interactionSource,
@@ -4742,7 +4744,7 @@ fun PosSearchBar(
             placeholder = {
                 Text(
                     text = placeholderText,
-                    fontSize = (15 * uiScale).sp,
+                    fontSize = fontSize,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -4753,27 +4755,29 @@ fun PosSearchBar(
                     painter = painterResource(id = R.drawable.sharp_search_24),
                     contentDescription = "Search",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size((20 * uiScale).dp)
+                    modifier = Modifier.size((16 * uiScale).dp)
                 )
             },
             trailingIcon = {
                 if (query.isNotEmpty()) {
                     IconButton(
                         onClick = { onQueryChange("") },
-                        modifier = Modifier.size((28 * uiScale).dp)
+                        modifier = Modifier.size((24 * uiScale).dp)
                     ) {
                         Icon(
                             painter = painterResource(id = R.drawable.ic_clear_24),
                             contentDescription = "Clear search",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size((18 * uiScale).dp)
+                            modifier = Modifier.size((16 * uiScale).dp)
                         )
                     }
                 }
             },
             contentPadding = PaddingValues(
-                horizontal = (16 * uiScale).dp,
-                vertical = (8 * uiScale).dp
+                start = (10 * uiScale).dp,
+                end = (8 * uiScale).dp,
+                top = 0.dp,
+                bottom = 0.dp
             ),
             container = {
                 OutlinedTextFieldDefaults.Container(
@@ -4840,6 +4844,7 @@ fun InfusionPosApp(
         }
     }
     var productList by remember { mutableStateOf<List<Product>>(emptyList()) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
     var selectedVariantProduct by remember { mutableStateOf<Product?>(null) }
     var showSaveTabDialog by rememberSaveable { mutableStateOf(false) }
     var showExitAppDialog by rememberSaveable { mutableStateOf(false) }
@@ -5502,6 +5507,7 @@ fun InfusionPosApp(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             val navIconColor = MaterialTheme.colorScheme.onBackground
+
                             Box(modifier = Modifier.padding(start = (4 * uiScale).dp)) {
                                 if (showBackInTopBar && !drawerState.isOpen) {
                                     IconButton(
@@ -5543,11 +5549,10 @@ fun InfusionPosApp(
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onBackground,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(end = (8 * uiScale).dp)
+                                overflow = TextOverflow.Ellipsis
                             )
+
+                            Spacer(modifier = Modifier.weight(1f))
 
                             val pendingCount = remember(refreshTrigger) { dbHelper.getPendingOrdersCount() }
                             if (pendingCount > 0) {
@@ -5793,6 +5798,8 @@ fun InfusionPosApp(
                                 selectedAccent = selectedAccent,
                                 selectedMode = selectedMode,
                                 enablePastelTileAccents = enablePastelTileAccents,
+                                searchQuery = searchQuery,
+                                onSearchQueryChange = { searchQuery = it },
                                 onAddToCart = { prod ->
                                     if (prod.hotPrice > 0.0 && prod.icedPrice > 0.0) {
                                         selectedVariantProduct = prod
@@ -7277,16 +7284,7 @@ fun InventoryItemsTab(
                         .padding(horizontal = (12 * uiScale).dp, vertical = (10 * uiScale).dp),
                     verticalArrangement = Arrangement.spacedBy((10 * uiScale).dp)
                 ) {
-                    // Search Input Bar
-                    PosSearchBar(
-                        query = inventorySearchQuery,
-                        onQueryChange = { inventorySearchQuery = it },
-                        placeholderText = "Search SKU, item name, or category...",
-                        uiScale = uiScale,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    // Full-Width Category Filter Pill Row
+                    // Full-Width Category Filter Pill Row with Search Bar inline before All Items
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -7294,6 +7292,14 @@ fun InventoryItemsTab(
                         horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        PosSearchBar(
+                            query = inventorySearchQuery,
+                            onQueryChange = { inventorySearchQuery = it },
+                            placeholderText = "Search...",
+                            uiScale = uiScale,
+                            modifier = Modifier.width((220 * uiScale).dp)
+                        )
+
                         filterPillOptions.forEach { filterOpt ->
                             val isSelected = selectedInventoryFilter.equals(filterOpt, ignoreCase = true)
                             FilterChip(
@@ -8226,18 +8232,7 @@ fun RecipeBOMTab(
     val groupedProducts = filteredProducts.groupBy { it.category }.toList()
 
     Column(modifier = Modifier.fillMaxSize().padding(start = (12 * uiScale).dp, end = (12 * uiScale).dp, top = (4 * uiScale).dp, bottom = (12 * uiScale).dp)) {
-        // Search Bar
-        PosSearchBar(
-            query = recipeSearchQuery,
-            onQueryChange = { recipeSearchQuery = it },
-            placeholderText = "Search recipe products or ingredients...",
-            uiScale = uiScale,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = (10 * uiScale).dp)
-        )
-
-        // Horizontal Pill Filter Row (Matching Checkout FilterChip style)
+        // Horizontal Pill Filter Row with Inline Search Bar
         val bomCategoryScrollState = rememberScrollState()
         val bomCategoryCoroutineScope = rememberCoroutineScope()
         @Suppress("DEPRECATION")
@@ -8271,6 +8266,14 @@ fun RecipeBOMTab(
             horizontalArrangement = Arrangement.spacedBy((if (isPortraitBom) 6 else 4).times(uiScale).dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            PosSearchBar(
+                query = recipeSearchQuery,
+                onQueryChange = { recipeSearchQuery = it },
+                placeholderText = "Search...",
+                uiScale = uiScale,
+                modifier = Modifier.width((220 * uiScale).dp)
+            )
+
             bomCategories.forEach { cat ->
                 val isSelected = selectedBomFilter.equals(cat, ignoreCase = true)
                 FilterChip(
@@ -8925,12 +8928,15 @@ fun PosCheckoutTab(
     @Suppress("UNUSED_PARAMETER") selectedAccent: PosAccentOption = PosAccentOption.CLASSIC_DARK,
     selectedMode: PosModeOption = PosModeOption.LIGHT,
     enablePastelTileAccents: Boolean = true,
+    searchQuery: String = "",
+    onSearchQueryChange: (String) -> Unit = {},
     onAddToCart: (Product) -> Unit,
     onClearCart: () -> Unit,
     onSaveTabClick: () -> Unit,
     onPayClick: () -> Unit
 ) {
-    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var localSearchQuery by rememberSaveable { mutableStateOf("") }
+    val effectiveSearchQuery = searchQuery.ifEmpty { localSearchQuery }
     var selectedCategoryShortcut by rememberSaveable { mutableStateOf("All") }
 
     val categoriesList = remember(productList) {
@@ -8938,11 +8944,11 @@ fun PosCheckoutTab(
         listOf("All") + cats
     }
 
-    val filteredProducts = remember(productList, searchQuery, selectedCategoryShortcut) {
+    val filteredProducts = remember(productList, effectiveSearchQuery, selectedCategoryShortcut) {
         productList.filter { product ->
-            val matchesSearch = searchQuery.isBlank() ||
-                    product.name.contains(searchQuery, ignoreCase = true) ||
-                    product.category.contains(searchQuery, ignoreCase = true)
+            val matchesSearch = effectiveSearchQuery.isBlank() ||
+                    product.name.contains(effectiveSearchQuery, ignoreCase = true) ||
+                    product.category.contains(effectiveSearchQuery, ignoreCase = true)
 
             val matchesCategory = selectedCategoryShortcut == "All" ||
                     product.category.equals(selectedCategoryShortcut, ignoreCase = true)
@@ -8961,6 +8967,7 @@ fun PosCheckoutTab(
         val isPortrait = screenWidthDp < 800f
 
         val categoryColumns = when {
+            screenWidthDp < 320f -> 1
             screenWidthDp < 600f -> 2
             screenWidthDp < 900f -> 3
             else -> 4
@@ -9235,48 +9242,89 @@ fun PosCheckoutTab(
                         .fillMaxSize()
                         .padding(innerPadding)
                 ) {
-                    PosSearchBar(
-                        query = searchQuery,
-                        onQueryChange = { searchQuery = it },
-                        placeholderText = "Search menu items...",
-                        uiScale = uiScale,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = (6 * uiScale).dp)
-                    )
-
                     val categoryScrollState1 = rememberScrollState()
                     val categoryCoroutineScope1 = rememberCoroutineScope()
+                    var isSearchExpanded by remember { mutableStateOf(false) }
 
-                    // Category Shortcut Chips Row (Touch & Mouse Wheel Scrollable)
+                    // Category Shortcut Chips Row with Expandable Compact Search Icon Button
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(bottom = (6 * uiScale).dp)
-                            .horizontalScroll(categoryScrollState1)
-                            .pointerInput(Unit) {
-                                awaitPointerEventScope {
-                                    while (true) {
-                                        val event = awaitPointerEvent()
-                                        if (event.type == PointerEventType.Scroll) {
-                                            val changes = event.changes
-                                            for (change in changes) {
-                                                val scrollDelta = change.scrollDelta
-                                                val delta = if (scrollDelta.y != 0f) scrollDelta.y else scrollDelta.x
-                                                if (delta != 0f) {
-                                                    categoryCoroutineScope1.launch {
-                                                        categoryScrollState1.scrollBy(delta * 45f)
+                            .padding(bottom = (6 * uiScale).dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        // Compact Search Icon Button (Circle/Oblong when idle, expands on click/query)
+                        Box(
+                            modifier = Modifier
+                                .height((36 * uiScale).dp)
+                                .animateContentSize()
+                        ) {
+                            if (!isSearchExpanded && effectiveSearchQuery.isEmpty()) {
+                                Surface(
+                                    onClick = { isSearchExpanded = true },
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.surfaceVariant,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                                    shadowElevation = 1.dp,
+                                    modifier = Modifier.size((36 * uiScale).dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            painter = painterResource(id = R.drawable.sharp_search_24),
+                                            contentDescription = "Search",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size((18 * uiScale).dp)
+                                        )
+                                    }
+                                }
+                            } else {
+                                PosSearchBar(
+                                    query = effectiveSearchQuery,
+                                    onQueryChange = {
+                                        localSearchQuery = it
+                                        onSearchQueryChange(it)
+                                        if (it.isEmpty()) {
+                                            isSearchExpanded = false
+                                        }
+                                    },
+                                    placeholderText = "Search...",
+                                    uiScale = uiScale,
+                                    fontSize = (12 * uiScale).sp,
+                                    modifier = Modifier.width((150 * uiScale).dp)
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.width((8 * uiScale).dp))
+
+                        // Scrollable Horizontal Category Chips Row
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .horizontalScroll(categoryScrollState1)
+                                .pointerInput(Unit) {
+                                    awaitPointerEventScope {
+                                        while (true) {
+                                            val event = awaitPointerEvent()
+                                            if (event.type == PointerEventType.Scroll) {
+                                                val changes = event.changes
+                                                for (change in changes) {
+                                                    val scrollDelta = change.scrollDelta
+                                                    val delta = if (scrollDelta.y != 0f) scrollDelta.y else scrollDelta.x
+                                                    if (delta != 0f) {
+                                                        categoryCoroutineScope1.launch {
+                                                            categoryScrollState1.scrollBy(delta * 45f)
+                                                        }
+                                                        change.consume()
                                                     }
-                                                    change.consume()
                                                 }
                                             }
                                         }
                                     }
-                                }
-                            },
-                        horizontalArrangement = Arrangement.spacedBy((6 * uiScale).dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                                },
+                            horizontalArrangement = Arrangement.spacedBy((6 * uiScale).dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                         categoriesList.forEach { catName ->
                             val isSelected = selectedCategoryShortcut == catName
                             FilterChip(
@@ -9298,6 +9346,7 @@ fun PosCheckoutTab(
                                 shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
                             )
                         }
+                    }
                     }
 
                     val groupedMenu = remember(filteredProducts) { filteredProducts.groupBy { it.category }.toList() }
@@ -9439,176 +9488,190 @@ fun PosCheckoutTab(
                                 color = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.weight(1f)
                             )
-                            PosSearchBar(
-                                query = searchQuery,
-                                onQueryChange = { searchQuery = it },
-                                placeholderText = "Search menu items...",
-                                uiScale = uiScale,
-                                modifier = Modifier.weight(1f)
-                            )
                         }
 
-                        val categoryScrollState2 = rememberScrollState()
-                        val categoryCoroutineScope2 = rememberCoroutineScope()
+                        Spacer(modifier = Modifier.height((6 * uiScale).dp))
 
-                        // Category Shortcut Chips Row (Touch & Mouse Wheel Scrollable)
+                        // Category Pills Left Sidebar + Product Grid Layout
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = (2 * uiScale).dp)
-                                .horizontalScroll(categoryScrollState2)
-                                .pointerInput(Unit) {
-                                    awaitPointerEventScope {
-                                        while (true) {
-                                            val event = awaitPointerEvent()
-                                            if (event.type == PointerEventType.Scroll) {
-                                                val changes = event.changes
-                                                for (change in changes) {
-                                                    val scrollDelta = change.scrollDelta
-                                                    val delta = if (scrollDelta.y != 0f) scrollDelta.y else scrollDelta.x
-                                                    if (delta != 0f) {
-                                                        categoryCoroutineScope2.launch {
-                                                            categoryScrollState2.scrollBy(delta * 45f)
-                                                        }
-                                                        change.consume()
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                },
-                            horizontalArrangement = Arrangement.spacedBy((4 * uiScale).dp),
-                            verticalAlignment = Alignment.CenterVertically
+                                .weight(1f),
+                            horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp)
                         ) {
-                            categoriesList.forEach { catName ->
-                                val isSelected = selectedCategoryShortcut == catName
-                                FilterChip(
-                                    selected = isSelected,
-                                    onClick = { selectedCategoryShortcut = catName },
-                                    label = {
+                            val categoryScrollState2 = rememberScrollState()
+
+                            // Left Vertical Category Sidebar
+                            Column(
+                                modifier = Modifier
+                                    .width((160 * uiScale).dp)
+                                    .fillMaxHeight()
+                            ) {
+                                PosSearchBar(
+                                    query = effectiveSearchQuery,
+                                    onQueryChange = {
+                                        localSearchQuery = it
+                                        onSearchQueryChange(it)
+                                    },
+                                    placeholderText = "Search...",
+                                    uiScale = uiScale,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+
+                                Spacer(modifier = Modifier.height((8 * uiScale).dp))
+
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .weight(1f)
+                                        .verticalScroll(categoryScrollState2)
+                                        .padding(end = (2 * uiScale).dp),
+                                    verticalArrangement = Arrangement.spacedBy((7 * uiScale).dp)
+                                ) {
+                                    categoriesList.forEach { catName ->
+                                    val isSelected = selectedCategoryShortcut == catName
+                                    val pillShape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
+                                    val pillBg = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
+                                    val pillBorderColor = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+
+                                    Box(
+                                        contentAlignment = Alignment.CenterStart,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height((34 * uiScale).dp)
+                                            .clip(pillShape)
+                                            .background(pillBg, pillShape)
+                                            .border(1.dp, pillBorderColor, pillShape)
+                                            .clickable { selectedCategoryShortcut = catName }
+                                            .padding(horizontal = (12 * uiScale).dp)
+                                    ) {
                                         Text(
                                             text = if (catName == "All") "All Items" else catName,
-                                            fontSize = (13.5 * uiScale).sp,
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                            fontSize = (12.5 * uiScale).sp,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
-                                    },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                        selectedLabelColor = Color.White,
-                                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                        labelColor = MaterialTheme.colorScheme.onSurface
-                                    ),
-                                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
-                                )
+                                    }
+                                }
                             }
                         }
 
-                        Spacer(modifier = Modifier.height((4 * uiScale).dp))
+                        // Vertical Divider
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .width(1.dp)
+                                    .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                            )
 
-                        val groupedMenu = remember(filteredProducts) { filteredProducts.groupBy { it.category }.toList() }
+                            // Right Product Grid Area
+                            val groupedMenu = remember(filteredProducts) { filteredProducts.groupBy { it.category }.toList() }
 
-                        LazyColumn(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f),
-                            verticalArrangement = Arrangement.spacedBy((6 * uiScale).dp)
-                        ) {
-                            items(groupedMenu, key = { it.first }, contentType = { "menu_category_group" }) { (categoryName, items) ->
-                                val isDark = when (selectedMode) {
-                                    PosModeOption.DARK -> true
-                                    PosModeOption.LIGHT -> false
-                                    PosModeOption.SYSTEM -> isSystemInDarkTheme()
-                                }
+                            LazyColumn(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight(),
+                                verticalArrangement = Arrangement.spacedBy((6 * uiScale).dp)
+                            ) {
+                                items(groupedMenu, key = { it.first }, contentType = { "menu_category_group" }) { (categoryName, items) ->
+                                    val isDark = when (selectedMode) {
+                                        PosModeOption.DARK -> true
+                                        PosModeOption.LIGHT -> false
+                                        PosModeOption.SYSTEM -> isSystemInDarkTheme()
+                                    }
 
-                                Card(
-                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
-                                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
-                                ) {
-                                    Column(modifier = Modifier.padding((8 * uiScale).dp)) {
-                                        Text(
-                                            text = categoryName,
-                                            fontSize = (14 * uiScale).sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            modifier = Modifier.padding(start = (8 * uiScale).dp, top = (4 * uiScale).dp, bottom = (4 * uiScale).dp)
-                                        )
-                                        Spacer(modifier = Modifier.height((4 * uiScale).dp))
+                                    Card(
+                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
+                                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
+                                    ) {
+                                        Column(modifier = Modifier.padding((8 * uiScale).dp)) {
+                                            Text(
+                                                text = categoryName,
+                                                fontSize = (14 * uiScale).sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier.padding(start = (8 * uiScale).dp, top = (4 * uiScale).dp, bottom = (4 * uiScale).dp)
+                                            )
+                                            Spacer(modifier = Modifier.height((4 * uiScale).dp))
 
-                                        val rows = items.chunked(categoryColumns)
-                                        for (row in rows) {
-                                            Row(
-                                                horizontalArrangement = Arrangement.spacedBy((4 * uiScale).dp),
-                                                modifier = Modifier.fillMaxWidth().padding(bottom = (4 * uiScale).dp)
-                                            ) {
-                                                for (product in row) {
-                                                    val tileShape = RoundedCornerShape(14.dp)
-                                                    val currentPrimaryAccent = MaterialTheme.colorScheme.primary
-                                                    val tileBgColor = if (enablePastelTileAccents) {
-                                                        getCategoryTilePastelColor(categoryName, currentPrimaryAccent, isDark)
-                                                    } else {
-                                                        if (isDark) Color(0xFF2A343A) else Color.White
-                                                    }
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .weight(1f)
-                                                            .height((82 * uiScale).dp)
-                                                            .clip(tileShape)
-                                                            .background(
-                                                                tileBgColor,
-                                                                tileShape
-                                                            )
-                                                            .border(
-                                                                1.dp,
-                                                                MaterialTheme.colorScheme.outlineVariant,
-                                                                tileShape
-                                                            )
-                                                            .clickable { onAddToCart(product) }
-                                                            .padding((4 * uiScale).dp),
-                                                        contentAlignment = Alignment.Center
-                                                    ) {
-                                                        Column(
-                                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                                            verticalArrangement = Arrangement.Center,
-                                                            modifier = Modifier.fillMaxSize()
+                                            val rows = items.chunked(categoryColumns)
+                                            for (row in rows) {
+                                                Row(
+                                                    horizontalArrangement = Arrangement.spacedBy((4 * uiScale).dp),
+                                                    modifier = Modifier.fillMaxWidth().padding(bottom = (4 * uiScale).dp)
+                                                ) {
+                                                    for (product in row) {
+                                                        val tileShape = RoundedCornerShape(14.dp)
+                                                        val currentPrimaryAccent = MaterialTheme.colorScheme.primary
+                                                        val tileBgColor = if (enablePastelTileAccents) {
+                                                            getCategoryTilePastelColor(categoryName, currentPrimaryAccent, isDark)
+                                                        } else {
+                                                            if (isDark) Color(0xFF2A343A) else Color.White
+                                                        }
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .weight(1f)
+                                                                .height((82 * uiScale).dp)
+                                                                .clip(tileShape)
+                                                                .background(
+                                                                    tileBgColor,
+                                                                    tileShape
+                                                                )
+                                                                .border(
+                                                                    1.dp,
+                                                                    MaterialTheme.colorScheme.outlineVariant,
+                                                                    tileShape
+                                                                )
+                                                                .clickable { onAddToCart(product) }
+                                                                .padding((4 * uiScale).dp),
+                                                            contentAlignment = Alignment.Center
                                                         ) {
-                                                            Text(
-                                                                text = product.name,
-                                                                fontWeight = FontWeight.Medium,
-                                                                fontSize = (13.5 * uiScale).sp,
-                                                                maxLines = 2,
-                                                                overflow = TextOverflow.Ellipsis,
-                                                                textAlign = TextAlign.Center,
-                                                                lineHeight = (15 * uiScale).sp,
-                                                                color = if (isDark) Color.White else MaterialTheme.colorScheme.onSurface
-                                                            )
-                                                            Spacer(modifier = Modifier.height((2 * uiScale).dp))
-                                                            if (product.hotPrice > 0 && product.icedPrice > 0) {
+                                                            Column(
+                                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                                verticalArrangement = Arrangement.Center,
+                                                                modifier = Modifier.fillMaxSize()
+                                                            ) {
                                                                 Text(
-                                                                    text = "H:₱${product.hotPrice.toInt()} | I:₱${product.icedPrice.toInt()}",
-                                                                    fontSize = (11 * uiScale).sp,
-                                                                    color = if (isDark) Color(0xFFD0DCDD) else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                                    fontWeight = FontWeight.Normal,
-                                                                    maxLines = 1
+                                                                    text = product.name,
+                                                                    fontWeight = FontWeight.Medium,
+                                                                    fontSize = (13.5 * uiScale).sp,
+                                                                    maxLines = 2,
+                                                                    overflow = TextOverflow.Ellipsis,
+                                                                    textAlign = TextAlign.Center,
+                                                                    lineHeight = (15 * uiScale).sp,
+                                                                    color = if (isDark) Color.White else MaterialTheme.colorScheme.onSurface
                                                                 )
-                                                            } else {
-                                                                val singlePrice = if (product.hotPrice > 0) product.hotPrice else product.icedPrice
-                                                                Text(
-                                                                    text = "₱${singlePrice.toInt()}",
-                                                                    fontSize = (11.5 * uiScale).sp,
-                                                                    color = if (isDark) Color(0xFFD0DCDD) else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                                    fontWeight = FontWeight.Normal,
-                                                                    maxLines = 1
-                                                                )
+                                                                Spacer(modifier = Modifier.height((2 * uiScale).dp))
+                                                                if (product.hotPrice > 0 && product.icedPrice > 0) {
+                                                                    Text(
+                                                                        text = "H:₱${product.hotPrice.toInt()} | I:₱${product.icedPrice.toInt()}",
+                                                                        fontSize = (11 * uiScale).sp,
+                                                                        color = if (isDark) Color(0xFFD0DCDD) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                                        fontWeight = FontWeight.Normal,
+                                                                        maxLines = 1
+                                                                    )
+                                                                } else {
+                                                                    val singlePrice = if (product.hotPrice > 0) product.hotPrice else product.icedPrice
+                                                                    Text(
+                                                                        text = "₱${singlePrice.toInt()}",
+                                                                        fontSize = (11.5 * uiScale).sp,
+                                                                        color = if (isDark) Color(0xFFD0DCDD) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                                        fontWeight = FontWeight.Normal,
+                                                                        maxLines = 1
+                                                                    )
+                                                                }
                                                             }
                                                         }
                                                     }
+                                                    repeat(categoryColumns - row.size) { Spacer(modifier = Modifier.weight(1f)) }
                                                 }
-                                                repeat(categoryColumns - row.size) { Spacer(modifier = Modifier.weight(1f)) }
                                             }
                                         }
                                     }
@@ -13100,16 +13163,6 @@ fun SettingsTab(
                 .fillMaxSize()
                 .padding(start = (16 * uiScale).dp, end = (16 * uiScale).dp, top = (4 * uiScale).dp, bottom = (16 * uiScale).dp)
         ) {
-            PosSearchBar(
-                query = productSettingsSearchQuery,
-                onQueryChange = { productSettingsSearchQuery = it },
-                placeholderText = "Search products or categories...",
-                uiScale = uiScale,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            Spacer(modifier = Modifier.height((8 * uiScale).dp))
-
             val availableCategoryNames = remember(categories, products) {
                 val list = mutableListOf("All")
                 val configuredCats = categories.map { it.name }
@@ -13125,10 +13178,19 @@ fun SettingsTab(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(bottom = (8 * uiScale).dp)
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                PosSearchBar(
+                    query = productSettingsSearchQuery,
+                    onQueryChange = { productSettingsSearchQuery = it },
+                    placeholderText = "Search...",
+                    uiScale = uiScale,
+                    modifier = Modifier.width((220 * uiScale).dp)
+                )
+
                 availableCategoryNames.forEach { catName ->
                     val count = if (catName == "All") {
                         products.size
