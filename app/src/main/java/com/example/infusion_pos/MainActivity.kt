@@ -1447,7 +1447,7 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
             db.execSQL("UPDATE products SET is_deleted = 0, deleted_at = NULL WHERE is_deleted = 1")
             db.execSQL("UPDATE categories SET is_deleted = 0, deleted_at = NULL WHERE is_deleted = 1")
         } catch (_: Exception) {}
-        val cursor = db.rawQuery("SELECT p.id, p.name, p.hot_price, p.iced_price, p.category FROM products p LEFT JOIN categories c ON p.category = c.name WHERE (p.is_deleted = 0 OR p.is_deleted IS NULL) ORDER BY COALESCE(c.sort_order, 999), p.category, p.name", null)
+        val cursor = db.rawQuery("SELECT p.id, p.name, p.hot_price, p.iced_price, p.category FROM products p WHERE (p.is_deleted = 0 OR p.is_deleted IS NULL) ORDER BY p.category, p.name", null)
         cursor.use {
             while (it.moveToNext()) {
                 var pName = it.getString(1)
@@ -1540,7 +1540,7 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
                     db.execSQL("UPDATE products SET is_deleted = 0, deleted_at = NULL WHERE LOWER(TRIM(name)) = LOWER(?)", arrayOf(prod[0]))
                 }
             }
-            val reQueryCursor = db.rawQuery("SELECT p.id, p.name, p.hot_price, p.iced_price, p.category FROM products p LEFT JOIN categories c ON p.category = c.name WHERE (p.is_deleted = 0 OR p.is_deleted IS NULL) ORDER BY COALESCE(c.sort_order, 999), p.category, p.name", null)
+            val reQueryCursor = db.rawQuery("SELECT p.id, p.name, p.hot_price, p.iced_price, p.category FROM products p WHERE (p.is_deleted = 0 OR p.is_deleted IS NULL) ORDER BY p.category, p.name", null)
             list.clear()
             reQueryCursor.use {
                 while (it.moveToNext()) {
