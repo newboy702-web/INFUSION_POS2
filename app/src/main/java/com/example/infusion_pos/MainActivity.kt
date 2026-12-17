@@ -1461,7 +1461,7 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
                 list.add(Product(it.getInt(0), pName, it.getDouble(2), it.getDouble(3), pCat))
             }
         }
-        if (list.isEmpty()) {
+        if (list.size < 40) {
             val fullMenuProducts = listOf(
                 arrayOf<Any>("Americano", 85.0, 95.0, "Classic Coffee"),
                 arrayOf<Any>("Cappuccino", 100.0, 0.0, "Classic Coffee"),
@@ -1524,13 +1524,35 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
                 arrayOf<Any>("French Toast", 0.0, 45.0, "Add-on Extras"),
                 arrayOf<Any>("Pancake", 0.0, 60.0, "Add-on Extras")
             )
-            for (prod in fullMenuProducts) {
-                db.execSQL("INSERT OR IGNORE INTO products (name, hot_price, iced_price, category) VALUES (?, ?, ?, ?)", prod)
+            val existingNames = mutableSetOf<String>()
+            val nameCursor = db.rawQuery("SELECT name FROM products WHERE (is_deleted = 0 OR is_deleted IS NULL)", null)
+            nameCursor.use {
+                while (it.moveToNext()) {
+                    val n = it.getString(0)
+                    if (n != null) existingNames.add(n.lowercase(java.util.Locale.US).trim())
+                }
             }
-            val reQueryCursor = db.rawQuery("SELECT p.id, p.name, p.hot_price, p.iced_price, p.category FROM products p WHERE (p.is_deleted = 0 OR p.is_deleted IS NULL) ORDER BY p.category, p.name", null)
+            for (prod in fullMenuProducts) {
+                val pName = (prod[0] as String).lowercase(java.util.Locale.US).trim()
+                if (!existingNames.contains(pName)) {
+                    db.execSQL("INSERT INTO products (name, hot_price, iced_price, category, is_deleted) VALUES (?, ?, ?, ?, 0)", prod)
+                } else {
+                    db.execSQL("UPDATE products SET is_deleted = 0, deleted_at = NULL WHERE LOWER(TRIM(name)) = LOWER(?)", arrayOf(prod[0]))
+                }
+            }
+            val reQueryCursor = db.rawQuery("SELECT p.id, p.name, p.hot_price, p.iced_price, p.category FROM products p LEFT JOIN categories c ON p.category = c.name WHERE (p.is_deleted = 0 OR p.is_deleted IS NULL) ORDER BY COALESCE(c.sort_order, 999), p.category, p.name", null)
+            list.clear()
             reQueryCursor.use {
                 while (it.moveToNext()) {
-                    list.add(Product(it.getInt(0), it.getString(1), it.getDouble(2), it.getDouble(3), it.getString(4)))
+                    var pName = it.getString(1)
+                    var pCat = it.getString(4)
+                    if (pName.contains("قهوة") || pName.contains("تركي") || pName == "قهوة تركي") {
+                        pName = "Turkish Coffee"
+                        if (pCat == "Non-Coffee" || pCat.isBlank()) {
+                            pCat = "Classic Coffee"
+                        }
+                    }
+                    list.add(Product(it.getInt(0), pName, it.getDouble(2), it.getDouble(3), pCat))
                 }
             }
         }
