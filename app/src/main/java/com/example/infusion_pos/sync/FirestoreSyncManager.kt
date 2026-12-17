@@ -171,11 +171,11 @@ object FirestoreSyncManager {
                         val item = doc.toObject(FirestoreProduct::class.java)
                         if (item != null) {
                             item.name = item.name.trim()
-                            if (item.name.contains("قهوة") || item.name.contains("تركي") || item.name == "قهوة تركي") {
-                                item.name = "Turkish Coffee"
-                                if (item.category == "Non-Coffee" || item.category.isBlank()) {
-                                    item.category = "Classic Coffee"
-                                }
+                            val lowerName = item.name.lowercase(Locale.US)
+                            if (lowerName.contains("turkish coffee") || item.name.contains("قهوة") || item.name.contains("تركي")) {
+                                Log.d("AutoSync", "Purging Turkish Coffee document '${doc.id}' from Cloud Firestore server...")
+                                try { doc.reference.delete() } catch (_: Exception) {}
+                                continue
                             }
                             if (item.name.isBlank() || item.name.startsWith("PROD_") || item.name.startsWith("CAT_")) continue
                             item.docId = doc.id

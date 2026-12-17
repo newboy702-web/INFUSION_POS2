@@ -1361,11 +1361,9 @@ object DesktopFirestoreSync {
             ?: extractStringField(docJson, "cat")
             ?: "Classic Coffee").trim()
 
-        if (name.contains("قهوة") || name.contains("تركي") || name == "قهوة تركي") {
-            name = "Turkish Coffee"
-            if (category == "Non-Coffee" || category.isBlank()) {
-                category = "Classic Coffee"
-            }
+        val lowerName = name.lowercase(java.util.Locale.US)
+        if (lowerName.contains("turkish coffee") || name.contains("قهوة") || name.contains("تركي")) {
+            return null
         }
 
         val hotPrice = extractDoubleField(docJson, "hotPrice")

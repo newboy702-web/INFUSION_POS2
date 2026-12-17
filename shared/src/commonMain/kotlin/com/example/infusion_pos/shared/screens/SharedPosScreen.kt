@@ -515,7 +515,6 @@ fun repairDesktopProductCategories(productsList: MutableList<Product>, categorie
         "cafe con leche" to "Classic Coffee",
         "mocha" to "Classic Coffee",
         "peppermint mocha" to "Classic Coffee",
-        "turkish coffee" to "Classic Coffee",
 
         "matcha latte" to "Non-Coffee",
         "strawberry & matcha" to "Non-Coffee",

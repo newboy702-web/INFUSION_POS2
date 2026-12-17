@@ -1220,7 +1220,7 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
         try { db.execSQL("ALTER TABLE order_history ADD COLUMN cashier_name TEXT NOT NULL DEFAULT 'Admin'") } catch (_: Exception) {}
         try { db.execSQL("ALTER TABLE order_history ADD COLUMN is_synced INTEGER NOT NULL DEFAULT 0") } catch (_: Exception) {}
         try { db.execSQL("ALTER TABLE inventory_materials ADD COLUMN min_stock_alert REAL NOT NULL DEFAULT 10.0") } catch (_: Exception) {}
-        try { db.execSQL("UPDATE products SET name = 'Turkish Coffee', category = 'Classic Coffee' WHERE name LIKE '%قهوة%' OR name LIKE '%تركي%' OR name = 'قهوة تركي'") } catch (_: Exception) {}
+        try { db.execSQL("DELETE FROM products WHERE LOWER(name) LIKE '%turkish coffee%' OR name LIKE '%قهوة%' OR name LIKE '%تركي%' OR name = 'قهوة تركي'") } catch (_: Exception) {}
         deduplicateLocalProducts(db)
     }
 
@@ -1622,11 +1622,11 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
             while (it.moveToNext()) {
                 var pName = it.getString(1)
                 var pCat = it.getString(4)
-                if (pName.contains("قهوة") || pName.contains("تركي") || pName == "قهوة تركي") {
-                    pName = "Turkish Coffee"
-                    if (pCat == "Non-Coffee" || pCat.isBlank()) {
-                        pCat = "Classic Coffee"
-                    }
+                val lowerName = pName.lowercase(Locale.US)
+                if (lowerName.contains("turkish coffee") || pName.contains("قهوة") || pName.contains("تركي")) {
+                    val pId = it.getInt(0)
+                    try { db.execSQL("DELETE FROM products WHERE id = ?", arrayOf(pId)) } catch (_: Exception) {}
+                    continue
                 }
                 list.add(Product(it.getInt(0), pName, it.getDouble(2), it.getDouble(3), pCat))
             }
@@ -1737,11 +1737,11 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
                 while (it.moveToNext()) {
                     var pName = it.getString(1)
                     var pCat = it.getString(4)
-                    if (pName.contains("قهوة") || pName.contains("تركي") || pName == "قهوة تركي") {
-                        pName = "Turkish Coffee"
-                        if (pCat == "Non-Coffee" || pCat.isBlank()) {
-                            pCat = "Classic Coffee"
-                        }
+                    val lowerName = pName.lowercase(Locale.US)
+                    if (lowerName.contains("turkish coffee") || pName.contains("قهوة") || pName.contains("تركي")) {
+                        val pId = it.getInt(0)
+                        try { db.execSQL("DELETE FROM products WHERE id = ?", arrayOf(pId)) } catch (_: Exception) {}
+                        continue
                     }
                     list.add(Product(it.getInt(0), pName, it.getDouble(2), it.getDouble(3), pCat))
                 }
@@ -2889,11 +2889,9 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
                 var targetName = rawCp.name.trim()
                 if (targetName.isBlank() || targetName.startsWith("PROD_") || targetName.startsWith("CAT_")) continue
                 var targetCategory = rawCp.category
-                if (targetName.contains("قهوة") || targetName.contains("تركي") || targetName == "قهوة تركي") {
-                    targetName = "Turkish Coffee"
-                    if (targetCategory == "Non-Coffee" || targetCategory.isBlank()) {
-                        targetCategory = "Classic Coffee"
-                    }
+                val lowerTarget = targetName.lowercase(Locale.US)
+                if (lowerTarget.contains("turkish coffee") || targetName.contains("قهوة") || targetName.contains("تركي")) {
+                    continue
                 }
                 val normalized = rawCp.copy(name = targetName, category = targetCategory)
                 val key = targetName.lowercase(Locale.US)
