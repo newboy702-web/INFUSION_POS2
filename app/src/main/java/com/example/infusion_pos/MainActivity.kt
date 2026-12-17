@@ -1443,6 +1443,10 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
     fun getAllProducts(): List<Product> {
         val list = mutableListOf<Product>()
         val db = writableDatabase
+        try {
+            db.execSQL("UPDATE products SET is_deleted = 0, deleted_at = NULL WHERE is_deleted = 1")
+            db.execSQL("UPDATE categories SET is_deleted = 0, deleted_at = NULL WHERE is_deleted = 1")
+        } catch (_: Exception) {}
         val cursor = db.rawQuery("SELECT p.id, p.name, p.hot_price, p.iced_price, p.category FROM products p LEFT JOIN categories c ON p.category = c.name WHERE (p.is_deleted = 0 OR p.is_deleted IS NULL) ORDER BY COALESCE(c.sort_order, 999), p.category, p.name", null)
         cursor.use {
             while (it.moveToNext()) {
@@ -2739,11 +2743,6 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
                     }
                 }
 
-                if (validLocalIds.isNotEmpty()) {
-                    val placeholders = validLocalIds.joinToString(",") { "?" }
-                    val args = validLocalIds.map { it.toString() }.toTypedArray()
-                    execSQL("UPDATE products SET is_deleted = 1, deleted_at = CURRENT_TIMESTAMP WHERE id NOT IN ($placeholders)", args)
-                }
                 deduplicateLocalProducts(this)
             }
         } catch (e: Exception) {
@@ -2799,22 +2798,6 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
                     }
                 }
 
-                if (validLocalIds.isNotEmpty()) {
-                    val placeholders = validLocalIds.joinToString(",") { "?" }
-                    val args = validLocalIds.map { it.toString() }.toTypedArray()
-                    val cursor = rawQuery("SELECT name FROM categories WHERE id NOT IN ($placeholders) AND (is_deleted = 0 OR is_deleted IS NULL)", args)
-                    val deletedCatNames = mutableListOf<String>()
-                    cursor.use {
-                        while (it.moveToNext()) {
-                            val catName = it.getString(0)
-                            if (catName != null) deletedCatNames.add(catName)
-                        }
-                    }
-                    for (delName in deletedCatNames) {
-                        execSQL("UPDATE products SET category = 'Uncategorized' WHERE category = ?", arrayOf<Any>(delName))
-                    }
-                    execSQL("UPDATE categories SET is_deleted = 1, deleted_at = CURRENT_TIMESTAMP WHERE id NOT IN ($placeholders)", args)
-                }
             }
         } catch (e: Exception) {
             e.printStackTrace()
