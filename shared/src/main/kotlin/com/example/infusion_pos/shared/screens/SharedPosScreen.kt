@@ -289,7 +289,9 @@ val defaultSampleCategories = listOf(
     CategoryItem(6, "Pasta Specials", 6),
     CategoryItem(7, "Mains & Sandwiches", 7),
     CategoryItem(8, "Savory Snacks", 8),
-    CategoryItem(9, "Add-on Extras", 9)
+    CategoryItem(9, "Add-on Extras", 9),
+    CategoryItem(10, "Pastries", 10),
+    CategoryItem(11, "Souvenirs", 11)
 )
 
 val defaultSampleProducts = listOf(
@@ -352,7 +354,28 @@ val defaultSampleProducts = listOf(
     Product(49, "Plain Rice", "Add-on Extras", 0.0, 20.0),
     Product(50, "Garlic Rice", "Add-on Extras", 0.0, 25.0),
     Product(51, "French Toast", "Add-on Extras", 0.0, 45.0),
-    Product(52, "Pancake", "Add-on Extras", 0.0, 60.0)
+    Product(52, "Pancake", "Add-on Extras", 0.0, 60.0),
+
+    Product(53, "Croissant", "Pastries", 0.0, 75.0),
+    Product(54, "Chocolate Muffin", "Pastries", 0.0, 65.0),
+    Product(55, "Blueberry Muffin", "Pastries", 0.0, 65.0),
+    Product(56, "Cinnamon Roll", "Pastries", 0.0, 70.0),
+    Product(57, "Cheese Danish", "Pastries", 0.0, 75.0),
+    Product(58, "Chocolate Brownie", "Pastries", 0.0, 60.0),
+    Product(59, "Red Velvet Cupcake", "Pastries", 0.0, 70.0),
+    Product(60, "Banana Bread Slice", "Pastries", 0.0, 55.0),
+    Product(61, "Cookie (Chocolate Chip)", "Pastries", 0.0, 45.0),
+    Product(62, "Cheesecake Slice", "Pastries", 0.0, 110.0),
+
+    Product(63, "Infusion Coffee Mug", "Souvenirs", 0.0, 250.0),
+    Product(64, "Insulated Tumbler 500ml", "Souvenirs", 0.0, 450.0),
+    Product(65, "Canvas Tote Bag", "Souvenirs", 0.0, 180.0),
+    Product(66, "Whole Coffee Beans 250g", "Souvenirs", 0.0, 350.0),
+    Product(67, "Ground Coffee Beans 250g", "Souvenirs", 0.0, 350.0),
+    Product(68, "Infusion Drip Coffee Box", "Souvenirs", 0.0, 280.0),
+    Product(69, "Custom Coaster Set", "Souvenirs", 0.0, 120.0),
+    Product(70, "Infusion Enamel Pin", "Souvenirs", 0.0, 85.0),
+    Product(71, "Gift Voucher ₱500", "Souvenirs", 0.0, 500.0)
 )
 
 val defaultSamplePendingOrders = mutableListOf<PendingOrder>()

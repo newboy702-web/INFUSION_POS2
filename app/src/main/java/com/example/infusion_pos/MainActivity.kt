@@ -975,7 +975,9 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
             "Pasta Specials",
             "Mains & Sandwiches",
             "Savory Snacks",
-            "Add-on Extras"
+            "Add-on Extras",
+            "Pastries",
+            "Souvenirs"
         )
         for ((index, cat) in categories.withIndex()) {
             db.execSQL("INSERT OR IGNORE INTO categories (name, sort_order) VALUES (?, ?)", arrayOf<Any>(cat, index + 1))
@@ -1041,7 +1043,28 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
             arrayOf<Any>("Plain Rice", 0.0, 20.0, "Add-on Extras"),
             arrayOf<Any>("Garlic Rice", 0.0, 25.0, "Add-on Extras"),
             arrayOf<Any>("French Toast", 0.0, 45.0, "Add-on Extras"),
-            arrayOf<Any>("Pancake", 0.0, 60.0, "Add-on Extras")
+            arrayOf<Any>("Pancake", 0.0, 60.0, "Add-on Extras"),
+
+            arrayOf<Any>("Croissant", 0.0, 75.0, "Pastries"),
+            arrayOf<Any>("Chocolate Muffin", 0.0, 65.0, "Pastries"),
+            arrayOf<Any>("Blueberry Muffin", 0.0, 65.0, "Pastries"),
+            arrayOf<Any>("Cinnamon Roll", 0.0, 70.0, "Pastries"),
+            arrayOf<Any>("Cheese Danish", 0.0, 75.0, "Pastries"),
+            arrayOf<Any>("Chocolate Brownie", 0.0, 60.0, "Pastries"),
+            arrayOf<Any>("Red Velvet Cupcake", 0.0, 70.0, "Pastries"),
+            arrayOf<Any>("Banana Bread Slice", 0.0, 55.0, "Pastries"),
+            arrayOf<Any>("Cookie (Chocolate Chip)", 0.0, 45.0, "Pastries"),
+            arrayOf<Any>("Cheesecake Slice", 0.0, 110.0, "Pastries"),
+
+            arrayOf<Any>("Infusion Coffee Mug", 0.0, 250.0, "Souvenirs"),
+            arrayOf<Any>("Insulated Tumbler 500ml", 0.0, 450.0, "Souvenirs"),
+            arrayOf<Any>("Canvas Tote Bag", 0.0, 180.0, "Souvenirs"),
+            arrayOf<Any>("Whole Coffee Beans 250g", 0.0, 350.0, "Souvenirs"),
+            arrayOf<Any>("Ground Coffee Beans 250g", 0.0, 350.0, "Souvenirs"),
+            arrayOf<Any>("Infusion Drip Coffee Box", 0.0, 280.0, "Souvenirs"),
+            arrayOf<Any>("Custom Coaster Set", 0.0, 120.0, "Souvenirs"),
+            arrayOf<Any>("Infusion Enamel Pin", 0.0, 85.0, "Souvenirs"),
+            arrayOf<Any>("Gift Voucher ₱500", 0.0, 500.0, "Souvenirs")
         )
 
         for (prod in fullMenuProducts) {
@@ -1512,7 +1535,30 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
             "plain rice" to "Add-on Extras",
             "garlic rice" to "Add-on Extras",
             "french toast" to "Add-on Extras",
-            "pancake" to "Add-on Extras"
+            "pancake" to "Add-on Extras",
+
+            // Pastries
+            "croissant" to "Pastries",
+            "chocolate muffin" to "Pastries",
+            "blueberry muffin" to "Pastries",
+            "cinnamon roll" to "Pastries",
+            "cheese danish" to "Pastries",
+            "chocolate brownie" to "Pastries",
+            "red velvet cupcake" to "Pastries",
+            "banana bread slice" to "Pastries",
+            "cookie (chocolate chip)" to "Pastries",
+            "cheesecake slice" to "Pastries",
+
+            // Souvenirs
+            "infusion coffee mug" to "Souvenirs",
+            "insulated tumbler 500ml" to "Souvenirs",
+            "canvas tote bag" to "Souvenirs",
+            "whole coffee beans 250g" to "Souvenirs",
+            "ground coffee beans 250g" to "Souvenirs",
+            "infusion drip coffee box" to "Souvenirs",
+            "custom coaster set" to "Souvenirs",
+            "infusion enamel pin" to "Souvenirs",
+            "gift voucher ₱500" to "Souvenirs"
         )
 
         try {
@@ -1522,7 +1568,8 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
 
                 val categories = listOf(
                     "Classic Coffee", "Non-Coffee", "Signature Infusions", "Botanical Brews",
-                    "All-Day Breakfast", "Pasta Specials", "Mains & Sandwiches", "Savory Snacks", "Add-on Extras"
+                    "All-Day Breakfast", "Pasta Specials", "Mains & Sandwiches", "Savory Snacks", "Add-on Extras",
+                    "Pastries", "Souvenirs"
                 )
                 for ((index, cat) in categories.withIndex()) {
                     val catCursor = rawQuery("SELECT id FROM categories WHERE LOWER(TRIM(name)) = LOWER(?)", arrayOf(cat))
@@ -1554,6 +1601,8 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
                         lower.contains("rice") || lower.contains("spam") || lower.contains("beef") || lower.contains("egg") || lower.contains("breakfast") -> "All-Day Breakfast"
                         lower.contains("pizza") || lower.contains("sandwich") || lower.contains("wrap") || lower.contains("burger") -> "Mains & Sandwiches"
                         lower.contains("fries") || lower.contains("nachos") || lower.contains("siomai") || lower.contains("snack") -> "Savory Snacks"
+                        lower.contains("croissant") || lower.contains("muffin") || lower.contains("roll") || lower.contains("danish") || lower.contains("brownie") || lower.contains("cupcake") || lower.contains("bread") || lower.contains("cookie") || lower.contains("pastry") || lower.contains("pastries") || lower.contains("cake") -> "Pastries"
+                        lower.contains("mug") || lower.contains("tumbler") || lower.contains("tote") || lower.contains("beans") || lower.contains("drip") || lower.contains("coaster") || lower.contains("pin") || lower.contains("voucher") || lower.contains("souvenir") -> "Souvenirs"
                         else -> "Add-on Extras"
                     }
                     execSQL("UPDATE products SET category = ? WHERE id = ?", arrayOf<Any>(assignedCat, pId))
@@ -1582,7 +1631,7 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
                 list.add(Product(it.getInt(0), pName, it.getDouble(2), it.getDouble(3), pCat))
             }
         }
-        if (list.size < 40) {
+        if (list.size < 65) {
             val fullMenuProducts = listOf(
                 arrayOf<Any>("Americano", 85.0, 95.0, "Classic Coffee"),
                 arrayOf<Any>("Cappuccino", 100.0, 0.0, "Classic Coffee"),
@@ -1643,7 +1692,28 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
                 arrayOf<Any>("Plain Rice", 0.0, 20.0, "Add-on Extras"),
                 arrayOf<Any>("Garlic Rice", 0.0, 25.0, "Add-on Extras"),
                 arrayOf<Any>("French Toast", 0.0, 45.0, "Add-on Extras"),
-                arrayOf<Any>("Pancake", 0.0, 60.0, "Add-on Extras")
+                arrayOf<Any>("Pancake", 0.0, 60.0, "Add-on Extras"),
+
+                arrayOf<Any>("Croissant", 0.0, 75.0, "Pastries"),
+                arrayOf<Any>("Chocolate Muffin", 0.0, 65.0, "Pastries"),
+                arrayOf<Any>("Blueberry Muffin", 0.0, 65.0, "Pastries"),
+                arrayOf<Any>("Cinnamon Roll", 0.0, 70.0, "Pastries"),
+                arrayOf<Any>("Cheese Danish", 0.0, 75.0, "Pastries"),
+                arrayOf<Any>("Chocolate Brownie", 0.0, 60.0, "Pastries"),
+                arrayOf<Any>("Red Velvet Cupcake", 0.0, 70.0, "Pastries"),
+                arrayOf<Any>("Banana Bread Slice", 0.0, 55.0, "Pastries"),
+                arrayOf<Any>("Cookie (Chocolate Chip)", 0.0, 45.0, "Pastries"),
+                arrayOf<Any>("Cheesecake Slice", 0.0, 110.0, "Pastries"),
+
+                arrayOf<Any>("Infusion Coffee Mug", 0.0, 250.0, "Souvenirs"),
+                arrayOf<Any>("Insulated Tumbler 500ml", 0.0, 450.0, "Souvenirs"),
+                arrayOf<Any>("Canvas Tote Bag", 0.0, 180.0, "Souvenirs"),
+                arrayOf<Any>("Whole Coffee Beans 250g", 0.0, 350.0, "Souvenirs"),
+                arrayOf<Any>("Ground Coffee Beans 250g", 0.0, 350.0, "Souvenirs"),
+                arrayOf<Any>("Infusion Drip Coffee Box", 0.0, 280.0, "Souvenirs"),
+                arrayOf<Any>("Custom Coaster Set", 0.0, 120.0, "Souvenirs"),
+                arrayOf<Any>("Infusion Enamel Pin", 0.0, 85.0, "Souvenirs"),
+                arrayOf<Any>("Gift Voucher ₱500", 0.0, 500.0, "Souvenirs")
             )
             val existingNames = mutableSetOf<String>()
             val nameCursor = db.rawQuery("SELECT name FROM products WHERE (is_deleted = 0 OR is_deleted IS NULL)", null)
