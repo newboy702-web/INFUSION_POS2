@@ -5826,14 +5826,15 @@ fun InfusionPosApp(
 
                             Text(
                                 text = topBarTitle,
-                                fontSize = (22 * uiScale).sp,
+                                fontSize = (19 * uiScale).sp,
                                 style = MaterialTheme.typography.titleLarge.copy(
                                     letterSpacing = (-0.25).sp
                                 ),
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onBackground,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
                             )
 
                             Spacer(modifier = Modifier.weight(1f))
@@ -5936,11 +5937,11 @@ fun InfusionPosApp(
                                     shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
                                     contentPadding = PaddingValues(horizontal = (12 * uiScale).dp, vertical = (4 * uiScale).dp),
                                     modifier = Modifier
-                                        .padding(end = (8 * uiScale).dp)
+                                        .padding(end = (12 * uiScale).dp)
                                         .height((34 * uiScale).dp)
                                 ) {
                                     Text(
-                                        text = "+ Add Product",
+                                        text = "+ Add",
                                         fontSize = (12 * uiScale).sp,
                                         color = Color.White,
                                         fontWeight = FontWeight.Bold,
@@ -13735,6 +13736,14 @@ fun SettingsTab(
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val isPortraitProduct = maxWidth < 800.dp
             var isProductSearchExpanded by remember { mutableStateOf(false) }
+            val productSettingsCategoryScrollState = rememberScrollState()
+
+            LaunchedEffect(productSettingsCategoryScrollState.isScrollInProgress) {
+                if (productSettingsCategoryScrollState.isScrollInProgress && isProductSearchExpanded) {
+                    productSettingsSearchQuery = ""
+                    isProductSearchExpanded = false
+                }
+            }
 
             Column(
                 modifier = Modifier
@@ -13824,7 +13833,7 @@ fun SettingsTab(
                     Row(
                         modifier = Modifier
                             .weight(1f)
-                            .horizontalScroll(rememberScrollState()),
+                            .horizontalScroll(productSettingsCategoryScrollState),
                         horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -13838,7 +13847,13 @@ fun SettingsTab(
                             val labelText = if (catName == "All") "All ($count)" else "$catName ($count)"
 
                             Surface(
-                                onClick = { productSettingsCategoryFilter = catName },
+                                onClick = {
+                                    productSettingsCategoryFilter = catName
+                                    if (isPortraitProduct && isProductSearchExpanded) {
+                                        productSettingsSearchQuery = ""
+                                        isProductSearchExpanded = false
+                                    }
+                                },
                                 shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
                                 color = if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
                                 border = BorderStroke(1.dp, if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
