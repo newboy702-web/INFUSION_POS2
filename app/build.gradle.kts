@@ -14,8 +14,8 @@ android {
         applicationId = "com.example.infusion_pos"
         minSdk = 26
         targetSdk = 37
-        versionCode = 18
-        versionName = "6.0.6"
+        versionCode = 17
+        versionName = "6.0.5"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -28,8 +28,7 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = true
-            isShrinkResources = true
+            isMinifyEnabled = false
             signingConfig = signingConfigs.getByName("debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),

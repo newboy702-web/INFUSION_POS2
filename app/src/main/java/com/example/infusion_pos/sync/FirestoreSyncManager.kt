@@ -168,82 +168,39 @@ object FirestoreSyncManager {
                 val parsedItems = mutableListOf<FirestoreProduct>()
                 for (doc in snapshots.documents) {
                     try {
-                        var item = doc.toObject(FirestoreProduct::class.java)
-                        val nameFromDoc = (doc.getString("name")
-                            ?: doc.getString("product_name")
-                            ?: doc.getString("productName")
-                            ?: doc.getString("title")
-                            ?: "").trim()
-
-                        val categoryFromDoc = (doc.getString("category")
-                            ?: doc.getString("category_name")
-                            ?: doc.getString("categoryName")
-                            ?: doc.getString("cat")
-                            ?: "Classic Coffee").trim()
-
-                        val hotPriceFromDoc = doc.getDouble("hotPrice")
-                            ?: doc.getDouble("hot_price")
-                            ?: doc.getDouble("priceHot")
-                            ?: doc.getDouble("price_hot")
-                            ?: doc.getDouble("price")
-                            ?: doc.getDouble("unitPrice")
-                            ?: 0.0
-
-                        val icedPriceFromDoc = doc.getDouble("icedPrice")
-                            ?: doc.getDouble("iced_price")
-                            ?: doc.getDouble("priceIced")
-                            ?: doc.getDouble("price_iced")
-                            ?: doc.getDouble("price")
-                            ?: 0.0
-
-                        if (item == null) {
-                            if (nameFromDoc.isBlank()) continue
-                            item = FirestoreProduct(
-                                id = doc.id.removePrefix("PROD_").toIntOrNull() ?: 0,
-                                docId = doc.id,
-                                name = nameFromDoc,
-                                hotPrice = hotPriceFromDoc,
-                                icedPrice = icedPriceFromDoc,
-                                category = categoryFromDoc.ifBlank { "Classic Coffee" },
-                                storeId = validStoreId
-                            )
-                        } else {
-                            if (item.name.isBlank() && nameFromDoc.isNotBlank()) item.name = nameFromDoc
-                            if (item.category.isBlank() && categoryFromDoc.isNotBlank()) item.category = categoryFromDoc
-                            if (item.hotPrice == 0.0 && hotPriceFromDoc > 0.0) item.hotPrice = hotPriceFromDoc
-                            if (item.icedPrice == 0.0 && icedPriceFromDoc > 0.0) item.icedPrice = icedPriceFromDoc
-                        }
-
-                        item.name = item.name.trim()
-                        if (item.name.contains("قهوة") || item.name.contains("تركي") || item.name == "قهوة تركي") {
-                            item.name = "Turkish Coffee"
-                            if (item.category == "Non-Coffee" || item.category.isBlank()) {
-                                item.category = "Classic Coffee"
+                        val item = doc.toObject(FirestoreProduct::class.java)
+                        if (item != null) {
+                            item.name = item.name.trim()
+                            if (item.name.contains("قهوة") || item.name.contains("تركي") || item.name == "قهوة تركي") {
+                                item.name = "Turkish Coffee"
+                                if (item.category == "Non-Coffee" || item.category.isBlank()) {
+                                    item.category = "Classic Coffee"
+                                }
                             }
-                        }
-                        if (item.name.isBlank() || (item.name.startsWith("PROD_") && !item.name.contains(" ")) || (item.name.startsWith("CAT_") && !item.name.contains(" "))) continue
-                        item.docId = doc.id
-                        if (item.id <= 0) {
-                            item.id = doc.id.removePrefix("PROD_").toIntOrNull()
-                                ?: (kotlin.math.abs(item.name.lowercase(Locale.US).hashCode()) % 1000000 + 1)
-                        }
-                        parsedItems.add(item)
-
-                        val key = item.name.lowercase(Locale.US)
-                        val existing = bestByKey[key]
-                        if (existing == null) {
-                            bestByKey[key] = item
-                        } else {
-                            val isCanonical = item.docId == "PROD_${item.id}"
-                            val existingCanonical = existing.docId == "PROD_${existing.id}"
-                            val replace = when {
-                                item.updatedAt != existing.updatedAt -> item.updatedAt > existing.updatedAt
-                                isCanonical && !existingCanonical -> true
-                                !isCanonical && existingCanonical -> false
-                                else -> item.id < existing.id
+                            if (item.name.isBlank() || item.name.startsWith("PROD_") || item.name.startsWith("CAT_")) continue
+                            item.docId = doc.id
+                            if (item.id <= 0) {
+                                item.id = doc.id.removePrefix("PROD_").toIntOrNull()
+                                    ?: (kotlin.math.abs(item.name.lowercase(Locale.US).hashCode()) % 1000000 + 1)
                             }
-                            if (replace) {
+                            parsedItems.add(item)
+
+                            val key = item.name.lowercase(Locale.US)
+                            val existing = bestByKey[key]
+                            if (existing == null) {
                                 bestByKey[key] = item
+                            } else {
+                                val isCanonical = item.docId == "PROD_${item.id}"
+                                val existingCanonical = existing.docId == "PROD_${existing.id}"
+                                val replace = when {
+                                    item.updatedAt != existing.updatedAt -> item.updatedAt > existing.updatedAt
+                                    isCanonical && !existingCanonical -> true
+                                    !isCanonical && existingCanonical -> false
+                                    else -> item.id < existing.id
+                                }
+                                if (replace) {
+                                    bestByKey[key] = item
+                                }
                             }
                         }
                     } catch (e: Exception) {

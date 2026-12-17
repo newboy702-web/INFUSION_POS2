@@ -13732,73 +13732,137 @@ fun SettingsTab(
             )
         }
     } else if (settingsSubScreen == "PRODUCTS") {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(start = (16 * uiScale).dp, end = (16 * uiScale).dp, top = (4 * uiScale).dp, bottom = (16 * uiScale).dp)
-        ) {
-            val availableCategoryNames = remember(categories, products) {
-                val list = mutableListOf("All")
-                val configuredCats = categories.map { it.name }
-                val extraCats = products.map { it.category }.distinct()
-                (configuredCats + extraCats).forEach { cat ->
-                    if (cat.isNotBlank() && !list.contains(cat)) {
-                        list.add(cat)
-                    }
-                }
-                list
-            }
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val isPortraitProduct = maxWidth < 800.dp
+            var isProductSearchExpanded by remember { mutableStateOf(false) }
 
-            Row(
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = (8 * uiScale).dp)
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .fillMaxSize()
+                    .padding(start = (16 * uiScale).dp, end = (16 * uiScale).dp, top = (4 * uiScale).dp, bottom = (16 * uiScale).dp)
             ) {
-                PosSearchBar(
-                    query = productSettingsSearchQuery,
-                    onQueryChange = { productSettingsSearchQuery = it },
-                    placeholderText = "Search...",
-                    uiScale = uiScale,
-                    modifier = Modifier.width((220 * uiScale).dp)
-                )
-
-                availableCategoryNames.forEach { catName ->
-                    val count = if (catName == "All") {
-                        products.size
-                    } else {
-                        products.count { it.category.equals(catName, ignoreCase = true) }
+                val availableCategoryNames = remember(categories, products) {
+                    val list = mutableListOf("All")
+                    val configuredCats = categories.map { it.name }
+                    val extraCats = products.map { it.category }.distinct()
+                    (configuredCats + extraCats).forEach { cat ->
+                        if (cat.isNotBlank() && !list.contains(cat)) {
+                            list.add(cat)
+                        }
                     }
-                    val isSel = (productSettingsCategoryFilter == catName)
-                    val labelText = if (catName == "All") "All ($count)" else "$catName ($count)"
+                    list
+                }
 
-                    Surface(
-                        onClick = { productSettingsCategoryFilter = catName },
-                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
-                        color = if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                        border = BorderStroke(1.dp, if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                    ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = (8 * uiScale).dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (isPortraitProduct) {
                         Box(
-                            contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .height((38 * uiScale).dp)
-                                .padding(horizontal = (14 * uiScale).dp)
+                                .height((36 * uiScale).dp)
+                                .animateContentSize()
                         ) {
-                            Text(
-                                text = labelText,
-                                fontSize = (13 * uiScale).sp,
-                                fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isSel) Color.White else MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            if (!isProductSearchExpanded && productSettingsSearchQuery.isEmpty()) {
+                                Surface(
+                                    onClick = { isProductSearchExpanded = true },
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.surfaceVariant,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                                    shadowElevation = 1.dp,
+                                    modifier = Modifier.size((36 * uiScale).dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            painter = painterResource(id = R.drawable.sharp_search_24),
+                                            contentDescription = "Search",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size((18 * uiScale).dp)
+                                        )
+                                    }
+                                }
+                            } else {
+                                val focusRequester = remember { FocusRequester() }
+                                LaunchedEffect(Unit) {
+                                    focusRequester.requestFocus()
+                                }
+                                PosSearchBar(
+                                    query = productSettingsSearchQuery,
+                                    onQueryChange = {
+                                        productSettingsSearchQuery = it
+                                        if (it.isEmpty()) {
+                                            isProductSearchExpanded = false
+                                        }
+                                    },
+                                    onClose = {
+                                        productSettingsSearchQuery = ""
+                                        isProductSearchExpanded = false
+                                    },
+                                    placeholderText = "Search...",
+                                    uiScale = uiScale,
+                                    fontSize = (12 * uiScale).sp,
+                                    modifier = Modifier
+                                        .width((160 * uiScale).dp)
+                                        .focusRequester(focusRequester)
+                                )
+                            }
+                        }
+                    } else {
+                        PosSearchBar(
+                            query = productSettingsSearchQuery,
+                            onQueryChange = { productSettingsSearchQuery = it },
+                            placeholderText = "Search...",
+                            uiScale = uiScale,
+                            modifier = Modifier.width((220 * uiScale).dp)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width((8 * uiScale).dp))
+
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        availableCategoryNames.forEach { catName ->
+                            val count = if (catName == "All") {
+                                products.size
+                            } else {
+                                products.count { it.category.equals(catName, ignoreCase = true) }
+                            }
+                            val isSel = (productSettingsCategoryFilter == catName)
+                            val labelText = if (catName == "All") "All ($count)" else "$catName ($count)"
+
+                            Surface(
+                                onClick = { productSettingsCategoryFilter = catName },
+                                shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                                color = if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                                border = BorderStroke(1.dp, if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .height((38 * uiScale).dp)
+                                        .padding(horizontal = (14 * uiScale).dp)
+                                ) {
+                                    Text(
+                                        text = labelText,
+                                        fontSize = (13 * uiScale).sp,
+                                        fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (isSel) Color.White else MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
                         }
                     }
                 }
-            }
 
             Spacer(modifier = Modifier.height((10 * uiScale).dp))
 
@@ -14142,6 +14206,7 @@ fun SettingsTab(
                     }
                 }
             )
+        }
         }
     } else if (settingsSubScreen == "CONNECTIONS") {
         Column(

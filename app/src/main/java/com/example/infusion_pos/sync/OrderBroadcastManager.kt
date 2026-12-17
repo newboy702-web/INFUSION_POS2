@@ -131,10 +131,10 @@ object OrderBroadcastManager {
 
     private fun acquireMulticastLock(context: Context) {
         try {
-            if (multicastLock == null) {
+            if (multicastLock == null || multicastLock?.isHeld == false) {
                 val wifiManager = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
                 multicastLock = wifiManager.createMulticastLock("InfusionPosMulticastLock").apply {
-                    setReferenceCounted(true)
+                    setReferenceCounted(false)
                     acquire()
                 }
             }

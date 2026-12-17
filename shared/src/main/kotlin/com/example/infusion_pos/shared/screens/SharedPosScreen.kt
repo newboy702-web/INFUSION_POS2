@@ -500,6 +500,128 @@ fun TouchNumpad(
     }
 }
 
+fun repairDesktopProductCategories(productsList: MutableList<Product>, categoriesList: MutableList<CategoryItem>) {
+    val categoryMap = mapOf(
+        "americano" to "Classic Coffee",
+        "cappuccino" to "Classic Coffee",
+        "latte" to "Classic Coffee",
+        "vanilla latte" to "Classic Coffee",
+        "oreo latte" to "Classic Coffee",
+        "biscoff latte" to "Classic Coffee",
+        "almond latte" to "Classic Coffee",
+        "salted caramel latte" to "Classic Coffee",
+        "caramel macchiato" to "Classic Coffee",
+        "café con leche" to "Classic Coffee",
+        "cafe con leche" to "Classic Coffee",
+        "mocha" to "Classic Coffee",
+        "peppermint mocha" to "Classic Coffee",
+        "turkish coffee" to "Classic Coffee",
+
+        "matcha latte" to "Non-Coffee",
+        "strawberry & matcha" to "Non-Coffee",
+        "strawberry blink" to "Non-Coffee",
+        "signature chocolate" to "Non-Coffee",
+
+        "strawberry & kiwi" to "Signature Infusions",
+        "lychee & cherry" to "Signature Infusions",
+        "honey ginger & mango" to "Signature Infusions",
+        "cucumber & lime" to "Signature Infusions",
+        "lemon & passion fruit" to "Signature Infusions",
+
+        "summer blossoms" to "Botanical Brews",
+        "lavender haze" to "Botanical Brews",
+        "midnight meadow" to "Botanical Brews",
+        "imperial leaf" to "Botanical Brews",
+        "velvet petal" to "Botanical Brews",
+        "scarlet sip" to "Botanical Brews",
+
+        "pomodoro" to "Pasta Specials",
+        "carbonara" to "Pasta Specials",
+        "pesto" to "Pasta Specials",
+        "chicken parmigiana" to "Pasta Specials",
+
+        "spam" to "All-Day Breakfast",
+        "corned beef" to "All-Day Breakfast",
+        "hotdog" to "All-Day Breakfast",
+        "burger steak" to "All-Day Breakfast",
+        "honey soy chicken" to "All-Day Breakfast",
+
+        "solo classic ham pizza" to "Mains & Sandwiches",
+        "pita wrap" to "Mains & Sandwiches",
+        "burger" to "Mains & Sandwiches",
+        "chicken fillet sandwich" to "Mains & Sandwiches",
+
+        "french fries" to "Savory Snacks",
+        "fries overload" to "Savory Snacks",
+        "loaded nachos" to "Savory Snacks",
+        "siomai" to "Savory Snacks",
+
+        "extra espresso shot" to "Add-on Extras",
+        "flavored syrup" to "Add-on Extras",
+        "whipped cream" to "Add-on Extras",
+        "oat milk" to "Add-on Extras",
+        "plain rice" to "Add-on Extras",
+        "garlic rice" to "Add-on Extras",
+        "french toast" to "Add-on Extras",
+        "pancake" to "Add-on Extras",
+
+        "croissant" to "Pastries",
+        "chocolate muffin" to "Pastries",
+        "blueberry muffin" to "Pastries",
+        "cinnamon roll" to "Pastries",
+        "cheese danish" to "Pastries",
+        "chocolate brownie" to "Pastries",
+        "red velvet cupcake" to "Pastries",
+        "banana bread slice" to "Pastries",
+        "cookie (chocolate chip)" to "Pastries",
+        "cheesecake slice" to "Pastries",
+
+        "infusion coffee mug" to "Souvenirs",
+        "insulated tumbler 500ml" to "Souvenirs",
+        "canvas tote bag" to "Souvenirs",
+        "whole coffee beans 250g" to "Souvenirs",
+        "ground coffee beans 250g" to "Souvenirs",
+        "infusion drip coffee box" to "Souvenirs",
+        "custom coaster set" to "Souvenirs",
+        "infusion enamel pin" to "Souvenirs",
+        "gift voucher ₱500" to "Souvenirs"
+    )
+
+    val defaultCats = listOf(
+        "Classic Coffee", "Non-Coffee", "Signature Infusions", "Botanical Brews",
+        "All-Day Breakfast", "Pasta Specials", "Mains & Sandwiches", "Savory Snacks", "Add-on Extras",
+        "Pastries", "Souvenirs"
+    )
+    for ((index, catName) in defaultCats.withIndex()) {
+        if (categoriesList.none { it.name.trim().equals(catName, ignoreCase = true) }) {
+            categoriesList.add(CategoryItem(index + 1, catName, index + 1))
+        }
+    }
+
+    for (i in productsList.indices) {
+        val prod = productsList[i]
+        val lowerName = prod.name.trim().lowercase()
+        val mappedCat = categoryMap[lowerName]
+        if (mappedCat != null && prod.category != mappedCat) {
+            productsList[i] = prod.copy(category = mappedCat)
+        } else if (prod.category.equals("Uncategorized", ignoreCase = true) || prod.category.isBlank()) {
+            val autoCat = when {
+                lowerName.contains("coffee") || lowerName.contains("latte") || lowerName.contains("espresso") || lowerName.contains("cappuccino") || lowerName.contains("macchiato") || lowerName.contains("mocha") -> "Classic Coffee"
+                lowerName.contains("matcha") || lowerName.contains("chocolate") || lowerName.contains("blink") -> "Non-Coffee"
+                lowerName.contains("infusion") || lowerName.contains("tea") || lowerName.contains("blossom") || lowerName.contains("leaf") || lowerName.contains("haze") || lowerName.contains("meadow") -> "Signature Infusions"
+                lowerName.contains("pasta") || lowerName.contains("carbonara") || lowerName.contains("pomodoro") || lowerName.contains("pesto") -> "Pasta Specials"
+                lowerName.contains("muffin") || lowerName.contains("croissant") || lowerName.contains("pastry") || lowerName.contains("cake") || lowerName.contains("cookie") || lowerName.contains("brownie") || lowerName.contains("bread") || lowerName.contains("danish") || lowerName.contains("roll") || lowerName.contains("cupcake") -> "Pastries"
+                lowerName.contains("mug") || lowerName.contains("tumbler") || lowerName.contains("tote") || lowerName.contains("beans") || lowerName.contains("drip") || lowerName.contains("coaster") || lowerName.contains("pin") || lowerName.contains("voucher") || lowerName.contains("souvenir") -> "Souvenirs"
+                lowerName.contains("rice") || lowerName.contains("spam") || lowerName.contains("beef") || lowerName.contains("egg") || lowerName.contains("breakfast") -> "All-Day Breakfast"
+                lowerName.contains("pizza") || lowerName.contains("sandwich") || lowerName.contains("wrap") || lowerName.contains("burger") -> "Mains & Sandwiches"
+                lowerName.contains("fries") || lowerName.contains("nachos") || lowerName.contains("siomai") || lowerName.contains("snack") -> "Savory Snacks"
+                else -> "Add-on Extras"
+            }
+            productsList[i] = prod.copy(category = autoCat)
+        }
+    }
+}
+
 @Composable
 fun SharedPosScreen(
     products: List<Product> = defaultSampleProducts,
@@ -525,6 +647,14 @@ fun SharedPosScreen(
         mutableStateListOf<CategoryItem>().apply {
             addAll(if (savedSnapshot.hasSavedCatalog && savedSnapshot.categories.isNotEmpty()) savedSnapshot.categories else defaultSampleCategories)
         }
+    }
+
+    remember(Unit) {
+        repairDesktopProductCategories(productsList, categoriesList)
+    }
+
+    remember {
+        repairDesktopProductCategories(productsList, categoriesList)
     }
     val cartItems = remember { mutableStateListOf<CartItem>() }
     val pendingOrders = remember { mutableStateListOf<PendingOrder>().apply { addAll(defaultSamplePendingOrders) } }
@@ -3631,14 +3761,6 @@ fun SharedInventoryView(
         val isPortrait = maxWidth < 800.dp
         val invFilterState = rememberLazyListState()
         val invFilterScope = rememberCoroutineScope()
-        var isInventorySearchExpanded by remember { mutableStateOf(false) }
-
-        LaunchedEffect(invFilterState.isScrollInProgress) {
-            if (invFilterState.isScrollInProgress && isInventorySearchExpanded) {
-                searchQuery = ""
-                isInventorySearchExpanded = false
-            }
-        }
 
         Column(
             modifier = Modifier.fillMaxSize().padding(16.dp),
@@ -3667,94 +3789,32 @@ fun SharedInventoryView(
                 }
             }
 
-            // Category Filter Chips with Pinned Static Search Bar
-            Row(
+            // Category Filter Chips (Matching Android FilterChip)
+            LazyRow(
+                state = invFilterState,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .touchAndMouseScrollable(invFilterState, orientation = Orientation.Horizontal, coroutineScope = invFilterScope)
             ) {
-                if (isPortrait) {
-                    Box(
-                        modifier = Modifier
-                            .height(36.dp)
-                            .animateContentSize()
-                    ) {
-                        if (!isInventorySearchExpanded && searchQuery.isEmpty()) {
-                            Surface(
-                                onClick = { isInventorySearchExpanded = true },
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.surfaceVariant,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-                                shadowElevation = 1.dp,
-                                modifier = Modifier.size(36.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        painter = painterResource("drawable/sharp_search_24.xml"),
-                                        contentDescription = "Search",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            }
-                        } else {
-                            val focusRequester = remember { FocusRequester() }
-                            LaunchedEffect(Unit) {
-                                focusRequester.requestFocus()
-                            }
-                            PosSearchBar(
-                                query = searchQuery,
-                                onQueryChange = {
-                                    searchQuery = it
-                                    if (it.isEmpty()) {
-                                        isInventorySearchExpanded = false
-                                    }
-                                },
-                                onClose = {
-                                    searchQuery = ""
-                                    isInventorySearchExpanded = false
-                                },
-                                placeholderText = "Search...",
-                                uiScale = 1.0f,
-                                fontSize = 12.sp,
-                                modifier = Modifier
-                                    .width(160.dp)
-                                    .focusRequester(focusRequester)
-                            )
-                        }
-                    }
-                } else {
+                item(key = "inventory_search_bar") {
                     PosSearchBar(
                         query = searchQuery,
                         onQueryChange = { searchQuery = it },
                         placeholderText = "Search...",
                         uiScale = 1.0f,
-                        modifier = Modifier.width(220.dp)
+                        modifier = Modifier.width(if (isPortrait) 180.dp else 220.dp)
                     )
                 }
 
-                Spacer(modifier = Modifier.width(8.dp))
-
-                LazyRow(
-                    state = invFilterState,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .weight(1f)
-                        .touchAndMouseScrollable(invFilterState, orientation = Orientation.Horizontal, coroutineScope = invFilterScope)
-                ) {
-                    items(categories, key = { it }, contentType = { "inventory_filter_chip" }) { cat ->
-                        val isSelected = selectedFilterPill == cat
-                        FilterChip(
-                            selected = isSelected,
-                            onClick = {
-                                selectedFilterPill = cat
-                                if (isPortrait && isInventorySearchExpanded) {
-                                    searchQuery = ""
-                                    isInventorySearchExpanded = false
-                                }
-                            },
+                items(categories, key = { it }, contentType = { "inventory_filter_chip" }) { cat ->
+                    val isSelected = selectedFilterPill == cat
+                    FilterChip(
+                        selected = isSelected,
+                        onClick = {
+                            selectedFilterPill = cat
+                        },
                     label = {
                         Text(
                             text = cat,
@@ -3775,7 +3835,6 @@ fun SharedInventoryView(
                 )
             }
         }
-    }
 
         // High Density Inventory Table Container
         Card(
@@ -4575,105 +4634,36 @@ fun SharedRecipeBomView(
         val isPortrait = maxWidth < 800.dp
         val bomFilterState = rememberLazyListState()
         val bomFilterScope = rememberCoroutineScope()
-        var isBomSearchExpanded by remember { mutableStateOf(false) }
-
-        LaunchedEffect(bomFilterState.isScrollInProgress) {
-            if (bomFilterState.isScrollInProgress && isBomSearchExpanded) {
-                searchQuery = ""
-                isBomSearchExpanded = false
-            }
-        }
 
         Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
 
-        Row(
+        // Category Filter Chips Row with Inline Search Bar
+        LazyRow(
+            state = bomFilterState,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 10.dp),
+                .padding(bottom = 10.dp)
+                .touchAndMouseScrollable(bomFilterState, orientation = Orientation.Horizontal, coroutineScope = bomFilterScope),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (isPortrait) {
-                Box(
-                    modifier = Modifier
-                        .height(36.dp)
-                        .animateContentSize()
-                ) {
-                    if (!isBomSearchExpanded && searchQuery.isEmpty()) {
-                        Surface(
-                            onClick = { isBomSearchExpanded = true },
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surfaceVariant,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-                            shadowElevation = 1.dp,
-                            modifier = Modifier.size(36.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    painter = painterResource("drawable/sharp_search_24.xml"),
-                                    contentDescription = "Search",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-                    } else {
-                        val focusRequester = remember { FocusRequester() }
-                        LaunchedEffect(Unit) {
-                            focusRequester.requestFocus()
-                        }
-                        PosSearchBar(
-                            query = searchQuery,
-                            onQueryChange = {
-                                searchQuery = it
-                                if (it.isEmpty()) {
-                                    isBomSearchExpanded = false
-                                }
-                            },
-                            onClose = {
-                                searchQuery = ""
-                                isBomSearchExpanded = false
-                            },
-                            placeholderText = "Search...",
-                            uiScale = 1.0f,
-                            fontSize = 12.sp,
-                            modifier = Modifier
-                                .width(160.dp)
-                                .focusRequester(focusRequester)
-                        )
-                    }
-                }
-            } else {
+            item(key = "bom_search_bar") {
                 PosSearchBar(
                     query = searchQuery,
                     onQueryChange = { searchQuery = it },
                     placeholderText = "Search...",
                     uiScale = 1.0f,
-                    modifier = Modifier.width(220.dp)
+                    modifier = Modifier.width(if (isPortrait) 180.dp else 220.dp)
                 )
             }
 
-            Spacer(modifier = Modifier.width(6.dp))
-
-            // Category Filter Chips Row with Inline Search Bar
-            LazyRow(
-                state = bomFilterState,
-                modifier = Modifier
-                    .weight(1f)
-                    .touchAndMouseScrollable(bomFilterState, orientation = Orientation.Horizontal, coroutineScope = bomFilterScope),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                items(bomCategoryOptions, key = { it }, contentType = { "bom_filter_chip" }) { catName ->
+            items(bomCategoryOptions, key = { it }, contentType = { "bom_filter_chip" }) { catName ->
                 val isSel = selectedCategoryFilter.equals(catName, ignoreCase = true)
                 Surface(
                     onClick = {
                         selectedCategoryFilter = catName
                         if (!catName.equals("All", ignoreCase = true)) {
                             expandedCategories[catName] = true
-                        }
-                        if (isPortrait && isBomSearchExpanded) {
-                            searchQuery = ""
-                            isBomSearchExpanded = false
                         }
                     },
                     shape = OneUiTokens.PillShape,
@@ -4700,7 +4690,6 @@ fun SharedRecipeBomView(
                 }
             }
         }
-    }
 
         BoxWithConstraints(modifier = Modifier.fillMaxSize().weight(1f)) {
             val screenWidthDp = maxWidth.value
@@ -7576,185 +7565,241 @@ fun SharedSettingsView(
             }
 
             val filteredProducts = remember(products, productSearchQuery, selectedCategoryFilter) {
+                val trimmedQuery = productSearchQuery.trim()
                 products.filter { prod ->
-                    val matchesCategory = selectedCategoryFilter == "All" || prod.category.equals(selectedCategoryFilter, ignoreCase = true)
-                    val matchesSearch = productSearchQuery.isBlank() ||
-                            prod.name.contains(productSearchQuery, ignoreCase = true) ||
-                            prod.category.contains(productSearchQuery, ignoreCase = true)
+                    val matchesCategory = selectedCategoryFilter.equals("All", ignoreCase = true) ||
+                            prod.category.equals(selectedCategoryFilter, ignoreCase = true)
+                    val matchesSearch = trimmedQuery.isBlank() ||
+                            prod.name.contains(trimmedQuery, ignoreCase = true) ||
+                            prod.category.contains(trimmedQuery, ignoreCase = true) ||
+                            prod.id.toString().contains(trimmedQuery, ignoreCase = true) ||
+                            prod.hotPrice.toInt().toString().contains(trimmedQuery, ignoreCase = true) ||
+                            prod.icedPrice.toInt().toString().contains(trimmedQuery, ignoreCase = true)
                     matchesCategory && matchesSearch
                 }
             }
 
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(16.dp)
-            ) {
-                // Header Bar
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { settingsSubScreen = "PRODUCT_HUB" }) {
-                            Icon(
-                                imageVector = Icons.Default.ArrowBack,
-                                contentDescription = "Back",
-                                tint = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Product Management",
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-
-                    OneUiPillButton(
-                        onClick = { showAddProductDialog = true },
-                        text = "+ Add Product",
-                        height = 38.dp,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = Color.White
-                        )
-                    )
-                }
-
-                // Category Filter Pills Row with Inline Search Bar
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val isPortrait = maxWidth < 800.dp
+                var isProductSearchExpanded by remember { mutableStateOf(false) }
                 val prodCatListState = rememberLazyListState()
                 val prodCatScope = rememberCoroutineScope()
 
-                LazyRow(
-                    state = prodCatListState,
+                Column(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .touchAndMouseScrollable(prodCatListState, orientation = Orientation.Horizontal, coroutineScope = prodCatScope),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .fillMaxSize()
+                        .padding(16.dp)
                 ) {
-                    item(key = "product_search_bar") {
-                        PosSearchBar(
-                            query = productSearchQuery,
-                            onQueryChange = { productSearchQuery = it },
-                            placeholderText = "Search...",
-                            uiScale = 1.0f,
-                            modifier = Modifier.width(220.dp)
+                    // Header Bar
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = { settingsSubScreen = "PRODUCT_HUB" }) {
+                                Icon(
+                                    imageVector = Icons.Default.ArrowBack,
+                                    contentDescription = "Back",
+                                    tint = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Product Management",
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+
+                        OneUiPillButton(
+                            onClick = { showAddProductDialog = true },
+                            text = "+ Add",
+                            height = 38.dp,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = Color.White
+                            )
                         )
                     }
 
-                    itemsIndexed(
-                        items = availableCategoryNames,
-                        key = { idx, catName -> "prod_cat_${catName}_$idx" },
-                        contentType = { _, _ -> "prod_mgmt_cat_chip" }
-                    ) { _, catName ->
-                        val count = if (catName == "All") {
-                            products.size
-                        } else {
-                            products.count { it.category.equals(catName, ignoreCase = true) }
-                        }
-                        val isSel = selectedCategoryFilter == catName
-                        val labelText = if (catName == "All") "All ($count)" else "$catName ($count)"
-
-                        Surface(
-                            onClick = { selectedCategoryFilter = catName },
-                            shape = OneUiTokens.PillShape,
-                            color = if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                            border = BorderStroke(1.dp, if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                        ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .height(38.dp)
-                                    .padding(horizontal = 14.dp)
-                            ) {
-                                Text(
-                                    text = labelText,
-                                    fontSize = 12.5.sp,
-                                    fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (isSel) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis
+                    // Category Filter Pills Row with Inline Search Bar
+                    LazyRow(
+                        state = prodCatListState,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .touchAndMouseScrollable(prodCatListState, orientation = Orientation.Horizontal, coroutineScope = prodCatScope),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        item(key = "product_search_bar") {
+                            if (isPortrait) {
+                                Box(
+                                    modifier = Modifier
+                                        .height(36.dp)
+                                        .animateContentSize()
+                                ) {
+                                    if (!isProductSearchExpanded && productSearchQuery.isEmpty()) {
+                                        Surface(
+                                            onClick = { isProductSearchExpanded = true },
+                                            shape = CircleShape,
+                                            color = MaterialTheme.colorScheme.surfaceVariant,
+                                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                                            shadowElevation = 1.dp,
+                                            modifier = Modifier.size(36.dp)
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Icon(
+                                                    painter = painterResource("drawable/sharp_search_24.xml"),
+                                                    contentDescription = "Search",
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                        }
+                                    } else {
+                                        val focusRequester = remember { FocusRequester() }
+                                        LaunchedEffect(Unit) {
+                                            focusRequester.requestFocus()
+                                        }
+                                        PosSearchBar(
+                                            query = productSearchQuery,
+                                            onQueryChange = { productSearchQuery = it },
+                                            onClose = {
+                                                productSearchQuery = ""
+                                                isProductSearchExpanded = false
+                                            },
+                                            placeholderText = "Search...",
+                                            uiScale = 1.0f,
+                                            fontSize = 12.sp,
+                                            modifier = Modifier
+                                                .width(160.dp)
+                                                .focusRequester(focusRequester)
+                                        )
+                                    }
+                                }
+                            } else {
+                                PosSearchBar(
+                                    query = productSearchQuery,
+                                    onQueryChange = { productSearchQuery = it },
+                                    placeholderText = "Search...",
+                                    uiScale = 1.0f,
+                                    modifier = Modifier.width(220.dp)
                                 )
                             }
                         }
-                    }
-                }
 
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // Products List
-                if (filteredProducts.isEmpty()) {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text("No products found matching your search.", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                } else {
-                    val prodMgmtState = rememberLazyListState()
-                    val prodMgmtScope = rememberCoroutineScope()
-                    LazyColumn(
-                        state = prodMgmtState,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .touchAndMouseScrollable(prodMgmtState, coroutineScope = prodMgmtScope),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
                         itemsIndexed(
-                            items = filteredProducts,
-                            key = { idx, prod -> "prod_${prod.id}_${prod.name}_$idx" },
-                            contentType = { _, _ -> "product_management_item" }
-                        ) { _, prod ->
-                            Card(
-                                shape = OneUiTokens.FocusBlockShape,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                                modifier = Modifier.fillMaxWidth().clip(OneUiTokens.FocusBlockShape)
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(prod.name, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface)
-                                        val priceText = if (prod.hotPrice > 0 && prod.icedPrice > 0) {
-                                            "Hot: ₱${prod.hotPrice.toInt()} | Iced: ₱${prod.icedPrice.toInt()}"
-                                        } else {
-                                            "Price: ₱${(if (prod.hotPrice > 0) prod.hotPrice else prod.icedPrice).toInt()}"
-                                        }
-                                        Text("${prod.category} — $priceText", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
+                            items = availableCategoryNames,
+                            key = { idx, catName -> "prod_cat_${catName}_$idx" },
+                            contentType = { _, _ -> "prod_mgmt_cat_chip" }
+                        ) { _, catName ->
+                            val count = if (catName == "All") {
+                                products.size
+                            } else {
+                                products.count { it.category.equals(catName, ignoreCase = true) }
+                            }
+                            val isSel = selectedCategoryFilter == catName
+                            val labelText = if (catName == "All") "All ($count)" else "$catName ($count)"
 
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        IconButton(
-                                            onClick = { editingProduct = prod },
-                                            modifier = Modifier.size(28.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Edit,
-                                                contentDescription = "Edit Product",
-                                                tint = PaletteAmber,
-                                                modifier = Modifier.size(18.dp)
-                                            )
+                            Surface(
+                                onClick = { selectedCategoryFilter = catName },
+                                shape = OneUiTokens.PillShape,
+                                color = if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                                border = BorderStroke(1.dp, if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .height(38.dp)
+                                        .padding(horizontal = 14.dp)
+                                ) {
+                                    Text(
+                                        text = labelText,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (isSel) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    // Products List
+                    if (filteredProducts.isEmpty()) {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text("No products found matching your search.", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    } else {
+                        val prodMgmtState = rememberLazyListState()
+                        val prodMgmtScope = rememberCoroutineScope()
+                        LazyColumn(
+                            state = prodMgmtState,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .touchAndMouseScrollable(prodMgmtState, coroutineScope = prodMgmtScope),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            itemsIndexed(
+                                items = filteredProducts,
+                                key = { idx, prod -> "prod_${prod.id}_${prod.name}_$idx" },
+                                contentType = { _, _ -> "product_management_item" }
+                            ) { _, prod ->
+                                Card(
+                                    shape = OneUiTokens.FocusBlockShape,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                                    modifier = Modifier.fillMaxWidth().clip(OneUiTokens.FocusBlockShape)
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(prod.name, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface)
+                                            val priceText = if (prod.hotPrice > 0 && prod.icedPrice > 0) {
+                                                "Hot: ₱${prod.hotPrice.toInt()} | Iced: ₱${prod.icedPrice.toInt()}"
+                                            } else {
+                                                "Price: ₱${(if (prod.hotPrice > 0) prod.hotPrice else prod.icedPrice).toInt()}"
+                                            }
+                                            Text("${prod.category} — $priceText", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
-                                        IconButton(
-                                            onClick = { pendingDeleteProduct = prod },
-                                            modifier = Modifier.size(28.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Delete,
-                                                contentDescription = "Delete Product",
-                                                tint = PaletteRed,
-                                                modifier = Modifier.size(18.dp)
-                                            )
+
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            IconButton(
+                                                onClick = { editingProduct = prod },
+                                                modifier = Modifier.size(28.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Edit,
+                                                    contentDescription = "Edit Product",
+                                                    tint = PaletteAmber,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                            IconButton(
+                                                onClick = { pendingDeleteProduct = prod },
+                                                modifier = Modifier.size(28.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Delete,
+                                                    contentDescription = "Delete Product",
+                                                    tint = PaletteRed,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -11274,7 +11319,7 @@ fun SharedSettingsView(
                                 shape = OneUiTokens.PillShape
                             ) {
                                 Text(
-                                    text = "Version 6.0.6",
+                                    text = "Version 6.0.5",
                                     fontSize = 12.5.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -11490,7 +11535,7 @@ fun SharedSettingsView(
                                 shape = OneUiTokens.PillShape
                             ) {
                                 Text(
-                                    text = "v6.0.6 (Build 18)",
+                                    text = "v6.0.5 (Build 17)",
                                     fontSize = 11.5.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -11534,7 +11579,7 @@ fun SharedSettingsView(
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Button(
-                                onClick = { onShowNotification("Your Infusion POS software is up to date! (v6.0.6)") },
+                                onClick = { onShowNotification("Your Infusion POS software is up to date! (v6.0.5)") },
                                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                                 shape = OneUiTokens.PillShape,
                                 modifier = Modifier
@@ -11599,17 +11644,17 @@ fun SharedSettingsView(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
-                            text = "Release Highlights (v6.0.6)",
+                            text = "Release Highlights (v6.0.5)",
                             fontSize = 14.5.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
 
                         val changelogItems = listOf(
-                            "Adaptive 2-column landscape product grid layout for phones & compact screens",
-                            "Collapsible compact search bar in portrait mode across Checkout, Inventory & BOM",
-                            "Auto-collapse search when scrolling filter pills or selecting category chips",
-                            "Build & memory optimizations (R8 bytecode shrinking, large heap & GC tuning)"
+                            "Enhanced One UI 6 design tokens & touch target accessibility",
+                            "Performance & memory optimizations for low-spec phones & tablets",
+                            "Real-time Firestore cloud synchronization & offline resilience",
+                            "Instant queue number tracking & VAT-exempt group meal calculation"
                         )
 
                         changelogItems.forEach { item ->

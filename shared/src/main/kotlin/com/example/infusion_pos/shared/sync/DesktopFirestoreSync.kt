@@ -1129,6 +1129,15 @@ object DesktopFirestoreSync {
         }
     }
 
+    private val regexCache = java.util.concurrent.ConcurrentHashMap<String, Regex>()
+
+    private fun getRegex(pattern: String, ignoreCase: Boolean = false): Regex {
+        val key = "$pattern|$ignoreCase"
+        return regexCache.computeIfAbsent(key) {
+            if (ignoreCase) Regex(pattern, RegexOption.IGNORE_CASE) else Regex(pattern)
+        }
+    }
+
     private fun extractStringField(docJson: String, fieldName: String): String? {
         val fieldsJson = if (docJson.contains("\"fields\"")) {
             docJson.substringAfter("\"fields\"")
@@ -1136,13 +1145,13 @@ object DesktopFirestoreSync {
             docJson
         }
 
-        val firestorePattern = Regex("""(?s)"$fieldName"\s*:\s*\{\s*"stringValue"\s*:\s*"((?:[^"\\]|\\.)*)"""")
+        val firestorePattern = getRegex("""(?s)"$fieldName"\s*:\s*\{\s*"stringValue"\s*:\s*"((?:[^"\\]|\\.)*)"""")
         val matchFs = firestorePattern.find(fieldsJson)?.groupValues?.get(1)?.let { unescapeJson(it) }
         if (!matchFs.isNullOrBlank() && !matchFs.startsWith("projects/") && !matchFs.startsWith("databases/") && !matchFs.startsWith("stores/")) {
             return matchFs
         }
 
-        val stdPattern = Regex("""(?s)"$fieldName"\s*:\s*"((?:[^"\\]|\\.)*)"""")
+        val stdPattern = getRegex("""(?s)"$fieldName"\s*:\s*"((?:[^"\\]|\\.)*)"""")
         val matches = stdPattern.findAll(fieldsJson)
         for (m in matches) {
             val str = unescapeJson(m.groupValues.getOrNull(1) ?: "")
@@ -1160,11 +1169,11 @@ object DesktopFirestoreSync {
             docJson
         }
 
-        val firestorePattern = Regex("""(?s)"$fieldName"\s*:\s*\{\s*"(?:integerValue|doubleValue|stringValue)"\s*:\s*"?([\d.]+)"?""", RegexOption.IGNORE_CASE)
+        val firestorePattern = getRegex("""(?s)"$fieldName"\s*:\s*\{\s*"(?:integerValue|doubleValue|stringValue)"\s*:\s*"?([\d.]+)"?""", ignoreCase = true)
         val matchFs = firestorePattern.find(fieldsJson)?.groupValues?.get(1)?.toDoubleOrNull()?.toInt()
         if (matchFs != null && matchFs > 0) return matchFs
 
-        val stdPattern = Regex("""(?s)"$fieldName"\s*:\s*"?(\d+)"?""", RegexOption.IGNORE_CASE)
+        val stdPattern = getRegex("""(?s)"$fieldName"\s*:\s*"?(\d+)"?""", ignoreCase = true)
         val matches = stdPattern.findAll(fieldsJson)
         for (m in matches) {
             val num = m.groupValues.getOrNull(1)?.toIntOrNull()
@@ -1180,11 +1189,11 @@ object DesktopFirestoreSync {
             docJson
         }
 
-        val firestorePattern = Regex("""(?s)"$fieldName"\s*:\s*\{\s*"(?:integerValue|doubleValue|stringValue)"\s*:\s*"?(-?[\d.]+)"?""", RegexOption.IGNORE_CASE)
+        val firestorePattern = getRegex("""(?s)"$fieldName"\s*:\s*\{\s*"(?:integerValue|doubleValue|stringValue)"\s*:\s*"?(-?[\d.]+)"?""", ignoreCase = true)
         val matchFs = firestorePattern.find(fieldsJson)?.groupValues?.get(1)?.toDoubleOrNull()?.toInt()
         if (matchFs != null) return matchFs
 
-        val stdPattern = Regex("""(?s)"$fieldName"\s*:\s*"?(-?\d+)"?""", RegexOption.IGNORE_CASE)
+        val stdPattern = getRegex("""(?s)"$fieldName"\s*:\s*"?(-?\d+)"?""", ignoreCase = true)
         return stdPattern.find(fieldsJson)?.groupValues?.get(1)?.toIntOrNull()
     }
 
@@ -1195,11 +1204,11 @@ object DesktopFirestoreSync {
             docJson
         }
 
-        val firestorePattern = Regex("""(?s)"$fieldName"\s*:\s*\{\s*"(?:integerValue|doubleValue|stringValue)"\s*:\s*"?(\d+)"?""", RegexOption.IGNORE_CASE)
+        val firestorePattern = getRegex("""(?s)"$fieldName"\s*:\s*\{\s*"(?:integerValue|doubleValue|stringValue)"\s*:\s*"?(\d+)"?""", ignoreCase = true)
         val matchFs = firestorePattern.find(fieldsJson)?.groupValues?.get(1)?.toLongOrNull()
         if (matchFs != null && matchFs > 0L) return matchFs
 
-        val stdPattern = Regex("""(?s)"$fieldName"\s*:\s*"?(\d+)"?""", RegexOption.IGNORE_CASE)
+        val stdPattern = getRegex("""(?s)"$fieldName"\s*:\s*"?(\d+)"?""", ignoreCase = true)
         return stdPattern.find(fieldsJson)?.groupValues?.get(1)?.toLongOrNull()
     }
 
@@ -1210,11 +1219,11 @@ object DesktopFirestoreSync {
             docJson
         }
 
-        val firestorePattern = Regex("""(?s)"$fieldName"\s*:\s*\{\s*"(?:doubleValue|integerValue|stringValue)"\s*:\s*"?([\d.]+)"?""", RegexOption.IGNORE_CASE)
+        val firestorePattern = getRegex("""(?s)"$fieldName"\s*:\s*\{\s*"(?:doubleValue|integerValue|stringValue)"\s*:\s*"?([\d.]+)"?""", ignoreCase = true)
         val matchFs = firestorePattern.find(fieldsJson)?.groupValues?.get(1)?.toDoubleOrNull()
         if (matchFs != null) return matchFs
 
-        val stdPattern = Regex("""(?s)"$fieldName"\s*:\s*"?([\d.]+)"?""", RegexOption.IGNORE_CASE)
+        val stdPattern = getRegex("""(?s)"$fieldName"\s*:\s*"?([\d.]+)"?""", ignoreCase = true)
         return stdPattern.find(fieldsJson)?.groupValues?.get(1)?.toDoubleOrNull()
     }
 
@@ -1225,11 +1234,11 @@ object DesktopFirestoreSync {
             docJson
         }
 
-        val firestorePattern = Regex("""(?s)"$fieldName"\s*:\s*\{\s*"booleanValue"\s*:\s*(true|false)""")
+        val firestorePattern = getRegex("""(?s)"$fieldName"\s*:\s*\{\s*"booleanValue"\s*:\s*(true|false)""")
         val match = firestorePattern.find(fieldsJson)?.groupValues?.get(1)?.toBoolean()
         if (match != null) return match
 
-        val stdPattern = Regex("""(?s)"$fieldName"\s*:\s*(true|false)""")
+        val stdPattern = getRegex("""(?s)"$fieldName"\s*:\s*(true|false)""")
         return stdPattern.find(fieldsJson)?.groupValues?.get(1)?.toBoolean() ?: false
     }
 
@@ -1341,11 +1350,13 @@ object DesktopFirestoreSync {
         }
         val id = extractIntField(docJson, "id") ?: extractDocNumber(docJson) ?: 0
         var name = (extractStringField(docJson, "name")
+            ?: extractStringField(docJson, "product_name")
             ?: extractStringField(docJson, "productName")
             ?: extractStringField(docJson, "title")
             ?: "").trim()
 
         var category = (extractStringField(docJson, "category")
+            ?: extractStringField(docJson, "category_name")
             ?: extractStringField(docJson, "categoryName")
             ?: extractStringField(docJson, "cat")
             ?: "Classic Coffee").trim()
