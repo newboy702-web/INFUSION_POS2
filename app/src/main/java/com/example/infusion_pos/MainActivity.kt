@@ -1440,13 +1440,134 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
         }
     }
 
+    fun repairAndRestoreProductCategories(db: SQLiteDatabase = writableDatabase) {
+        val categoryMap = mapOf(
+            // Classic Coffee
+            "americano" to "Classic Coffee",
+            "cappuccino" to "Classic Coffee",
+            "latte" to "Classic Coffee",
+            "vanilla latte" to "Classic Coffee",
+            "oreo latte" to "Classic Coffee",
+            "biscoff latte" to "Classic Coffee",
+            "almond latte" to "Classic Coffee",
+            "salted caramel latte" to "Classic Coffee",
+            "caramel macchiato" to "Classic Coffee",
+            "café con leche" to "Classic Coffee",
+            "cafe con leche" to "Classic Coffee",
+            "mocha" to "Classic Coffee",
+            "peppermint mocha" to "Classic Coffee",
+            "turkish coffee" to "Classic Coffee",
+
+            // Non-Coffee
+            "matcha latte" to "Non-Coffee",
+            "strawberry & matcha" to "Non-Coffee",
+            "strawberry blink" to "Non-Coffee",
+            "signature chocolate" to "Non-Coffee",
+
+            // Signature Infusions
+            "strawberry & kiwi" to "Signature Infusions",
+            "lychee & cherry" to "Signature Infusions",
+            "honey ginger & mango" to "Signature Infusions",
+            "cucumber & lime" to "Signature Infusions",
+            "lemon & passion fruit" to "Signature Infusions",
+
+            // Botanical Brews
+            "summer blossoms" to "Botanical Brews",
+            "lavender haze" to "Botanical Brews",
+            "midnight meadow" to "Botanical Brews",
+            "imperial leaf" to "Botanical Brews",
+            "velvet petal" to "Botanical Brews",
+            "scarlet sip" to "Botanical Brews",
+
+            // Pasta Specials
+            "pomodoro" to "Pasta Specials",
+            "carbonara" to "Pasta Specials",
+            "pesto" to "Pasta Specials",
+            "chicken parmigiana" to "Pasta Specials",
+
+            // All-Day Breakfast
+            "spam" to "All-Day Breakfast",
+            "corned beef" to "All-Day Breakfast",
+            "hotdog" to "All-Day Breakfast",
+            "burger steak" to "All-Day Breakfast",
+            "honey soy chicken" to "All-Day Breakfast",
+
+            // Mains & Sandwiches
+            "solo classic ham pizza" to "Mains & Sandwiches",
+            "pita wrap" to "Mains & Sandwiches",
+            "burger" to "Mains & Sandwiches",
+            "chicken fillet sandwich" to "Mains & Sandwiches",
+
+            // Savory Snacks
+            "french fries" to "Savory Snacks",
+            "fries overload" to "Savory Snacks",
+            "loaded nachos" to "Savory Snacks",
+            "siomai" to "Savory Snacks",
+
+            // Add-on Extras
+            "extra espresso shot" to "Add-on Extras",
+            "flavored syrup" to "Add-on Extras",
+            "whipped cream" to "Add-on Extras",
+            "oat milk" to "Add-on Extras",
+            "plain rice" to "Add-on Extras",
+            "garlic rice" to "Add-on Extras",
+            "french toast" to "Add-on Extras",
+            "pancake" to "Add-on Extras"
+        )
+
+        try {
+            db.transaction {
+                execSQL("UPDATE categories SET is_deleted = 0, deleted_at = NULL WHERE is_deleted = 1")
+                execSQL("UPDATE products SET is_deleted = 0, deleted_at = NULL WHERE is_deleted = 1")
+
+                val categories = listOf(
+                    "Classic Coffee", "Non-Coffee", "Signature Infusions", "Botanical Brews",
+                    "All-Day Breakfast", "Pasta Specials", "Mains & Sandwiches", "Savory Snacks", "Add-on Extras"
+                )
+                for ((index, cat) in categories.withIndex()) {
+                    val catCursor = rawQuery("SELECT id FROM categories WHERE LOWER(TRIM(name)) = LOWER(?)", arrayOf(cat))
+                    var catExists = false
+                    catCursor.use { if (it.moveToFirst()) catExists = true }
+                    if (!catExists) {
+                        execSQL("INSERT OR IGNORE INTO categories (name, sort_order, is_deleted) VALUES (?, ?, 0)", arrayOf<Any>(cat, index + 1))
+                    }
+                }
+
+                for ((pName, targetCat) in categoryMap) {
+                    execSQL("UPDATE products SET category = ?, is_deleted = 0, deleted_at = NULL WHERE LOWER(TRIM(name)) = LOWER(?)", arrayOf<Any>(targetCat, pName))
+                }
+
+                val uncatCursor = rawQuery("SELECT id, name FROM products WHERE category = 'Uncategorized' OR category IS NULL OR TRIM(category) = ''", null)
+                val uncatRows = mutableListOf<Pair<Int, String>>()
+                uncatCursor.use {
+                    while (it.moveToNext()) {
+                        uncatRows.add(Pair(it.getInt(0), it.getString(1) ?: ""))
+                    }
+                }
+                for ((pId, name) in uncatRows) {
+                    val lower = name.lowercase(Locale.US)
+                    val assignedCat = when {
+                        lower.contains("coffee") || lower.contains("latte") || lower.contains("espresso") || lower.contains("cappuccino") || lower.contains("macchiato") || lower.contains("mocha") -> "Classic Coffee"
+                        lower.contains("matcha") || lower.contains("chocolate") || lower.contains("blink") -> "Non-Coffee"
+                        lower.contains("infusion") || lower.contains("tea") || lower.contains("blossom") || lower.contains("leaf") || lower.contains("haze") || lower.contains("meadow") -> "Signature Infusions"
+                        lower.contains("pasta") || lower.contains("carbonara") || lower.contains("pomodoro") || lower.contains("pesto") -> "Pasta Specials"
+                        lower.contains("rice") || lower.contains("spam") || lower.contains("beef") || lower.contains("egg") || lower.contains("breakfast") -> "All-Day Breakfast"
+                        lower.contains("pizza") || lower.contains("sandwich") || lower.contains("wrap") || lower.contains("burger") -> "Mains & Sandwiches"
+                        lower.contains("fries") || lower.contains("nachos") || lower.contains("siomai") || lower.contains("snack") -> "Savory Snacks"
+                        else -> "Add-on Extras"
+                    }
+                    execSQL("UPDATE products SET category = ? WHERE id = ?", arrayOf<Any>(assignedCat, pId))
+                }
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+    }
+
     fun getAllProducts(): List<Product> {
         val list = mutableListOf<Product>()
         val db = writableDatabase
-        try {
-            db.execSQL("UPDATE products SET is_deleted = 0, deleted_at = NULL WHERE is_deleted = 1")
-            db.execSQL("UPDATE categories SET is_deleted = 0, deleted_at = NULL WHERE is_deleted = 1")
-        } catch (_: Exception) {}
+        repairAndRestoreProductCategories(db)
         val cursor = db.rawQuery("SELECT p.id, p.name, p.hot_price, p.iced_price, p.category FROM products p WHERE (p.is_deleted = 0 OR p.is_deleted IS NULL) ORDER BY p.category, p.name", null)
         cursor.use {
             while (it.moveToNext()) {
