@@ -1198,7 +1198,7 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
         )
         for ((index, cat) in defaultCategories.withIndex()) {
             db.execSQL("INSERT OR IGNORE INTO categories (name, sort_order) VALUES (?, ?)", arrayOf<Any>(cat, index + 1))
-            db.execSQL("UPDATE categories SET sort_order = ? WHERE name = ?", arrayOf<Any>(index + 1, cat))
+            db.execSQL("UPDATE categories SET sort_order = ? WHERE name = ? AND (is_deleted = 0 OR is_deleted IS NULL)", arrayOf<Any>(index + 1, cat))
         }
 
         val defaultNonCoffeeProducts = listOf(
@@ -1563,9 +1563,6 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
 
         try {
             db.transaction {
-                execSQL("UPDATE categories SET is_deleted = 0, deleted_at = NULL WHERE is_deleted = 1")
-                execSQL("UPDATE products SET is_deleted = 0, deleted_at = NULL WHERE is_deleted = 1")
-
                 val categories = listOf(
                     "Classic Coffee", "Non-Coffee", "Signature Infusions", "Botanical Brews",
                     "All-Day Breakfast", "Pasta Specials", "Mains & Sandwiches", "Savory Snacks", "Add-on Extras",
@@ -1581,7 +1578,7 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
                 }
 
                 for ((pName, targetCat) in categoryMap) {
-                    execSQL("UPDATE products SET category = ?, is_deleted = 0, deleted_at = NULL WHERE LOWER(TRIM(name)) = LOWER(?)", arrayOf<Any>(targetCat, pName))
+                    execSQL("UPDATE products SET category = ? WHERE LOWER(TRIM(name)) = LOWER(?) AND (is_deleted = 0 OR is_deleted IS NULL)", arrayOf<Any>(targetCat, pName))
                 }
 
                 val uncatCursor = rawQuery("SELECT id, name FROM products WHERE category = 'Uncategorized' OR category IS NULL OR TRIM(category) = ''", null)
@@ -2971,30 +2968,36 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
                     try {
                         var existingId = -1
                         var existingName = ""
+                        var isLocallyDeleted = false
                         if (cc.id > 0) {
-                            val idCursor = rawQuery("SELECT id, name FROM categories WHERE id = ?", arrayOf(cc.id.toString()))
+                            val idCursor = rawQuery("SELECT id, name, COALESCE(is_deleted, 0) FROM categories WHERE id = ?", arrayOf(cc.id.toString()))
                             idCursor.use {
                                 if (it.moveToFirst()) {
                                     existingId = it.getInt(0)
                                     existingName = it.getString(1) ?: ""
+                                    isLocallyDeleted = it.getInt(2) == 1
                                 }
                             }
                         }
                         if (existingId <= 0) {
-                            val nameCursor = rawQuery("SELECT id, name FROM categories WHERE name = ?", arrayOf(cc.name))
+                            val nameCursor = rawQuery("SELECT id, name, COALESCE(is_deleted, 0) FROM categories WHERE name = ?", arrayOf(cc.name))
                             nameCursor.use {
                                 if (it.moveToFirst()) {
                                     existingId = it.getInt(0)
                                     existingName = it.getString(1) ?: ""
+                                    isLocallyDeleted = it.getInt(2) == 1
                                 }
                             }
                         }
 
-                        if (existingId > 0) {
+                        if (isLocallyDeleted) {
+                            val storeId = prefsManager.getStoreId().ifBlank { "STORE_MAIN_01" }
+                            com.example.infusion_pos.sync.FirestoreSyncManager.deleteCategoryByMatchFromCloud(docId = cc.docId, id = cc.id, name = cc.name, storeId = storeId)
+                        } else if (existingId > 0) {
                             if (existingName.isNotBlank() && existingName != cc.name) {
                                 execSQL("UPDATE products SET category = ? WHERE category = ?", arrayOf<Any>(cc.name, existingName))
                             }
-                            execSQL("UPDATE categories SET name = ?, sort_order = ?, is_deleted = 0 WHERE id = ?", arrayOf<Any>(cc.name, cc.sortOrder, existingId))
+                            execSQL("UPDATE categories SET name = ?, sort_order = ? WHERE id = ? AND (is_deleted = 0 OR is_deleted IS NULL)", arrayOf<Any>(cc.name, cc.sortOrder, existingId))
                             validLocalIds.add(existingId)
                         } else {
                             execSQL("INSERT OR IGNORE INTO categories (id, name, sort_order, is_deleted) VALUES (?, ?, ?, 0)", arrayOf<Any>(cc.id, cc.name, cc.sortOrder))
