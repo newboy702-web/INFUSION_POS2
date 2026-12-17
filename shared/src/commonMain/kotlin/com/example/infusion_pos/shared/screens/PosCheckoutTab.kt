@@ -58,6 +58,7 @@ import com.example.infusion_pos.shared.components.FocusBlockCard
 import com.example.infusion_pos.shared.components.OneUiPillButton
 import com.example.infusion_pos.shared.components.PosSearchBar
 import com.example.infusion_pos.shared.models.CartItem
+import com.example.infusion_pos.shared.models.CategoryItem
 import com.example.infusion_pos.shared.models.Product
 import com.example.infusion_pos.shared.theme.OneUiTokens
 import com.example.infusion_pos.shared.theme.PaletteAmber
@@ -68,6 +69,7 @@ import com.example.infusion_pos.shared.theme.PosModeOption
 @Composable
 fun PosCheckoutTab(
     productList: List<Product>,
+    categories: List<CategoryItem> = emptyList(),
     cartItems: MutableList<CartItem>,
     uiScale: Float,
     selectedAccent: PosAccentOption = PosAccentOption.CLASSIC_DARK,
@@ -84,9 +86,17 @@ fun PosCheckoutTab(
     val effectiveSearchQuery = searchQuery.ifEmpty { localSearchQuery }
     var selectedCategoryShortcut by rememberSaveable { mutableStateOf("All") }
 
-    val categoriesList = remember(productList) {
-        val cats = productList.map { it.category }.distinct()
-        listOf("All") + cats
+    val categoryOrderMap = remember(categories) {
+        categories.associate { it.name.trim().lowercase() to it.sortOrder }
+    }
+
+    val categoriesList = remember(productList, categories) {
+        val catsInProducts = productList.map { it.category }.distinct().filter { it.isNotBlank() }
+        val sortedCats = catsInProducts.sortedWith(
+            compareBy<String> { cat -> categoryOrderMap[cat.trim().lowercase()] ?: 9999 }
+                .thenBy { cat -> cat.lowercase() }
+        )
+        listOf("All") + sortedCats
     }
 
     val filteredProducts = remember(productList, effectiveSearchQuery, selectedCategoryShortcut) {
@@ -221,7 +231,16 @@ fun PosCheckoutTab(
                         )
 
                         // Right Product Area
-                        val groupedMenu = remember(filteredProducts) { filteredProducts.groupBy { it.category }.toList() }
+                        val groupedMenu = remember(filteredProducts, categories) {
+                            filteredProducts.groupBy { it.category }
+                                .entries
+                                .sortedWith(
+                                    compareBy<Map.Entry<String, List<Product>>> { entry ->
+                                        categoryOrderMap[entry.key.trim().lowercase()] ?: 9999
+                                    }.thenBy { entry -> entry.key.lowercase() }
+                                )
+                                .map { Pair(it.key, it.value) }
+                        }
 
                         LazyColumn(
                             modifier = Modifier

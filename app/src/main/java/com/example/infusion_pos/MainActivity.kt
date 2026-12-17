@@ -6075,8 +6075,10 @@ fun InfusionPosApp(
                     when (activeTabName) {
                         "Checkout" -> {
                             productList = dbHelper.getAllProducts()
+                            val categories = dbHelper.getCategories()
                             PosCheckoutTab(
                                 productList = productList,
+                                categories = categories,
                                 cartItems = cartItems,
                                 uiScale = uiScale,
                                 selectedAccent = selectedAccent,
@@ -9360,6 +9362,7 @@ fun RecipeBOMTab(
 @Composable
 fun PosCheckoutTab(
     productList: List<Product>,
+    categories: List<CategoryItem> = emptyList(),
     cartItems: MutableList<CartItem>,
     uiScale: Float,
     @Suppress("UNUSED_PARAMETER") selectedAccent: PosAccentOption = PosAccentOption.CLASSIC_DARK,
@@ -9376,9 +9379,17 @@ fun PosCheckoutTab(
     val effectiveSearchQuery = searchQuery.ifEmpty { localSearchQuery }
     var selectedCategoryShortcut by rememberSaveable { mutableStateOf("All") }
 
-    val categoriesList = remember(productList) {
-        val cats = productList.map { it.category }.distinct()
-        listOf("All") + cats
+    val categoryOrderMap = remember(categories) {
+        categories.associate { it.name.trim().lowercase(Locale.US) to it.sortOrder }
+    }
+
+    val categoriesList = remember(productList, categories) {
+        val catsInProducts = productList.map { it.category }.distinct().filter { it.isNotBlank() }
+        val sortedCats = catsInProducts.sortedWith(
+            compareBy<String> { cat -> categoryOrderMap[cat.trim().lowercase(Locale.US)] ?: 9999 }
+                .thenBy { cat -> cat.lowercase(Locale.US) }
+        )
+        listOf("All") + sortedCats
     }
 
     val filteredProducts = remember(productList, effectiveSearchQuery, selectedCategoryShortcut) {
@@ -9814,7 +9825,16 @@ fun PosCheckoutTab(
                     }
                     }
 
-                    val groupedMenu = remember(filteredProducts) { filteredProducts.groupBy { it.category }.toList() }
+                    val groupedMenu = remember(filteredProducts, categories) {
+                        filteredProducts.groupBy { it.category }
+                            .entries
+                            .sortedWith(
+                                compareBy<Map.Entry<String, List<Product>>> { entry ->
+                                    categoryOrderMap[entry.key.trim().lowercase(Locale.US)] ?: 9999
+                                }.thenBy { entry -> entry.key.lowercase(Locale.US) }
+                            )
+                            .map { Pair(it.key, it.value) }
+                    }
 
                     if (groupedMenu.isEmpty()) {
                         Box(
@@ -10072,7 +10092,16 @@ fun PosCheckoutTab(
                             )
 
                             // Right Product Grid Area
-                            val groupedMenu = remember(filteredProducts) { filteredProducts.groupBy { it.category }.toList() }
+                            val groupedMenu = remember(filteredProducts, categories) {
+                                filteredProducts.groupBy { it.category }
+                                    .entries
+                                    .sortedWith(
+                                        compareBy<Map.Entry<String, List<Product>>> { entry ->
+                                            categoryOrderMap[entry.key.trim().lowercase(Locale.US)] ?: 9999
+                                        }.thenBy { entry -> entry.key.lowercase(Locale.US) }
+                                    )
+                                    .map { Pair(it.key, it.value) }
+                            }
 
                             if (groupedMenu.isEmpty()) {
                                 Box(

@@ -1315,6 +1315,7 @@ fun SharedPosScreen(
                         when (targetTab) {
                         0 -> PosCheckoutTab(
                             productList = productsList,
+                            categories = categoriesList,
                             cartItems = cartItems,
                             uiScale = uiScale,
                             selectedAccent = selectedAccent,
