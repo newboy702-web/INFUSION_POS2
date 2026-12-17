@@ -95,7 +95,8 @@ fun PosCheckoutTab(
                     product.name.contains(effectiveSearchQuery, ignoreCase = true) ||
                     product.category.contains(effectiveSearchQuery, ignoreCase = true)
 
-            val matchesCategory = selectedCategoryShortcut == "All" ||
+            val matchesCategory = selectedCategoryShortcut.equals("All", ignoreCase = true) ||
+                    selectedCategoryShortcut.equals("All Items", ignoreCase = true) ||
                     product.category.equals(selectedCategoryShortcut, ignoreCase = true)
 
             matchesSearch && matchesCategory

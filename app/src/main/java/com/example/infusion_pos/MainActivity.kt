@@ -1442,8 +1442,8 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
 
     fun getAllProducts(): List<Product> {
         val list = mutableListOf<Product>()
-        val db = readableDatabase
-        val cursor = db.rawQuery("SELECT p.id, p.name, p.hot_price, p.iced_price, p.category FROM products p LEFT JOIN categories c ON p.category = c.name WHERE (p.is_deleted = 0 OR p.is_deleted IS NULL) AND (c.is_deleted = 0 OR c.is_deleted IS NULL) ORDER BY COALESCE(c.sort_order, 999), p.category, p.name", null)
+        val db = writableDatabase
+        val cursor = db.rawQuery("SELECT p.id, p.name, p.hot_price, p.iced_price, p.category FROM products p LEFT JOIN categories c ON p.category = c.name WHERE (p.is_deleted = 0 OR p.is_deleted IS NULL) ORDER BY COALESCE(c.sort_order, 999), p.category, p.name", null)
         cursor.use {
             while (it.moveToNext()) {
                 var pName = it.getString(1)
@@ -1455,6 +1455,79 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
                     }
                 }
                 list.add(Product(it.getInt(0), pName, it.getDouble(2), it.getDouble(3), pCat))
+            }
+        }
+        if (list.isEmpty()) {
+            val fullMenuProducts = listOf(
+                arrayOf<Any>("Americano", 85.0, 95.0, "Classic Coffee"),
+                arrayOf<Any>("Cappuccino", 100.0, 0.0, "Classic Coffee"),
+                arrayOf<Any>("Latte", 100.0, 115.0, "Classic Coffee"),
+                arrayOf<Any>("Vanilla Latte", 100.0, 120.0, "Classic Coffee"),
+                arrayOf<Any>("Oreo Latte", 0.0, 120.0, "Classic Coffee"),
+                arrayOf<Any>("Biscoff Latte", 110.0, 130.0, "Classic Coffee"),
+                arrayOf<Any>("Almond Latte", 100.0, 120.0, "Classic Coffee"),
+                arrayOf<Any>("Salted Caramel Latte", 110.0, 130.0, "Classic Coffee"),
+                arrayOf<Any>("Caramel Macchiato", 100.0, 120.0, "Classic Coffee"),
+                arrayOf<Any>("Café con Leche", 100.0, 120.0, "Classic Coffee"),
+                arrayOf<Any>("Mocha", 100.0, 120.0, "Classic Coffee"),
+                arrayOf<Any>("Peppermint Mocha", 110.0, 130.0, "Classic Coffee"),
+
+                arrayOf<Any>("Matcha Latte", 110.0, 130.0, "Non-Coffee"),
+                arrayOf<Any>("Strawberry & Matcha", 0.0, 130.0, "Non-Coffee"),
+                arrayOf<Any>("Strawberry Blink", 0.0, 130.0, "Non-Coffee"),
+                arrayOf<Any>("Signature Chocolate", 110.0, 130.0, "Non-Coffee"),
+
+                arrayOf<Any>("Strawberry & Kiwi", 0.0, 80.0, "Signature Infusions"),
+                arrayOf<Any>("Lychee & Cherry", 0.0, 80.0, "Signature Infusions"),
+                arrayOf<Any>("Honey Ginger & Mango", 0.0, 80.0, "Signature Infusions"),
+                arrayOf<Any>("Cucumber & Lime", 0.0, 80.0, "Signature Infusions"),
+                arrayOf<Any>("Lemon & Passion Fruit", 0.0, 80.0, "Signature Infusions"),
+
+                arrayOf<Any>("Summer Blossoms", 60.0, 75.0, "Botanical Brews"),
+                arrayOf<Any>("Lavender Haze", 60.0, 75.0, "Botanical Brews"),
+                arrayOf<Any>("Midnight Meadow", 60.0, 75.0, "Botanical Brews"),
+                arrayOf<Any>("Imperial Leaf", 60.0, 75.0, "Botanical Brews"),
+                arrayOf<Any>("Velvet Petal", 60.0, 75.0, "Botanical Brews"),
+                arrayOf<Any>("Scarlet Sip", 60.0, 75.0, "Botanical Brews"),
+
+                arrayOf<Any>("Pomodoro", 0.0, 140.0, "Pasta Specials"),
+                arrayOf<Any>("Carbonara", 0.0, 150.0, "Pasta Specials"),
+                arrayOf<Any>("Pesto", 0.0, 160.0, "Pasta Specials"),
+                arrayOf<Any>("Chicken Parmigiana", 0.0, 199.0, "Pasta Specials"),
+
+                arrayOf<Any>("Spam", 0.0, 120.0, "All-Day Breakfast"),
+                arrayOf<Any>("Corned Beef", 0.0, 120.0, "All-Day Breakfast"),
+                arrayOf<Any>("Hotdog", 0.0, 120.0, "All-Day Breakfast"),
+                arrayOf<Any>("Burger Steak", 0.0, 130.0, "All-Day Breakfast"),
+                arrayOf<Any>("Honey Soy Chicken", 0.0, 130.0, "All-Day Breakfast"),
+
+                arrayOf<Any>("Solo Classic Ham Pizza", 0.0, 89.0, "Mains & Sandwiches"),
+                arrayOf<Any>("Pita Wrap", 0.0, 129.0, "Mains & Sandwiches"),
+                arrayOf<Any>("Burger", 0.0, 99.0, "Mains & Sandwiches"),
+                arrayOf<Any>("Chicken Fillet Sandwich", 0.0, 109.0, "Mains & Sandwiches"),
+
+                arrayOf<Any>("French Fries", 0.0, 60.0, "Savory Snacks"),
+                arrayOf<Any>("Fries Overload", 0.0, 120.0, "Savory Snacks"),
+                arrayOf<Any>("Loaded Nachos", 0.0, 130.0, "Savory Snacks"),
+                arrayOf<Any>("Siomai", 0.0, 30.0, "Savory Snacks"),
+
+                arrayOf<Any>("Extra Espresso Shot", 0.0, 30.0, "Add-on Extras"),
+                arrayOf<Any>("Flavored Syrup", 0.0, 20.0, "Add-on Extras"),
+                arrayOf<Any>("Whipped Cream", 0.0, 30.0, "Add-on Extras"),
+                arrayOf<Any>("Oat Milk", 0.0, 35.0, "Add-on Extras"),
+                arrayOf<Any>("Plain Rice", 0.0, 20.0, "Add-on Extras"),
+                arrayOf<Any>("Garlic Rice", 0.0, 25.0, "Add-on Extras"),
+                arrayOf<Any>("French Toast", 0.0, 45.0, "Add-on Extras"),
+                arrayOf<Any>("Pancake", 0.0, 60.0, "Add-on Extras")
+            )
+            for (prod in fullMenuProducts) {
+                db.execSQL("INSERT OR IGNORE INTO products (name, hot_price, iced_price, category) VALUES (?, ?, ?, ?)", prod)
+            }
+            val reQueryCursor = db.rawQuery("SELECT p.id, p.name, p.hot_price, p.iced_price, p.category FROM products p WHERE (p.is_deleted = 0 OR p.is_deleted IS NULL) ORDER BY p.category, p.name", null)
+            reQueryCursor.use {
+                while (it.moveToNext()) {
+                    list.add(Product(it.getInt(0), it.getString(1), it.getDouble(2), it.getDouble(3), it.getString(4)))
+                }
             }
         }
         return list
@@ -9118,7 +9191,8 @@ fun PosCheckoutTab(
                     product.name.contains(effectiveSearchQuery, ignoreCase = true) ||
                     product.category.contains(effectiveSearchQuery, ignoreCase = true)
 
-            val matchesCategory = selectedCategoryShortcut == "All" ||
+            val matchesCategory = selectedCategoryShortcut.equals("All", ignoreCase = true) ||
+                    selectedCategoryShortcut.equals("All Items", ignoreCase = true) ||
                     product.category.equals(selectedCategoryShortcut, ignoreCase = true)
 
             matchesSearch && matchesCategory
@@ -9546,12 +9620,51 @@ fun PosCheckoutTab(
 
                     val groupedMenu = remember(filteredProducts) { filteredProducts.groupBy { it.category }.toList() }
 
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
-                        verticalArrangement = Arrangement.spacedBy((6 * uiScale).dp)
-                    ) {
+                    if (groupedMenu.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy((8 * uiScale).dp),
+                                modifier = Modifier.padding(16.dp)
+                            ) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.sharp_search_24),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                                    modifier = Modifier.size((32 * uiScale).dp)
+                                )
+                                Text(
+                                    text = if (effectiveSearchQuery.isNotBlank()) "No products matching \"$effectiveSearchQuery\"" else "No products found in this category",
+                                    fontSize = (13.5 * uiScale).sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center
+                                )
+                                Button(
+                                    onClick = {
+                                        selectedCategoryShortcut = "All"
+                                        localSearchQuery = ""
+                                        onSearchQueryChange("")
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
+                                ) {
+                                    Text("Show All Items", fontSize = (12 * uiScale).sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                }
+                            }
+                        }
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f),
+                            verticalArrangement = Arrangement.spacedBy((6 * uiScale).dp)
+                        ) {
                         items(groupedMenu, key = { it.first }, contentType = { "menu_category_group" }) { (categoryName, items) ->
                             val isDark = when (selectedMode) {
                                 PosModeOption.DARK -> true
@@ -9652,6 +9765,7 @@ fun PosCheckoutTab(
                     }
                 }
             }
+        }
         } else {
             Row(modifier = Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy((6 * uiScale).dp)) {
                 Card(
@@ -9764,12 +9878,51 @@ fun PosCheckoutTab(
                             // Right Product Grid Area
                             val groupedMenu = remember(filteredProducts) { filteredProducts.groupBy { it.category }.toList() }
 
-                            LazyColumn(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight(),
-                                verticalArrangement = Arrangement.spacedBy((6 * uiScale).dp)
-                            ) {
+                            if (groupedMenu.isEmpty()) {
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight(),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy((8 * uiScale).dp),
+                                        modifier = Modifier.padding(16.dp)
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(id = R.drawable.sharp_search_24),
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                                            modifier = Modifier.size((32 * uiScale).dp)
+                                        )
+                                        Text(
+                                            text = if (effectiveSearchQuery.isNotBlank()) "No products matching \"$effectiveSearchQuery\"" else "No products found in this category",
+                                            fontSize = (13.5 * uiScale).sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            textAlign = TextAlign.Center
+                                        )
+                                        Button(
+                                            onClick = {
+                                                selectedCategoryShortcut = "All"
+                                                localSearchQuery = ""
+                                                onSearchQueryChange("")
+                                            },
+                                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
+                                        ) {
+                                            Text("Show All Items", fontSize = (12 * uiScale).sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                        }
+                                    }
+                                }
+                            } else {
+                                LazyColumn(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight(),
+                                    verticalArrangement = Arrangement.spacedBy((6 * uiScale).dp)
+                                ) {
                                 items(groupedMenu, key = { it.first }, contentType = { "menu_category_group" }) { (categoryName, items) ->
                                     val isDark = when (selectedMode) {
                                         PosModeOption.DARK -> true
@@ -9875,6 +10028,7 @@ fun PosCheckoutTab(
                         }
                     }
                 }
+            }
 
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
