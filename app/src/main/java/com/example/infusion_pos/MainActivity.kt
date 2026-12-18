@@ -422,12 +422,12 @@ fun DigitalClockBadge(
 
     Column(
         horizontalAlignment = Alignment.End,
-        verticalArrangement = Arrangement.Center,
+        verticalArrangement = Arrangement.spacedBy((1 * uiScale).dp, Alignment.CenterVertically),
         modifier = modifier.padding(end = (16 * uiScale).dp)
     ) {
         Text(
             text = clockState.first,
-            fontSize = (12.5 * uiScale).sp,
+            fontSize = (15.5 * uiScale).sp,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1
