@@ -5413,10 +5413,6 @@ fun InfusionPosApp(
         }
     }
 
-    LaunchedEffect(refreshTrigger) {
-        productList = dbHelper.getAllProducts()
-    }
-
 
 
     fun getCartSummary(items: List<CartItem>): String {
