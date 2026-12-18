@@ -16265,7 +16265,7 @@ fun SettingsTab(
                             updateDownloadDetails = null
                             updateStatusText = "Downloading update..."
 
-                            val apkFileName = "Infusion_POS_v${remoteVersionName.ifBlank { "6.0.4" }}.apk"
+                            val apkFileName = "Infusion_POS_v${remoteVersionName.ifBlank { "6.0.6" }}.apk"
                             val publicDownloadsDir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
                             val externalFilesDir = context.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS) ?: context.externalCacheDir ?: context.cacheDir
                             val primaryApkFile = try {

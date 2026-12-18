@@ -11333,7 +11333,7 @@ fun SharedSettingsView(
                                 shape = OneUiTokens.PillShape
                             ) {
                                 Text(
-                                    text = "Version 6.0.5",
+                                    text = "Version 6.0.6",
                                     fontSize = 12.5.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -11549,7 +11549,7 @@ fun SharedSettingsView(
                                 shape = OneUiTokens.PillShape
                             ) {
                                 Text(
-                                    text = "v6.0.5 (Build 17)",
+                                    text = "v6.0.6 (Build 18)",
                                     fontSize = 11.5.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -11593,7 +11593,7 @@ fun SharedSettingsView(
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Button(
-                                onClick = { onShowNotification("Your Infusion POS software is up to date! (v6.0.5)") },
+                                onClick = { onShowNotification("Your Infusion POS software is up to date! (v6.0.6)") },
                                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                                 shape = OneUiTokens.PillShape,
                                 modifier = Modifier
@@ -11658,7 +11658,7 @@ fun SharedSettingsView(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
-                            text = "Release Highlights (v6.0.5)",
+                            text = "Release Highlights (v6.0.6)",
                             fontSize = 14.5.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
@@ -11957,7 +11957,7 @@ fun SharedSettingsView(
                     item {
                         SettingsItemCard(
                             title = "About",
-                            subtitle = "Version 6.0.4",
+                            subtitle = "Version 6.0.6",
                             iconPath = "drawable/about.xml",
                             iconColor = Color(0xFF546E7A),
                             onClick = { settingsSubScreen = "ABOUT" }
