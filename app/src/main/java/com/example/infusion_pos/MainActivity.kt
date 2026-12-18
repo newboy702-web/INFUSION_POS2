@@ -423,7 +423,7 @@ fun DigitalClockBadge(
     Column(
         horizontalAlignment = Alignment.End,
         verticalArrangement = Arrangement.Center,
-        modifier = modifier.padding(end = (16 * uiScale).dp)
+        modifier = modifier
     ) {
         Text(
             text = clockState.first,
@@ -5887,12 +5887,12 @@ fun InfusionPosApp(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height((56 * uiScale).dp)
-                                .padding(horizontal = (8 * uiScale).dp),
+                                .padding(start = (8 * uiScale).dp, end = (16 * uiScale).dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             val navIconColor = MaterialTheme.colorScheme.onBackground
 
-                            Box(modifier = Modifier.padding(start = (4 * uiScale).dp)) {
+                            Box {
                                 if (showBackInTopBar && !drawerState.isOpen) {
                                     IconButton(
                                         onClick = { popBackNavigation() },
@@ -5986,7 +5986,6 @@ fun InfusionPosApp(
                                     shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
                                     contentPadding = PaddingValues(horizontal = (12 * uiScale).dp, vertical = (4 * uiScale).dp),
                                     modifier = Modifier
-                                        .padding(end = (8 * uiScale).dp)
                                         .height((34 * uiScale).dp)
                                 ) {
                                     Text(
@@ -6004,7 +6003,6 @@ fun InfusionPosApp(
                                     shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
                                     contentPadding = PaddingValues(horizontal = (12 * uiScale).dp, vertical = (4 * uiScale).dp),
                                     modifier = Modifier
-                                        .padding(end = (8 * uiScale).dp)
                                         .height((34 * uiScale).dp)
                                 ) {
                                     Text(
@@ -6022,7 +6020,6 @@ fun InfusionPosApp(
                                     shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
                                     contentPadding = PaddingValues(horizontal = (12 * uiScale).dp, vertical = (4 * uiScale).dp),
                                     modifier = Modifier
-                                        .padding(end = (8 * uiScale).dp)
                                         .height((34 * uiScale).dp)
                                 ) {
                                     Text(
@@ -6040,7 +6037,6 @@ fun InfusionPosApp(
                                     shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
                                     contentPadding = PaddingValues(horizontal = (12 * uiScale).dp, vertical = (4 * uiScale).dp),
                                     modifier = Modifier
-                                        .padding(end = (12 * uiScale).dp)
                                         .height((34 * uiScale).dp)
                                 ) {
                                     Text(
@@ -6058,7 +6054,6 @@ fun InfusionPosApp(
                                     shape = CircleShape,
                                     contentPadding = PaddingValues(horizontal = (12 * uiScale).dp, vertical = (4 * uiScale).dp),
                                     modifier = Modifier
-                                        .padding(end = (8 * uiScale).dp)
                                         .height((36 * uiScale).dp)
                                 ) {
                                     Row(
@@ -6084,8 +6079,7 @@ fun InfusionPosApp(
                             } else if (activeTabName == "BOM" || activeTabName == "Recipe & Packaging BOM") {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy((6 * uiScale).dp),
-                                    modifier = Modifier.padding(end = (8 * uiScale).dp)
+                                    horizontalArrangement = Arrangement.spacedBy((6 * uiScale).dp)
                                 ) {
                                     OutlinedButton(
                                         onClick = { exportBomTemplateTriggerCount++ },
