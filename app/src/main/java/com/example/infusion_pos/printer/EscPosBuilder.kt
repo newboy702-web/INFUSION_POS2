@@ -111,7 +111,7 @@ class EscPosBuilder(private val paperWidth: PrinterPaperWidth = PrinterPaperWidt
             storeAddress: String = "",
             footerNote: String = "Thank you for your visit!\nPlease come again.",
             showQr: Boolean = true,
-            qrData: String = "https://facebook.com/infusioncafe"
+            qrData: String = "https://www.facebook.com/share/1Cb89qP1vg/?mibextid=wwXIfr"
         ): ByteArray {
             val builder = EscPosBuilder(paperWidth)
             val nowStr = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
@@ -172,7 +172,7 @@ class EscPosBuilder(private val paperWidth: PrinterPaperWidth = PrinterPaperWidt
             storeAddress: String = "",
             footerNote: String = "Thank you for your visit!\nPlease come again.",
             showQr: Boolean = true,
-            qrData: String = "https://facebook.com/infusioncafe"
+            qrData: String = "https://www.facebook.com/share/1Cb89qP1vg/?mibextid=wwXIfr"
         ): ByteArray {
             val builder = EscPosBuilder(paperWidth)
 

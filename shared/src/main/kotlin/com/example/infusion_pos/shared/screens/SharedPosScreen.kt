@@ -7079,7 +7079,7 @@ fun SharedSettingsView(
     var receiptStoreAddress by remember { mutableStateOf("") }
     var receiptFooterNote by remember { mutableStateOf("Thank you for your visit!\nPlease come again.") }
     var receiptQrEnabled by remember { mutableStateOf(true) }
-    var receiptQrData by remember { mutableStateOf("https://facebook.com/infusioncafe") }
+    var receiptQrData by remember { mutableStateOf("https://www.facebook.com/share/1Cb89qP1vg/?mibextid=wwXIfr") }
 
     // Sound & Vibrations State
     var soundEffectsEnabled by remember { mutableStateOf(true) }

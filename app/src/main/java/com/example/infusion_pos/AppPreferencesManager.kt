@@ -330,7 +330,7 @@ class AppPreferencesManager(context: Context) {
     fun isReceiptQrEnabled(): Boolean = prefs.getBoolean("receipt_qr_enabled", true)
     fun setReceiptQrEnabled(enabled: Boolean) = prefs.edit { putBoolean("receipt_qr_enabled", enabled) }
 
-    fun getReceiptQrData(): String = prefs.getString("receipt_qr_data", "https://facebook.com/infusioncafe") ?: "https://facebook.com/infusioncafe"
+    fun getReceiptQrData(): String = prefs.getString("receipt_qr_data", "https://www.facebook.com/share/1Cb89qP1vg/?mibextid=wwXIfr") ?: "https://www.facebook.com/share/1Cb89qP1vg/?mibextid=wwXIfr"
     fun setReceiptQrData(data: String) = prefs.edit { putString("receipt_qr_data", data) }
 
     fun saveReceiptCustomizationConfig(
