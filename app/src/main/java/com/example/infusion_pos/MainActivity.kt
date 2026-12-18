@@ -5881,13 +5881,14 @@ fun InfusionPosApp(
                         modifier = Modifier
                             .fillMaxWidth()
                             .statusBarsPadding()
+                            .displayCutoutPadding()
                             .padding(top = (2 * uiScale).dp, bottom = (0 * uiScale).dp)
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height((56 * uiScale).dp)
-                                .padding(start = (8 * uiScale).dp, end = (16 * uiScale).dp),
+                                .padding(start = (4 * uiScale).dp, end = (16 * uiScale).dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             val navIconColor = MaterialTheme.colorScheme.onBackground
@@ -5896,7 +5897,7 @@ fun InfusionPosApp(
                                 if (showBackInTopBar && !drawerState.isOpen) {
                                     IconButton(
                                         onClick = { popBackNavigation() },
-                                        modifier = Modifier.size((40 * uiScale).dp)
+                                        modifier = Modifier.size((48 * uiScale).dp)
                                     ) {
                                         Icon(
                                             painter = painterResource(id = R.drawable.arrow_back_new),
@@ -5908,7 +5909,7 @@ fun InfusionPosApp(
                                 } else {
                                     IconButton(
                                         onClick = { scope.launch { drawerState.open() } },
-                                        modifier = Modifier.size((40 * uiScale).dp)
+                                        modifier = Modifier.size((48 * uiScale).dp)
                                     ) {
                                         Canvas(modifier = Modifier.size((24 * uiScale).dp)) {
                                             val stroke = (2.2f * uiScale).dp.toPx()
@@ -5922,7 +5923,7 @@ fun InfusionPosApp(
                                 }
                             }
 
-                            Spacer(modifier = Modifier.width((14 * uiScale).dp))
+                            Spacer(modifier = Modifier.width((8 * uiScale).dp))
 
                             Text(
                                 text = topBarTitle,
