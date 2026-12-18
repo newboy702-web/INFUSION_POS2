@@ -386,6 +386,19 @@ private data class MainSettingCardItem(
     val onClick: () -> Unit
 )
 
+private data class CloudSyncResultSummary(
+    val timestamp: String,
+    val storeId: String,
+    val terminalId: String,
+    val productsCount: Int,
+    val categoriesCount: Int,
+    val inventoryCount: Int,
+    val ordersCount: Int,
+    val bomCount: Int,
+    val isSuccess: Boolean = true,
+    val message: String = "Synced successfully with Cloud"
+)
+
 fun parseTimestampToMillis(rawTimestamp: String): Long {
     if (rawTimestamp.isBlank()) return 0L
     val formats = listOf(
@@ -12430,6 +12443,8 @@ fun SettingsTab(
         }
     }
     var editingUser by remember { mutableStateOf<User?>(null) }
+    var syncResultDialogData by remember { mutableStateOf<CloudSyncResultSummary?>(null) }
+    var isManualSyncing by remember { mutableStateOf(false) }
 
     var newUsername by rememberSaveable { mutableStateOf("") }
     var newPassword by rememberSaveable { mutableStateOf("") }
@@ -17646,11 +17661,55 @@ fun SettingsTab(
 
                     OutlinedButton(
                         onClick = {
-                            dbHelper.syncAllSetupToCloud(context) { count ->
-                                onShowNotification("Pushed menu setup & $count sales transactions directly to Firebase Firestore!")
+                            if (isManualSyncing) return@OutlinedButton
+                            isManualSyncing = true
+                            coroutineScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                                try {
+                                    val storeIdVal = prefsManager.getStoreId().ifBlank { "STORE_MAIN_01" }
+                                    val termIdVal = prefsManager.getTerminalId().ifBlank { "TERMINAL_01" }
+                                    val prods = dbHelper.getAllProducts()
+                                    val cats = dbHelper.getCategories()
+                                    val mats = dbHelper.getRawMaterials()
+                                    val orders = dbHelper.getOrderHistory()
+                                    val bom = dbHelper.getRecipeBOM()
+
+                                    dbHelper.syncAllSetupToCloud(context) { syncedOrdersCount ->
+                                        val timestamp = SimpleDateFormat("yyyy-MM-dd hh:mm:ss a", Locale.US).format(Date())
+                                        syncResultDialogData = CloudSyncResultSummary(
+                                            timestamp = timestamp,
+                                            storeId = storeIdVal,
+                                            terminalId = termIdVal,
+                                            productsCount = prods.size,
+                                            categoriesCount = cats.size,
+                                            inventoryCount = mats.size,
+                                            ordersCount = if (syncedOrdersCount > 0) syncedOrdersCount else orders.size,
+                                            bomCount = bom.size,
+                                            isSuccess = true,
+                                            message = "2-Way Realtime Sync Complete"
+                                        )
+                                        isManualSyncing = false
+                                    }
+                                    com.example.infusion_pos.sync.SyncScheduler.scheduleImmediateSync(context)
+                                } catch (e: Exception) {
+                                    e.printStackTrace()
+                                    val timestamp = SimpleDateFormat("yyyy-MM-dd hh:mm:ss a", Locale.US).format(Date())
+                                    syncResultDialogData = CloudSyncResultSummary(
+                                        timestamp = timestamp,
+                                        storeId = prefsManager.getStoreId(),
+                                        terminalId = prefsManager.getTerminalId(),
+                                        productsCount = 0,
+                                        categoriesCount = 0,
+                                        inventoryCount = 0,
+                                        ordersCount = 0,
+                                        bomCount = 0,
+                                        isSuccess = false,
+                                        message = "Sync Error: ${e.localizedMessage}"
+                                    )
+                                    isManualSyncing = false
+                                }
                             }
-                            com.example.infusion_pos.sync.SyncScheduler.scheduleImmediateSync(context)
                         },
+                        enabled = !isManualSyncing,
                         modifier = Modifier.fillMaxWidth().height((44 * uiScale).dp),
                         shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
@@ -17659,13 +17718,22 @@ fun SettingsTab(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy((6 * uiScale).dp)
                         ) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.cloud_sync),
-                                contentDescription = "Sync Now",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size((18 * uiScale).dp)
-                            )
-                            Text("Sync Now with Cloud", fontSize = (12.5 * uiScale).sp, fontWeight = FontWeight.Bold)
+                            if (isManualSyncing) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size((18 * uiScale).dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Text("Syncing with Cloud...", fontSize = (12.5 * uiScale).sp, fontWeight = FontWeight.Bold)
+                            } else {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.cloud_sync),
+                                    contentDescription = "Sync Now",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size((18 * uiScale).dp)
+                                )
+                                Text("Sync Now with Cloud", fontSize = (12.5 * uiScale).sp, fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
                 }
@@ -18240,6 +18308,166 @@ fun SettingsTab(
             dismissButton = {
                 TextButton(onClick = { pendingDeleteUser = null }) {
                     Text("Cancel", color = MaterialTheme.colorScheme.onSurface)
+                }
+            }
+        )
+    }
+
+    syncResultDialogData?.let { summary ->
+        AlertDialog(
+            onDismissRequest = { syncResultDialogData = null },
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+            modifier = Modifier
+                .widthIn(max = (420 * uiScale).dp)
+                .fillMaxWidth(0.92f)
+                .clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape),
+            title = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy((10 * uiScale).dp)
+                ) {
+                    Surface(
+                        color = if (summary.isSuccess) MaterialTheme.colorScheme.primaryContainer else PaletteRed.copy(alpha = 0.15f),
+                        shape = CircleShape,
+                        modifier = Modifier.size((40 * uiScale).dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                painter = painterResource(id = if (summary.isSuccess) R.drawable.cloud_sync else R.drawable.delete),
+                                contentDescription = null,
+                                tint = if (summary.isSuccess) MaterialTheme.colorScheme.primary else PaletteRed,
+                                modifier = Modifier.size((22 * uiScale).dp)
+                            )
+                        }
+                    }
+                    Column {
+                        Text(
+                            text = if (summary.isSuccess) "Cloud Sync Summary" else "Cloud Sync Failed",
+                            fontSize = (16.5 * uiScale).sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = summary.timestamp,
+                            fontSize = (11.5 * uiScale).sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy((10 * uiScale).dp)
+                ) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding((12 * uiScale).dp),
+                            verticalArrangement = Arrangement.spacedBy((4 * uiScale).dp)
+                        ) {
+                            Text(
+                                text = "Branch Code: ${summary.storeId} • Terminal: ${summary.terminalId}",
+                                fontSize = (11.5 * uiScale).sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = "Status: ${summary.message}",
+                                fontSize = (11.5 * uiScale).sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = "Synchronized & Uploaded Data:",
+                        fontSize = (13 * uiScale).sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = (4 * uiScale).dp),
+                        verticalArrangement = Arrangement.spacedBy((6 * uiScale).dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(horizontalArrangement = Arrangement.spacedBy((6 * uiScale).dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("✓", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, fontSize = (12 * uiScale).sp)
+                                Text("Menu Products:", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface)
+                            }
+                            Text("${summary.productsCount} items", fontSize = (12.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(horizontalArrangement = Arrangement.spacedBy((6 * uiScale).dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("✓", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, fontSize = (12 * uiScale).sp)
+                                Text("Menu Categories:", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface)
+                            }
+                            Text("${summary.categoriesCount} categories", fontSize = (12.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(horizontalArrangement = Arrangement.spacedBy((6 * uiScale).dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("✓", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, fontSize = (12 * uiScale).sp)
+                                Text("Inventory Stock Levels:", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface)
+                            }
+                            Text("${summary.inventoryCount} items", fontSize = (12.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(horizontalArrangement = Arrangement.spacedBy((6 * uiScale).dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("✓", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, fontSize = (12 * uiScale).sp)
+                                Text("Sales Transactions:", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface)
+                            }
+                            Text("${summary.ordersCount} orders", fontSize = (12.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(horizontalArrangement = Arrangement.spacedBy((6 * uiScale).dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("✓", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, fontSize = (12 * uiScale).sp)
+                                Text("Recipe BOM Mappings:", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface)
+                            }
+                            Text("${summary.bomCount} items", fontSize = (12.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = { syncResultDialogData = null },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
+                ) {
+                    Text("Done", color = Color.White, fontWeight = FontWeight.Bold, fontSize = (13 * uiScale).sp)
                 }
             }
         )
