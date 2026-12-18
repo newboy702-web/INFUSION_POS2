@@ -11742,6 +11742,7 @@ fun SharedSettingsView(
         else -> {
             val mainSettingsListState = rememberLazyListState()
             val mainSettingsScope = rememberCoroutineScope()
+            var mainSettingsSearchQuery by remember { mutableStateOf("") }
 
             // Main Settings Navigation Hub Matching Android App Design
             LazyColumn(
@@ -11752,6 +11753,18 @@ fun SharedSettingsView(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                item {
+                    PosSearchBar(
+                        query = mainSettingsSearchQuery,
+                        onQueryChange = { mainSettingsSearchQuery = it },
+                        placeholderText = "Search settings...",
+                        uiScale = uiScale,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 2.dp)
+                    )
+                }
+
                 // Helper composable for matching Android Settings item
                 @Composable
                 fun SettingsItemCard(
@@ -11820,103 +11833,121 @@ fun SharedSettingsView(
                     }
                 }
 
+                val trimmed = mainSettingsSearchQuery.trim()
+
                 // 1. User Management
-                item {
-                    SettingsItemCard(
-                        title = "User Management",
-                        subtitle = "${usersList.size} active users",
-                        iconPath = "drawable/user_management.xml",
-                        iconColor = Color(0xFF00897B),
-                        onClick = { settingsSubScreen = "USERS" }
-                    )
+                if (trimmed.isBlank() || "User Management".contains(trimmed, ignoreCase = true) || "users staff accounts admin passwords role".contains(trimmed, ignoreCase = true)) {
+                    item {
+                        SettingsItemCard(
+                            title = "User Management",
+                            subtitle = "${usersList.size} active users",
+                            iconPath = "drawable/user_management.xml",
+                            iconColor = Color(0xFF00897B),
+                            onClick = { settingsSubScreen = "USERS" }
+                        )
+                    }
                 }
 
                 // 2. Connections
-                item {
-                    val isCloudOn = cloudSyncEnabled
-                    val printerLabel = if (printerConnectionType == "BLUETOOTH") "Bluetooth Printer" else "Wi-Fi Printer"
-                    val cloudLabel = if (isCloudOn) "Cloud Sync ON" else "Cloud Sync OFF"
-                    SettingsItemCard(
-                        title = "Connections",
-                        subtitle = "$printerLabel • $cloudLabel",
-                        iconPath = "drawable/wifi.xml",
-                        iconColor = Color(0xFF1E88E5),
-                        onClick = { settingsSubScreen = "CONNECTIONS" }
-                    )
+                if (trimmed.isBlank() || "Connections".contains(trimmed, ignoreCase = true) || "wifi bluetooth thermal printer ip address cloud sync online".contains(trimmed, ignoreCase = true)) {
+                    item {
+                        val isCloudOn = cloudSyncEnabled
+                        val printerLabel = if (printerConnectionType == "BLUETOOTH") "Bluetooth Printer" else "Wi-Fi Printer"
+                        val cloudLabel = if (isCloudOn) "Cloud Sync ON" else "Cloud Sync OFF"
+                        SettingsItemCard(
+                            title = "Connections",
+                            subtitle = "$printerLabel • $cloudLabel",
+                            iconPath = "drawable/wifi.xml",
+                            iconColor = Color(0xFF1E88E5),
+                            onClick = { settingsSubScreen = "CONNECTIONS" }
+                        )
+                    }
                 }
 
                 // 3. Reports
-                item {
-                    SettingsItemCard(
-                        title = "Reports",
-                        subtitle = "Database backup & reports",
-                        iconPath = "drawable/file_export.xml",
-                        iconColor = Color(0xFF5E35B1),
-                        onClick = { settingsSubScreen = "EXPORT" }
-                    )
+                if (trimmed.isBlank() || "Reports".contains(trimmed, ignoreCase = true) || "export database excel pdf sales summary history backup".contains(trimmed, ignoreCase = true)) {
+                    item {
+                        SettingsItemCard(
+                            title = "Reports",
+                            subtitle = "Database backup & reports",
+                            iconPath = "drawable/file_export.xml",
+                            iconColor = Color(0xFF5E35B1),
+                            onClick = { settingsSubScreen = "EXPORT" }
+                        )
+                    }
                 }
 
                 // 4. Product Management
-                item {
-                    SettingsItemCard(
-                        title = "Product Management",
-                        subtitle = "${products.size} menu items & categories",
-                        iconPath = "drawable/product_management.xml",
-                        iconColor = Color(0xFFFB8C00),
-                        onClick = { settingsSubScreen = "PRODUCT_HUB" }
-                    )
+                if (trimmed.isBlank() || "Product Management".contains(trimmed, ignoreCase = true) || "categories order items pricing menu products add product add category".contains(trimmed, ignoreCase = true)) {
+                    item {
+                        SettingsItemCard(
+                            title = "Product Management",
+                            subtitle = "${products.size} menu items & categories",
+                            iconPath = "drawable/product_management.xml",
+                            iconColor = Color(0xFFFB8C00),
+                            onClick = { settingsSubScreen = "PRODUCT_HUB" }
+                        )
+                    }
                 }
 
                 // 5. Sound and Vibrations
-                item {
-                    val soundStatus = if (soundEffectsEnabled) "Sound & Vibration ON" else "Sound & Vibration OFF"
-                    SettingsItemCard(
-                        title = "Sound and Vibrations",
-                        subtitle = "System Default • $soundStatus",
-                        iconPath = "drawable/volume_up.xml",
-                        iconColor = Color(0xFF2E7D32),
-                        onClick = { settingsSubScreen = "NOTIFICATION_SOUND" }
-                    )
+                if (trimmed.isBlank() || "Sound and Vibrations".contains(trimmed, ignoreCase = true) || "sound vibrations chime audio ringtone volume haptic feedback cash register".contains(trimmed, ignoreCase = true)) {
+                    item {
+                        val soundStatus = if (soundEffectsEnabled) "Sound & Vibration ON" else "Sound & Vibration OFF"
+                        SettingsItemCard(
+                            title = "Sound and Vibrations",
+                            subtitle = "System Default • $soundStatus",
+                            iconPath = "drawable/volume_up.xml",
+                            iconColor = Color(0xFF2E7D32),
+                            onClick = { settingsSubScreen = "NOTIFICATION_SOUND" }
+                        )
+                    }
                 }
 
                 // 6. Appearance
-                item {
-                    val isSystemDark = isSystemInDarkTheme()
-                    val modeText = when (selectedMode) {
-                        PosModeOption.DARK -> "Dark"
-                        PosModeOption.LIGHT -> "Light"
-                        PosModeOption.SYSTEM -> if (isSystemDark) "Device Default (Dark)" else "Device Default (Light)"
+                if (trimmed.isBlank() || "Appearance".contains(trimmed, ignoreCase = true) || "theme dark mode light mode ocean blue accent color font scale ui scale".contains(trimmed, ignoreCase = true)) {
+                    item {
+                        val isSystemDark = isSystemInDarkTheme()
+                        val modeText = when (selectedMode) {
+                            PosModeOption.DARK -> "Dark"
+                            PosModeOption.LIGHT -> "Light"
+                            PosModeOption.SYSTEM -> if (isSystemDark) "Device Default (Dark)" else "Device Default (Light)"
+                        }
+                        val accentText = selectedAccent.name.lowercase().split("_").joinToString(" ") { c -> c.replaceFirstChar { it.uppercase() } }
+                        SettingsItemCard(
+                            title = "Appearance",
+                            subtitle = "$modeText • $accentText • Medium",
+                            iconPath = "drawable/appearance.xml",
+                            iconColor = Color(0xFFE91E63),
+                            onClick = { settingsSubScreen = "APPEARANCE" }
+                        )
                     }
-                    val accentText = selectedAccent.name.lowercase().split("_").joinToString(" ") { c -> c.replaceFirstChar { it.uppercase() } }
-                    SettingsItemCard(
-                        title = "Appearance",
-                        subtitle = "$modeText • $accentText • Medium",
-                        iconPath = "drawable/appearance.xml",
-                        iconColor = Color(0xFFE91E63),
-                        onClick = { settingsSubScreen = "APPEARANCE" }
-                    )
                 }
 
                 // 7. Recycle Bin
-                item {
-                    SettingsItemCard(
-                        title = "Recycle Bin",
-                        subtitle = "Deleted items & categories",
-                        iconPath = "drawable/delete.xml",
-                        iconColor = Color(0xFFFFB300),
-                        onClick = { settingsSubScreen = "RECYCLE_BIN" }
-                    )
+                if (trimmed.isBlank() || "Recycle Bin".contains(trimmed, ignoreCase = true) || "deleted trash restore purge deleted categories deleted products".contains(trimmed, ignoreCase = true)) {
+                    item {
+                        SettingsItemCard(
+                            title = "Recycle Bin",
+                            subtitle = "Deleted items & categories",
+                            iconPath = "drawable/delete.xml",
+                            iconColor = Color(0xFFFFB300),
+                            onClick = { settingsSubScreen = "RECYCLE_BIN" }
+                        )
+                    }
                 }
 
                 // 8. About
-                item {
-                    SettingsItemCard(
-                        title = "About",
-                        subtitle = "Version 6.0.4",
-                        iconPath = "drawable/about.xml",
-                        iconColor = Color(0xFF546E7A),
-                        onClick = { settingsSubScreen = "ABOUT" }
-                    )
+                if (trimmed.isBlank() || "About".contains(trimmed, ignoreCase = true) || "version software update updates infusion pos license app version".contains(trimmed, ignoreCase = true)) {
+                    item {
+                        SettingsItemCard(
+                            title = "About",
+                            subtitle = "Version 6.0.4",
+                            iconPath = "drawable/about.xml",
+                            iconColor = Color(0xFF546E7A),
+                            onClick = { settingsSubScreen = "ABOUT" }
+                        )
+                    }
                 }
             }
         }

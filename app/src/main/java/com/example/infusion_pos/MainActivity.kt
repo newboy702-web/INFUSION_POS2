@@ -375,6 +375,17 @@ data class CategoryItem(
     val sortOrder: Int
 )
 
+private data class MainSettingCardItem(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val keywords: String,
+    val iconResId: Int,
+    val iconColor: Color,
+    val adminOnly: Boolean = false,
+    val onClick: () -> Unit
+)
+
 fun parseTimestampToMillis(rawTimestamp: String): Long {
     if (rawTimestamp.isBlank()) return 0L
     val formats = listOf(
@@ -12434,6 +12445,7 @@ fun SettingsTab(
 
     var isProductManagementExpanded by rememberSaveable { mutableStateOf(false) }
     var isSpecificExportExpanded by rememberSaveable { mutableStateOf(false) }
+    var mainSettingsSearchQuery by rememberSaveable { mutableStateOf("") }
     var productSettingsSearchQuery by rememberSaveable { mutableStateOf("") }
     var productSettingsCategoryFilter by rememberSaveable { mutableStateOf("All") }
 
@@ -17636,8 +17648,181 @@ fun SettingsTab(
                 .padding(start = (16 * uiScale).dp, end = (16 * uiScale).dp, top = (4 * uiScale).dp, bottom = (16 * uiScale).dp),
             verticalArrangement = Arrangement.spacedBy((12 * uiScale).dp)
         ) {
-            // 1. User Management (for Admins)
-            if (currentUser.role == "Admin") {
+            PosSearchBar(
+                query = mainSettingsSearchQuery,
+                onQueryChange = { mainSettingsSearchQuery = it },
+                placeholderText = "Search settings...",
+                uiScale = uiScale,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = (2 * uiScale).dp)
+            )
+
+            val trimmedQuery = mainSettingsSearchQuery.trim()
+
+            if (trimmedQuery.isNotBlank()) {
+                val soundChoice = prefsManager.getSelectedSoundChoice()
+                val soundDisplayName = when (soundChoice) {
+                    "cash_register" -> "Cash Register"
+                    "soft_chime" -> "Soft Chime"
+                    "pop" -> "Pop"
+                    "silent" -> "Silent"
+                    "system_default" -> "System Default"
+                    "custom" -> "Custom Audio"
+                    else -> "Cash Register"
+                }
+                val soundEnabled = prefsManager.getSoundEffectsEnabled()
+                val vibEnabled = prefsManager.isVibrationEnabled()
+                val soundState = if (soundEnabled || vibEnabled) "Sound & Vibration ON" else "Sound & Vibration OFF"
+
+                val isCloudOn = prefsManager.isCloudSyncEnabled()
+                val printerLabel = if (prefsManager.getPrinterConnectionType() == "BLUETOOTH") "Bluetooth Printer" else "Wi-Fi Printer"
+                val cloudLabel = if (isCloudOn) "Cloud Sync ON" else "Cloud Sync OFF"
+
+                val modeText = if (selectedMode == com.example.infusion_pos.ui.theme.PosModeOption.DARK || (selectedMode == com.example.infusion_pos.ui.theme.PosModeOption.SYSTEM && isSystemInDarkTheme())) "Dark" else "Light"
+                val accentText = selectedAccent.name.lowercase(Locale.US).split("_").joinToString(" ") { c -> c.replaceFirstChar { it.uppercase() } }
+                val scaleText = when {
+                    uiScale <= 0.85f -> "Small"
+                    uiScale >= 1.15f -> "Large"
+                    else -> "Medium"
+                }
+
+                val allSearchItems = listOf(
+                    MainSettingCardItem("USERS", "User Management", "${usersList.size} active users", "user management staff accounts admin passwords role users add staff", R.drawable.user_management, Color(0xFF00897B), adminOnly = true) { onSettingsSubScreenChange("USERS") },
+                    MainSettingCardItem("CONNECTIONS", "Connections", "$printerLabel • $cloudLabel", "connections wifi bluetooth thermal printer ip address network cloud sync online", R.drawable.wifi, Color(0xFF1E88E5)) { onSettingsSubScreenChange("CONNECTIONS") },
+                    MainSettingCardItem("EXPORT", "Reports", "Database backup & reports", "reports export database excel pdf sales summary history backup date range", R.drawable.file_export, Color(0xFF5E35B1)) { onSettingsSubScreenChange("EXPORT") },
+                    MainSettingCardItem("PRODUCT_HUB", "Product Management", "${products.size} menu items & categories", "product management categories order items pricing menu products add product add category", R.drawable.product_management, Color(0xFFFB8C00)) { onSettingsSubScreenChange("PRODUCT_HUB") },
+                    MainSettingCardItem("CATEGORIES", "Categories & Order", "${categories.size} categories configured • Drag to reorder", "categories order category management drag reorder sort order menu", R.drawable.lists, Color(0xFF00897B)) { onSettingsSubScreenChange("CATEGORIES") },
+                    MainSettingCardItem("PRODUCTS", "Items & Pricing", "${products.size} menu products • Hot/Iced prices", "items pricing product management hot price iced price menu add product", R.drawable.product_management, Color(0xFFFB8C00)) { onSettingsSubScreenChange("PRODUCTS") },
+                    MainSettingCardItem("NOTIFICATION_SOUND", "Sound and Vibrations", "$soundDisplayName • $soundState", "sound vibrations chime audio ringtone volume haptic feedback cash register register chime", R.drawable.volume_up, Color(0xFF2E7D32)) { onSettingsSubScreenChange("NOTIFICATION_SOUND") },
+                    MainSettingCardItem("APPEARANCE", "Appearance", "$modeText • $accentText • $scaleText", "appearance theme dark mode light mode ocean blue accent color font scale ui scale text size", R.drawable.appearance, Color(0xFFE91E63)) { onSettingsSubScreenChange("APPEARANCE") },
+                    MainSettingCardItem("RECYCLE_BIN", "Recycle Bin", "Deleted items & categories", "recycle bin deleted trash restore purge deleted categories deleted products", R.drawable.delete, PaletteAmber) { onSettingsSubScreenChange("RECYCLE_BIN") },
+                    MainSettingCardItem("ABOUT", "About", "Version $versionName", "about version software update updates infusion pos license credits app version", R.drawable.about, Color(0xFF546E7A)) { onSettingsSubScreenChange("ABOUT") }
+                )
+
+                val filteredSearchItems = allSearchItems.filter { item ->
+                    (!item.adminOnly || currentUser.role == "Admin") &&
+                    (item.title.contains(trimmedQuery, ignoreCase = true) ||
+                     item.subtitle.contains(trimmedQuery, ignoreCase = true) ||
+                     item.keywords.contains(trimmedQuery, ignoreCase = true))
+                }
+
+                if (filteredSearchItems.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = (32 * uiScale).dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy((6 * uiScale).dp)
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.sharp_search_24),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                                modifier = Modifier.size((40 * uiScale).dp)
+                            )
+                            Text(
+                                text = "No setting found matching '$mainSettingsSearchQuery'",
+                                fontSize = (14 * uiScale).sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            TextButton(onClick = { mainSettingsSearchQuery = "" }) {
+                                Text("Clear Search", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, fontSize = (13 * uiScale).sp)
+                            }
+                        }
+                    }
+                } else {
+                    filteredSearchItems.forEach { item ->
+                        Card(
+                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
+                                .clickable { item.onClick() }
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding((14 * uiScale).dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                    SettingsIconBadge(
+                                        painter = painterResource(id = item.iconResId),
+                                        contentDescription = item.title,
+                                        iconColor = item.iconColor,
+                                        uiScale = uiScale
+                                    )
+                                    Spacer(modifier = Modifier.width((16 * uiScale).dp))
+                                    Column {
+                                        Text(item.title, fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                        Spacer(modifier = Modifier.height((2 * uiScale).dp))
+                                        Text(item.subtitle, fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                                Icon(
+                                    painter = painterResource(id = R.drawable.expand),
+                                    contentDescription = "Open",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size((18 * uiScale).dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                // 1. User Management (for Admins)
+                if (currentUser.role == "Admin") {
+                    Card(
+                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
+                            .clickable { settingsSubScreen = "USERS" }
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding((14 * uiScale).dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                SettingsIconBadge(
+                                    painter = painterResource(id = R.drawable.user_management),
+                                    contentDescription = "User Management",
+                                    iconColor = Color(0xFF00897B),
+                                    uiScale = uiScale
+                                )
+                                Spacer(modifier = Modifier.width((16 * uiScale).dp))
+                                Column {
+                                    Text("User Management", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                    Spacer(modifier = Modifier.height((2 * uiScale).dp))
+                                    Text("${usersList.size} active users", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                            Icon(
+                                painter = painterResource(id = R.drawable.expand),
+                                contentDescription = "Open",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size((18 * uiScale).dp)
+                            )
+                        }
+                    }
+                }
+
+                // Connections (Thermal Printer & Cloud Sync Hub)
                 Card(
                     shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -17646,7 +17831,7 @@ fun SettingsTab(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
-                        .clickable { settingsSubScreen = "USERS" }
+                        .clickable { settingsSubScreen = "CONNECTIONS" }
                 ) {
                     Row(
                         modifier = Modifier
@@ -17657,16 +17842,285 @@ fun SettingsTab(
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                             SettingsIconBadge(
-                                painter = painterResource(id = R.drawable.user_management),
-                                contentDescription = "User Management",
-                                iconColor = Color(0xFF00897B),
+                                painter = painterResource(id = R.drawable.wifi),
+                                contentDescription = "Connections",
+                                iconColor = Color(0xFF1E88E5),
                                 uiScale = uiScale
                             )
                             Spacer(modifier = Modifier.width((16 * uiScale).dp))
                             Column {
-                                Text("User Management", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                Text("Connections", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                                 Spacer(modifier = Modifier.height((2 * uiScale).dp))
-                                Text("${usersList.size} active users", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                val isCloudOn = prefsManager.isCloudSyncEnabled()
+                                val printerLabel = if (prefsManager.getPrinterConnectionType() == "BLUETOOTH") "Bluetooth Printer" else "Wi-Fi Printer"
+                                val cloudLabel = if (isCloudOn) "Cloud Sync ON" else "Cloud Sync OFF"
+                                Text("$printerLabel • $cloudLabel", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        Icon(
+                            painter = painterResource(id = R.drawable.expand),
+                            contentDescription = "Open",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size((18 * uiScale).dp)
+                        )
+                    }
+                }
+
+                // 2. Reports
+                Card(
+                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
+                        .clickable { settingsSubScreen = "EXPORT" }
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding((14 * uiScale).dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            SettingsIconBadge(
+                                painter = painterResource(id = R.drawable.file_export),
+                                contentDescription = "Reports",
+                                iconColor = Color(0xFF5E35B1),
+                                uiScale = uiScale
+                            )
+                            Spacer(modifier = Modifier.width((16 * uiScale).dp))
+                            Column {
+                                Text("Reports", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                Spacer(modifier = Modifier.height((2 * uiScale).dp))
+                                Text("Database backup & reports", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        Icon(
+                            painter = painterResource(id = R.drawable.expand),
+                            contentDescription = "Open",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size((18 * uiScale).dp)
+                        )
+                    }
+                }
+
+                // 4. Product Management
+                Card(
+                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
+                        .clickable { settingsSubScreen = "PRODUCT_HUB" }
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding((14 * uiScale).dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            SettingsIconBadge(
+                                painter = painterResource(id = R.drawable.product_management),
+                                contentDescription = "Product Management",
+                                iconColor = Color(0xFFFB8C00),
+                                uiScale = uiScale
+                            )
+                            Spacer(modifier = Modifier.width((16 * uiScale).dp))
+                            Column {
+                                Text("Product Management", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                Spacer(modifier = Modifier.height((2 * uiScale).dp))
+                                Text("${products.size} menu items & categories", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        Icon(
+                            painter = painterResource(id = R.drawable.expand),
+                            contentDescription = "Open",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size((18 * uiScale).dp)
+                        )
+                    }
+                }
+
+                // Sound and Vibrations
+                Card(
+                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
+                        .clickable { onSettingsSubScreenChange("NOTIFICATION_SOUND") }
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding((14 * uiScale).dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            SettingsIconBadge(
+                                painter = painterResource(id = R.drawable.volume_up),
+                                contentDescription = "Sound and Vibrations",
+                                iconColor = Color(0xFF2E7D32),
+                                uiScale = uiScale
+                            )
+                            Spacer(modifier = Modifier.width((16 * uiScale).dp))
+                            Column {
+                                Text("Sound and Vibrations", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                Spacer(modifier = Modifier.height((2 * uiScale).dp))
+                                val soundChoice = prefsManager.getSelectedSoundChoice()
+                                val soundDisplayName = when (soundChoice) {
+                                    "cash_register" -> "Cash Register"
+                                    "soft_chime" -> "Soft Chime"
+                                    "pop" -> "Pop"
+                                    "silent" -> "Silent"
+                                    "system_default" -> "System Default"
+                                    "custom" -> "Custom Audio"
+                                    else -> "Cash Register"
+                                }
+                                val soundEnabled = prefsManager.getSoundEffectsEnabled()
+                                val vibEnabled = prefsManager.isVibrationEnabled()
+                                val soundState = if (soundEnabled || vibEnabled) "Sound & Vibration ON" else "Sound & Vibration OFF"
+                                Text("$soundDisplayName • $soundState", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        Icon(
+                            painter = painterResource(id = R.drawable.expand),
+                            contentDescription = "Open",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size((18 * uiScale).dp)
+                        )
+                    }
+                }
+
+                // 5. Appearance
+                Card(
+                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
+                        .clickable { settingsSubScreen = "APPEARANCE" }
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding((14 * uiScale).dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            SettingsIconBadge(
+                                painter = painterResource(id = R.drawable.appearance),
+                                contentDescription = "Appearance",
+                                iconColor = Color(0xFFE91E63),
+                                uiScale = uiScale
+                            )
+                            Spacer(modifier = Modifier.width((16 * uiScale).dp))
+                            Column {
+                                Text("Appearance", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                Spacer(modifier = Modifier.height((2 * uiScale).dp))
+                                val modeText = if (selectedMode == com.example.infusion_pos.ui.theme.PosModeOption.DARK || (selectedMode == com.example.infusion_pos.ui.theme.PosModeOption.SYSTEM && isSystemInDarkTheme())) "Dark" else "Light"
+                                val accentText = selectedAccent.name.lowercase(Locale.US).split("_").joinToString(" ") { c -> c.replaceFirstChar { it.uppercase() } }
+                                val scaleText = when {
+                                    uiScale <= 0.85f -> "Small"
+                                    uiScale >= 1.15f -> "Large"
+                                    else -> "Medium"
+                                }
+                                Text("$modeText • $accentText • $scaleText", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        Icon(
+                            painter = painterResource(id = R.drawable.expand),
+                            contentDescription = "Open",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size((18 * uiScale).dp)
+                        )
+                    }
+                }
+
+                // Recycle Bin
+                Card(
+                    shape = OneUiTokens.FocusBlockShape,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(OneUiTokens.FocusBlockShape)
+                        .clickable { settingsSubScreen = "RECYCLE_BIN" }
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding((14 * uiScale).dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            SettingsIconBadge(
+                                painter = painterResource(id = R.drawable.delete),
+                                contentDescription = "Recycle Bin",
+                                iconColor = PaletteAmber,
+                                uiScale = uiScale
+                            )
+                            Spacer(modifier = Modifier.width((16 * uiScale).dp))
+                            Column {
+                                Text("Recycle Bin", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                Spacer(modifier = Modifier.height((2 * uiScale).dp))
+                                Text("Deleted items & categories", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        Icon(
+                            painter = painterResource(id = R.drawable.expand),
+                            contentDescription = "Open",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size((18 * uiScale).dp)
+                        )
+                    }
+                }
+
+                // 6. About
+                Card(
+                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
+                        .clickable { settingsSubScreen = "ABOUT" }
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding((14 * uiScale).dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            SettingsIconBadge(
+                                painter = painterResource(id = R.drawable.about),
+                                contentDescription = "About",
+                                iconColor = Color(0xFF546E7A),
+                                uiScale = uiScale
+                            )
+                            Spacer(modifier = Modifier.width((16 * uiScale).dp))
+                            Column {
+                                Text("About", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                Spacer(modifier = Modifier.height((2 * uiScale).dp))
+                                Text("Version $versionName", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                         Icon(
@@ -17678,318 +18132,7 @@ fun SettingsTab(
                     }
                 }
             }
-
-            // Connections (Thermal Printer & Cloud Sync Hub)
-            Card(
-                shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
-                    .clickable { settingsSubScreen = "CONNECTIONS" }
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding((14 * uiScale).dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                        SettingsIconBadge(
-                            painter = painterResource(id = R.drawable.wifi),
-                            contentDescription = "Connections",
-                            iconColor = Color(0xFF1E88E5),
-                            uiScale = uiScale
-                        )
-                        Spacer(modifier = Modifier.width((16 * uiScale).dp))
-                        Column {
-                            Text("Connections", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                            Spacer(modifier = Modifier.height((2 * uiScale).dp))
-                            val isCloudOn = prefsManager.isCloudSyncEnabled()
-                            val printerLabel = if (prefsManager.getPrinterConnectionType() == "BLUETOOTH") "Bluetooth Printer" else "Wi-Fi Printer"
-                            val cloudLabel = if (isCloudOn) "Cloud Sync ON" else "Cloud Sync OFF"
-                            Text("$printerLabel • $cloudLabel", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                    Icon(
-                        painter = painterResource(id = R.drawable.expand),
-                        contentDescription = "Open",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size((18 * uiScale).dp)
-                    )
-                }
-            }
-
-            // 2. Reports
-            Card(
-                shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
-                    .clickable { settingsSubScreen = "EXPORT" }
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding((14 * uiScale).dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                        SettingsIconBadge(
-                            painter = painterResource(id = R.drawable.file_export),
-                            contentDescription = "Reports",
-                            iconColor = Color(0xFF5E35B1),
-                            uiScale = uiScale
-                        )
-                        Spacer(modifier = Modifier.width((16 * uiScale).dp))
-                        Column {
-                            Text("Reports", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                            Spacer(modifier = Modifier.height((2 * uiScale).dp))
-                            Text("Database backup & reports", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                    Icon(
-                        painter = painterResource(id = R.drawable.expand),
-                        contentDescription = "Open",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size((18 * uiScale).dp)
-                    )
-                }
-            }
-
-            // 4. Product Management
-            Card(
-                shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
-                    .clickable { settingsSubScreen = "PRODUCT_HUB" }
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding((14 * uiScale).dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                        SettingsIconBadge(
-                            painter = painterResource(id = R.drawable.product_management),
-                            contentDescription = "Product Management",
-                            iconColor = Color(0xFFFB8C00),
-                            uiScale = uiScale
-                        )
-                        Spacer(modifier = Modifier.width((16 * uiScale).dp))
-                        Column {
-                            Text("Product Management", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                            Spacer(modifier = Modifier.height((2 * uiScale).dp))
-                            Text("${products.size} menu items & categories", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                    Icon(
-                        painter = painterResource(id = R.drawable.expand),
-                        contentDescription = "Open",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size((18 * uiScale).dp)
-                    )
-                }
-            }
-
-            // Sound and Vibrations
-            Card(
-                shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
-                    .clickable { onSettingsSubScreenChange("NOTIFICATION_SOUND") }
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding((14 * uiScale).dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                        SettingsIconBadge(
-                            painter = painterResource(id = R.drawable.volume_up),
-                            contentDescription = "Sound and Vibrations",
-                            iconColor = Color(0xFF2E7D32),
-                            uiScale = uiScale
-                        )
-                        Spacer(modifier = Modifier.width((16 * uiScale).dp))
-                        Column {
-                            Text("Sound and Vibrations", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                            Spacer(modifier = Modifier.height((2 * uiScale).dp))
-                            val soundChoice = prefsManager.getSelectedSoundChoice()
-                            val soundDisplayName = when (soundChoice) {
-                                "cash_register" -> "Cash Register"
-                                "soft_chime" -> "Soft Chime"
-                                "pop" -> "Pop"
-                                "silent" -> "Silent"
-                                "system_default" -> "System Default"
-                                "custom" -> "Custom Audio"
-                                else -> "Cash Register"
-                            }
-                            val soundEnabled = prefsManager.getSoundEffectsEnabled()
-                            val vibEnabled = prefsManager.isVibrationEnabled()
-                            val soundState = if (soundEnabled || vibEnabled) "Sound & Vibration ON" else "Sound & Vibration OFF"
-                            Text("$soundDisplayName • $soundState", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                    Icon(
-                        painter = painterResource(id = R.drawable.expand),
-                        contentDescription = "Open",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size((18 * uiScale).dp)
-                    )
-                }
-            }
-
-            // 5. Appearance
-            Card(
-                shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
-                    .clickable { settingsSubScreen = "APPEARANCE" }
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding((14 * uiScale).dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                        SettingsIconBadge(
-                            painter = painterResource(id = R.drawable.appearance),
-                            contentDescription = "Appearance",
-                            iconColor = Color(0xFFE91E63),
-                            uiScale = uiScale
-                        )
-                        Spacer(modifier = Modifier.width((16 * uiScale).dp))
-                        Column {
-                            Text("Appearance", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                            Spacer(modifier = Modifier.height((2 * uiScale).dp))
-                            val modeText = if (selectedMode == com.example.infusion_pos.ui.theme.PosModeOption.DARK || (selectedMode == com.example.infusion_pos.ui.theme.PosModeOption.SYSTEM && isSystemInDarkTheme())) "Dark" else "Light"
-                            val accentText = selectedAccent.name.lowercase(Locale.US).split("_").joinToString(" ") { c -> c.replaceFirstChar { it.uppercase() } }
-                            val scaleText = when {
-                                uiScale <= 0.85f -> "Small"
-                                uiScale >= 1.15f -> "Large"
-                                else -> "Medium"
-                            }
-                            Text("$modeText • $accentText • $scaleText", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                    Icon(
-                        painter = painterResource(id = R.drawable.expand),
-                        contentDescription = "Open",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size((18 * uiScale).dp)
-                    )
-                }
-            }
-
-            // Recycle Bin
-            Card(
-                shape = OneUiTokens.FocusBlockShape,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(OneUiTokens.FocusBlockShape)
-                    .clickable { settingsSubScreen = "RECYCLE_BIN" }
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding((14 * uiScale).dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                        SettingsIconBadge(
-                            painter = painterResource(id = R.drawable.delete),
-                            contentDescription = "Recycle Bin",
-                            iconColor = PaletteAmber,
-                            uiScale = uiScale
-                        )
-                        Spacer(modifier = Modifier.width((16 * uiScale).dp))
-                        Column {
-                            Text("Recycle Bin", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                            Spacer(modifier = Modifier.height((2 * uiScale).dp))
-                            Text("Deleted items & categories", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                    Icon(
-                        painter = painterResource(id = R.drawable.expand),
-                        contentDescription = "Open",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size((18 * uiScale).dp)
-                    )
-                }
-            }
-
-            // 6. About
-            Card(
-                shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
-                    .clickable { settingsSubScreen = "ABOUT" }
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding((14 * uiScale).dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                        SettingsIconBadge(
-                            painter = painterResource(id = R.drawable.about),
-                            contentDescription = "About",
-                            iconColor = Color(0xFF546E7A),
-                            uiScale = uiScale
-                        )
-                        Spacer(modifier = Modifier.width((16 * uiScale).dp))
-                        Column {
-                            Text("About", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                            Spacer(modifier = Modifier.height((2 * uiScale).dp))
-                            Text("Version $versionName", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                    Icon(
-                        painter = painterResource(id = R.drawable.expand),
-                        contentDescription = "Open",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size((18 * uiScale).dp)
-                    )
-                }
-            }
         }
-    }
 
     pendingDeleteUser?.let { user ->
         AlertDialog(
@@ -18038,4 +18181,5 @@ fun SettingsTab(
             }
         )
     }
+}
 }
