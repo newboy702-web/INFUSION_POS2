@@ -13,7 +13,7 @@ android {
     defaultConfig {
         applicationId = "com.example.infusion_pos"
         minSdk = 26
-        targetSdk = 37
+        targetSdk = 35
         versionCode = 17
         versionName = "6.0.5"
 

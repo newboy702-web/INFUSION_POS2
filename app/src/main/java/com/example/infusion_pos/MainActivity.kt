@@ -16169,14 +16169,34 @@ fun SettingsTab(
                             val secondaryApkFile = java.io.File(externalFilesDir, apkFileName)
 
                             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                val apkConn = (java.net.URL(apkUrl).openConnection() as java.net.HttpURLConnection).apply {
-                                    connectTimeout = 15000
-                                    readTimeout = 60000
-                                    setRequestProperty("Accept-Encoding", "identity")
+                                var currentUrl = apkUrl
+                                var conn: java.net.HttpURLConnection? = null
+                                var redirects = 0
+                                while (redirects < 5) {
+                                    val c = (java.net.URL(currentUrl).openConnection() as java.net.HttpURLConnection).apply {
+                                        connectTimeout = 15000
+                                        readTimeout = 60000
+                                        instanceFollowRedirects = true
+                                        setRequestProperty("User-Agent", "Mozilla/5.0 (Android; Mobile)")
+                                        setRequestProperty("Accept-Encoding", "identity")
+                                    }
+                                    val status = c.responseCode
+                                    if (status == 301 || status == 302 || status == 303 || status == 307 || status == 308) {
+                                        val loc = c.getHeaderField("Location")
+                                        if (!loc.isNullOrBlank()) {
+                                            currentUrl = loc
+                                            redirects++
+                                            c.disconnect()
+                                            continue
+                                        }
+                                    }
+                                    if (status != 200) {
+                                        throw Exception("Server returned HTTP $status while downloading APK")
+                                    }
+                                    conn = c
+                                    break
                                 }
-                                if (apkConn.responseCode != 200) {
-                                    throw Exception("Server returned HTTP ${apkConn.responseCode} while downloading APK")
-                                }
+                                val apkConn = conn ?: throw Exception("Failed to open connection to APK URL")
                                 val contentLength = apkConn.contentLengthLong
 
                                 apkConn.inputStream.use { input ->
