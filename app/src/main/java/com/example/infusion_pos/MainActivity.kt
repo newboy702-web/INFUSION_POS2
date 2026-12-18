@@ -420,32 +420,25 @@ fun DigitalClockBadge(
         }
     }
 
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+    Column(
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.Center,
         modifier = modifier.padding(end = (16 * uiScale).dp)
     ) {
-        Column(
-            horizontalAlignment = Alignment.End,
-            verticalArrangement = Arrangement.Center,
-            modifier = Modifier.padding(horizontal = (10 * uiScale).dp, vertical = (4 * uiScale).dp)
-        ) {
-            Text(
-                text = clockState.first,
-                fontSize = (12.5 * uiScale).sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1
-            )
-            Text(
-                text = clockState.second,
-                fontSize = (10 * uiScale).sp,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1
-            )
-        }
+        Text(
+            text = clockState.first,
+            fontSize = (12.5 * uiScale).sp,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1
+        )
+        Text(
+            text = clockState.second,
+            fontSize = (10 * uiScale).sp,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1
+        )
     }
 }
 
