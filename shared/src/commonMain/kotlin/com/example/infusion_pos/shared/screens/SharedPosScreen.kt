@@ -37,6 +37,7 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -8445,7 +8446,7 @@ fun SharedSettingsView(
                     }
                 }
 
-                // Card 3: Receipt Header, Address & Page QR Code Customization
+                // Card 3: Receipt Layout & Branding
                 Card(
                     shape = OneUiTokens.FocusBlockShape,
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -8458,7 +8459,7 @@ fun SharedSettingsView(
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Text(
-                            text = "Receipt Header, Address & Page QR Code Customization",
+                            text = "Receipt Layout & Branding",
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
@@ -8469,7 +8470,7 @@ fun SharedSettingsView(
                             onValueChange = { receiptStoreName = it },
                             label = { Text("Store Name on Receipt") },
                             singleLine = true,
-                            shape = OneUiTokens.PillShape,
+                            shape = RoundedCornerShape(16.dp),
                             modifier = Modifier.fillMaxWidth()
                         )
 
@@ -8478,8 +8479,9 @@ fun SharedSettingsView(
                             onValueChange = { receiptStoreAddress = it },
                             label = { Text("Store Address / Sub-header") },
                             singleLine = false,
+                            minLines = 1,
                             maxLines = 2,
-                            shape = OneUiTokens.PillShape,
+                            shape = RoundedCornerShape(16.dp),
                             modifier = Modifier.fillMaxWidth()
                         )
 
@@ -8488,8 +8490,9 @@ fun SharedSettingsView(
                             onValueChange = { receiptFooterNote = it },
                             label = { Text("Receipt Footer Note") },
                             singleLine = false,
-                            maxLines = 2,
-                            shape = OneUiTokens.PillShape,
+                            minLines = 2,
+                            maxLines = 3,
+                            shape = RoundedCornerShape(16.dp),
                             modifier = Modifier.fillMaxWidth()
                         )
 
@@ -8518,9 +8521,164 @@ fun SharedSettingsView(
                                 onValueChange = { receiptQrData = it },
                                 label = { Text("QR Code URL / Page Link") },
                                 singleLine = true,
-                                shape = OneUiTokens.PillShape,
+                                shape = RoundedCornerShape(16.dp),
                                 modifier = Modifier.fillMaxWidth()
                             )
+                        }
+                    }
+                }
+
+                // Card 4: Live Thermal Receipt Mini-Preview Card
+                Card(
+                    shape = OneUiTokens.FocusBlockShape,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Live Thermal Receipt Preview",
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Surface(
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                shape = OneUiTokens.PillShape
+                            ) {
+                                Text(
+                                    text = if (paperWidthInput.contains("58mm")) "58mm (32 CPL)" else "80mm (48 CPL)",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+
+                        val maxCpl = if (paperWidthInput.contains("58mm")) 32 else 48
+                        val dividerLine = "-".repeat(maxCpl)
+
+                        Surface(
+                            color = Color(0xFFF9F9F6),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, Color(0xFFE0E0D0)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Text(
+                                    text = receiptStoreName.ifBlank { "Infusion Café" }.take(maxCpl),
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.Black,
+                                    textAlign = TextAlign.Center
+                                )
+
+                                if (receiptStoreAddress.isNotBlank()) {
+                                    receiptStoreAddress.split("\n").forEach { line ->
+                                        if (line.isNotBlank()) {
+                                            Text(
+                                                text = line.trim().take(maxCpl),
+                                                fontFamily = FontFamily.Monospace,
+                                                fontSize = 11.sp,
+                                                color = Color.DarkGray,
+                                                textAlign = TextAlign.Center
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Text(
+                                    text = dividerLine,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 10.sp,
+                                    color = Color.Gray,
+                                    textAlign = TextAlign.Center
+                                )
+
+                                // Sample Items
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("1x Cafe Latte", fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = Color.Black)
+                                    Text("₱120.00", fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = Color.Black)
+                                }
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("1x Croissant", fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = Color.Black)
+                                    Text("₱75.00", fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = Color.Black)
+                                }
+
+                                Text(
+                                    text = dividerLine,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 10.sp,
+                                    color = Color.Gray,
+                                    textAlign = TextAlign.Center
+                                )
+
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("TOTAL:", fontFamily = FontFamily.Monospace, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                                    Text("₱195.00", fontFamily = FontFamily.Monospace, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                                }
+
+                                Text(
+                                    text = dividerLine,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 10.sp,
+                                    color = Color.Gray,
+                                    textAlign = TextAlign.Center
+                                )
+
+                                if (receiptFooterNote.isNotBlank()) {
+                                    receiptFooterNote.split("\n").forEach { line ->
+                                        if (line.isNotBlank()) {
+                                            Text(
+                                                text = line.trim().take(maxCpl),
+                                                fontFamily = FontFamily.Monospace,
+                                                fontSize = 11.sp,
+                                                color = Color.DarkGray,
+                                                textAlign = TextAlign.Center
+                                            )
+                                        }
+                                    }
+                                }
+
+                                if (receiptQrEnabled && receiptQrData.isNotBlank()) {
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Surface(
+                                        color = Color.LightGray.copy(alpha = 0.4f),
+                                        shape = RoundedCornerShape(4.dp),
+                                        modifier = Modifier.size(48.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text("[QR]", fontFamily = FontFamily.Monospace, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                                        }
+                                    }
+                                    Text(
+                                        text = receiptQrData.take(maxCpl),
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 9.5.sp,
+                                        color = Color.Gray,
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
                         }
                     }
                 }

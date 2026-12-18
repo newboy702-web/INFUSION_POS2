@@ -77,6 +77,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
@@ -12833,7 +12834,7 @@ fun SettingsTab(
                 .padding((16 * uiScale).dp),
             verticalArrangement = Arrangement.spacedBy((16 * uiScale).dp)
         ) {
-            // Card 1: Connection Type Selector & Dynamic Connection Settings Consolidated
+            // Card 1: Connection Type Selector & Readiness Status Pill
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
@@ -12842,19 +12843,57 @@ fun SettingsTab(
                 modifier = Modifier.fillMaxWidth().clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
             ) {
                 Column(modifier = Modifier.padding((16 * uiScale).dp), verticalArrangement = Arrangement.spacedBy((12 * uiScale).dp)) {
-                    Column {
-                        Text(
-                            text = "Primary Connection Mode",
-                            fontSize = (15 * uiScale).sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(modifier = Modifier.height((2 * uiScale).dp))
-                        Text(
-                            text = "Configure Wi-Fi / LAN (Port 9100) or Bluetooth SPP thermal receipt printer.",
-                            fontSize = (12.5 * uiScale).sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = (8 * uiScale).dp)) {
+                            Text(
+                                text = "Primary Connection Mode",
+                                fontSize = (15 * uiScale).sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(modifier = Modifier.height((2 * uiScale).dp))
+                            Text(
+                                text = "Configure Wi-Fi / LAN (Port 9100) or Bluetooth SPP thermal receipt printer.",
+                                fontSize = (12.5 * uiScale).sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+
+                        val isReady = if (printerConnectionType == "WIFI") printerIpAddress.isNotBlank() else printerBluetoothMac.isNotBlank()
+                        val statusText = if (printerConnectionType == "WIFI") {
+                            if (printerIpAddress.isNotBlank()) "${printerIpAddress}:${printerPortInput}" else "No Printer Selected"
+                        } else {
+                            if (printerBluetoothMac.isNotBlank()) printerBluetoothName.ifBlank { printerBluetoothMac } else "No Printer Selected"
+                        }
+
+                        Surface(
+                            color = if (isReady) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy((4 * uiScale).dp),
+                                modifier = Modifier.padding(horizontal = (10 * uiScale).dp, vertical = (4 * uiScale).dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size((6 * uiScale).dp)
+                                        .background(if (isReady) MaterialTheme.colorScheme.primary else PaletteAmber, CircleShape)
+                                )
+                                Text(
+                                    text = statusText,
+                                    fontSize = (11 * uiScale).sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isReady) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
                     }
 
                     Row(
@@ -13041,7 +13080,7 @@ fun SettingsTab(
                                 label = { Text("Printer IP Address", fontSize = (13 * uiScale).sp) },
                                 placeholder = { Text("e.g. 192.168.1.100", fontSize = (13 * uiScale).sp) },
                                 singleLine = true,
-                                shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                                shape = RoundedCornerShape(16.dp),
                                 textStyle = TextStyle(fontSize = (14.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface),
                                 modifier = Modifier.fillMaxWidth()
                             )
@@ -13053,7 +13092,7 @@ fun SettingsTab(
                                 placeholder = { Text("9100", fontSize = (13 * uiScale).sp) },
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                                shape = RoundedCornerShape(16.dp),
                                 textStyle = TextStyle(fontSize = (14.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface),
                                 modifier = Modifier.fillMaxWidth()
                             )
@@ -13086,14 +13125,66 @@ fun SettingsTab(
                             Surface(
                                 color = MaterialTheme.colorScheme.surfaceVariant,
                                 shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                                modifier = Modifier.fillMaxWidth().padding(vertical = (4 * uiScale).dp)
                             ) {
-                                Text(
-                                    text = "No paired Bluetooth devices found. Please pair your Bluetooth thermal printer in Android Bluetooth Settings first.",
-                                    fontSize = (12.5 * uiScale).sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(12.dp)
-                                )
+                                Column(
+                                    modifier = Modifier.padding((12 * uiScale).dp),
+                                    verticalArrangement = Arrangement.spacedBy((8 * uiScale).dp)
+                                ) {
+                                    Text(
+                                        text = "No paired Bluetooth devices found. Please pair your Bluetooth thermal printer in Android Bluetooth Settings first.",
+                                        fontSize = (12.5 * uiScale).sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+
+                                    Row(horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp)) {
+                                        Button(
+                                            onClick = {
+                                                try {
+                                                    val intent = Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)
+                                                    context.startActivity(intent)
+                                                } catch (e: Exception) {
+                                                    onShowNotification("Could not open Bluetooth settings")
+                                                }
+                                            },
+                                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                                            contentPadding = PaddingValues(horizontal = (12 * uiScale).dp, vertical = (4 * uiScale).dp),
+                                            modifier = Modifier.height((32 * uiScale).dp)
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(id = R.drawable.bluetooth),
+                                                contentDescription = "Bluetooth",
+                                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                modifier = Modifier.size((14 * uiScale).dp)
+                                            )
+                                            Spacer(modifier = Modifier.width((4 * uiScale).dp))
+                                            Text(
+                                                text = "Open Bluetooth Settings",
+                                                fontSize = (12 * uiScale).sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                                            )
+                                        }
+
+                                        OutlinedButton(
+                                            onClick = {
+                                                pairedBluetoothDevices = com.example.infusion_pos.printer.DualReceiptPrinterService.getPairedBluetoothDevices(context)
+                                                onShowNotification("Found ${pairedBluetoothDevices.size} paired Bluetooth devices.")
+                                            },
+                                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                                            contentPadding = PaddingValues(horizontal = (12 * uiScale).dp, vertical = (4 * uiScale).dp),
+                                            modifier = Modifier.height((32 * uiScale).dp)
+                                        ) {
+                                            Text(
+                                                text = "Refresh List",
+                                                fontSize = (12 * uiScale).sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         } else {
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -13138,7 +13229,7 @@ fun SettingsTab(
                 }
             }
 
-            // Card 2: Receipt Paper Format & Behavior (Consolidated Paper Width & Auto-Fallback Toggle)
+            // Card 2: Receipt Paper Format & Behavior
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
@@ -13154,7 +13245,7 @@ fun SettingsTab(
                         color = MaterialTheme.colorScheme.onSurface
                     )
 
-                    // Paper Width Row
+                    // Paper Width Segmented Pill Row
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -13165,19 +13256,45 @@ fun SettingsTab(
                             Text("58mm (32 chars) vs 80mm (48 chars)", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
 
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            FilterChip(
-                                selected = printerPaperWidth == "58mm",
-                                onClick = { printerPaperWidth = "58mm" },
-                                label = { Text("58mm", fontSize = (13 * uiScale).sp, fontWeight = FontWeight.Bold) },
-                                shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
-                            )
-                            FilterChip(
-                                selected = printerPaperWidth == "80mm",
-                                onClick = { printerPaperWidth = "80mm" },
-                                label = { Text("80mm", fontSize = (13 * uiScale).sp, fontWeight = FontWeight.Bold) },
-                                shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
-                            )
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(3.dp),
+                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                val is58 = printerPaperWidth == "58mm"
+                                Surface(
+                                    onClick = { printerPaperWidth = "58mm" },
+                                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                                    color = if (is58) MaterialTheme.colorScheme.primary else Color.Transparent
+                                ) {
+                                    Text(
+                                        text = "58mm",
+                                        fontSize = (12.5 * uiScale).sp,
+                                        fontWeight = if (is58) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (is58) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = (12 * uiScale).dp, vertical = (6 * uiScale).dp)
+                                    )
+                                }
+
+                                val is80 = printerPaperWidth == "80mm"
+                                Surface(
+                                    onClick = { printerPaperWidth = "80mm" },
+                                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                                    color = if (is80) MaterialTheme.colorScheme.primary else Color.Transparent
+                                ) {
+                                    Text(
+                                        text = "80mm",
+                                        fontSize = (12.5 * uiScale).sp,
+                                        fontWeight = if (is80) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (is80) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = (12 * uiScale).dp, vertical = (6 * uiScale).dp)
+                                    )
+                                }
+                            }
                         }
                     }
 
@@ -13202,7 +13319,7 @@ fun SettingsTab(
                 }
             }
 
-            // Card 3: Receipt Header, Address & Page QR Code Customization
+            // Card 3: Receipt Layout & Branding
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
@@ -13212,7 +13329,7 @@ fun SettingsTab(
             ) {
                 Column(modifier = Modifier.padding((16 * uiScale).dp), verticalArrangement = Arrangement.spacedBy((12 * uiScale).dp)) {
                     Text(
-                        text = "Receipt Header, Address & Page QR Code Customization",
+                        text = "Receipt Layout & Branding",
                         fontSize = (15 * uiScale).sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
@@ -13223,7 +13340,7 @@ fun SettingsTab(
                         onValueChange = { receiptStoreName = it },
                         label = { Text("Store Name on Receipt", fontSize = (12.5 * uiScale).sp) },
                         singleLine = true,
-                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                        shape = RoundedCornerShape(16.dp),
                         textStyle = TextStyle(fontSize = (13 * uiScale).sp),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -13233,8 +13350,9 @@ fun SettingsTab(
                         onValueChange = { receiptStoreAddress = it },
                         label = { Text("Store Address / Sub-header", fontSize = (12.5 * uiScale).sp) },
                         singleLine = false,
+                        minLines = 1,
                         maxLines = 2,
-                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                        shape = RoundedCornerShape(16.dp),
                         textStyle = TextStyle(fontSize = (13 * uiScale).sp),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -13244,8 +13362,9 @@ fun SettingsTab(
                         onValueChange = { receiptFooterNote = it },
                         label = { Text("Receipt Footer Note", fontSize = (12.5 * uiScale).sp) },
                         singleLine = false,
-                        maxLines = 2,
-                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                        minLines = 2,
+                        maxLines = 3,
+                        shape = RoundedCornerShape(16.dp),
                         textStyle = TextStyle(fontSize = (13 * uiScale).sp),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -13274,10 +13393,165 @@ fun SettingsTab(
                             onValueChange = { receiptQrData = it },
                             label = { Text("QR Code URL / Page Link", fontSize = (12.5 * uiScale).sp) },
                             singleLine = true,
-                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                            shape = RoundedCornerShape(16.dp),
                             textStyle = TextStyle(fontSize = (13 * uiScale).sp),
                             modifier = Modifier.fillMaxWidth()
                         )
+                    }
+                }
+            }
+
+            // Card 4: Live Thermal Receipt Mini-Preview Card
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                modifier = Modifier.fillMaxWidth().clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
+            ) {
+                Column(
+                    modifier = Modifier.padding((16 * uiScale).dp),
+                    verticalArrangement = Arrangement.spacedBy((10 * uiScale).dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Live Thermal Receipt Preview",
+                            fontSize = (14.5 * uiScale).sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
+                        ) {
+                            Text(
+                                text = if (printerPaperWidth == "58mm") "58mm (32 CPL)" else "80mm (48 CPL)",
+                                fontSize = (11 * uiScale).sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.padding(horizontal = (8 * uiScale).dp, vertical = (3 * uiScale).dp)
+                            )
+                        }
+                    }
+
+                    val maxCpl = if (printerPaperWidth == "58mm") 32 else 48
+                    val dividerLine = "-".repeat(maxCpl)
+
+                    Surface(
+                        color = Color(0xFFF9F9F6),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, Color(0xFFE0E0D0)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding((14 * uiScale).dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy((3 * uiScale).dp)
+                        ) {
+                            Text(
+                                text = receiptStoreName.ifBlank { "Infusion Café" }.take(maxCpl),
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = (13 * uiScale).sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.Black,
+                                textAlign = TextAlign.Center
+                            )
+
+                            if (receiptStoreAddress.isNotBlank()) {
+                                receiptStoreAddress.split("\n").forEach { line ->
+                                    if (line.isNotBlank()) {
+                                        Text(
+                                            text = line.trim().take(maxCpl),
+                                            fontFamily = FontFamily.Monospace,
+                                            fontSize = (11 * uiScale).sp,
+                                            color = Color.DarkGray,
+                                            textAlign = TextAlign.Center
+                                        )
+                                    }
+                                }
+                            }
+
+                            Text(
+                                text = dividerLine,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = (10 * uiScale).sp,
+                                color = Color.Gray,
+                                textAlign = TextAlign.Center
+                            )
+
+                            // Sample Items
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("1x Cafe Latte", fontFamily = FontFamily.Monospace, fontSize = (11 * uiScale).sp, color = Color.Black)
+                                Text("₱120.00", fontFamily = FontFamily.Monospace, fontSize = (11 * uiScale).sp, color = Color.Black)
+                            }
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("1x Croissant", fontFamily = FontFamily.Monospace, fontSize = (11 * uiScale).sp, color = Color.Black)
+                                Text("₱75.00", fontFamily = FontFamily.Monospace, fontSize = (11 * uiScale).sp, color = Color.Black)
+                            }
+
+                            Text(
+                                text = dividerLine,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = (10 * uiScale).sp,
+                                color = Color.Gray,
+                                textAlign = TextAlign.Center
+                            )
+
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("TOTAL:", fontFamily = FontFamily.Monospace, fontSize = (12 * uiScale).sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                                Text("₱195.00", fontFamily = FontFamily.Monospace, fontSize = (12 * uiScale).sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                            }
+
+                            Text(
+                                text = dividerLine,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = (10 * uiScale).sp,
+                                color = Color.Gray,
+                                textAlign = TextAlign.Center
+                            )
+
+                            if (receiptFooterNote.isNotBlank()) {
+                                receiptFooterNote.split("\n").forEach { line ->
+                                    if (line.isNotBlank()) {
+                                        Text(
+                                            text = line.trim().take(maxCpl),
+                                            fontFamily = FontFamily.Monospace,
+                                            fontSize = (11 * uiScale).sp,
+                                            color = Color.DarkGray,
+                                            textAlign = TextAlign.Center
+                                        )
+                                    }
+                                }
+                            }
+
+                            if (receiptQrEnabled && receiptQrData.isNotBlank()) {
+                                Spacer(modifier = Modifier.height((4 * uiScale).dp))
+                                Surface(
+                                    color = Color.LightGray.copy(alpha = 0.4f),
+                                    shape = RoundedCornerShape(4.dp),
+                                    modifier = Modifier.size((48 * uiScale).dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text("[QR]", fontFamily = FontFamily.Monospace, fontSize = (10 * uiScale).sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                                    }
+                                }
+                                Text(
+                                    text = receiptQrData.take(maxCpl),
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = (9.5 * uiScale).sp,
+                                    color = Color.Gray,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
                     }
                 }
             }
