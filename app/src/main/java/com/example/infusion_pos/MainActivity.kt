@@ -422,22 +422,31 @@ fun DigitalClockBadge(
 
     Column(
         horizontalAlignment = Alignment.End,
-        verticalArrangement = Arrangement.spacedBy((1 * uiScale).dp, Alignment.CenterVertically),
+        verticalArrangement = Arrangement.Center,
         modifier = modifier.padding(end = (16 * uiScale).dp)
     ) {
         Text(
             text = clockState.first,
             fontSize = (15.5 * uiScale).sp,
+            lineHeight = (15.5 * uiScale).sp,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1
+            maxLines = 1,
+            style = androidx.compose.ui.text.TextStyle(
+                platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)
+            )
         )
+        Spacer(modifier = Modifier.height((1.5 * uiScale).dp))
         Text(
             text = clockState.second,
-            fontSize = (10 * uiScale).sp,
+            fontSize = (10.5 * uiScale).sp,
+            lineHeight = (10.5 * uiScale).sp,
             fontWeight = FontWeight.Medium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1
+            maxLines = 1,
+            style = androidx.compose.ui.text.TextStyle(
+                platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)
+            )
         )
     }
 }
