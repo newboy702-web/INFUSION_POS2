@@ -1665,6 +1665,7 @@ fun SharedPosScreen(
                         )
                         4 -> SharedRecipeBomView(
                             products = productsList,
+                            categories = categoriesList,
                             rawMaterials = rawMaterials,
                             recipeBOMList = recipeBOMList,
                             onAddRecipeBOM = { prodId, matId, qty, variant ->
@@ -4592,6 +4593,7 @@ fun SharedInventoryView(
 @Composable
 fun SharedRecipeBomView(
     products: List<Product>,
+    categories: List<CategoryItem> = emptyList(),
     rawMaterials: List<RawMaterialItem>,
     recipeBOMList: List<RecipeBOMItem>,
     onAddRecipeBOM: (productId: Int, inventoryId: Int, requiredQty: Double, variantType: String) -> Unit,
@@ -4608,12 +4610,17 @@ fun SharedRecipeBomView(
 
     val expandedCategories = remember { mutableStateMapOf<String, Boolean>() }
 
-    val bomCategoryOptions = remember(products) {
-        listOf("All") + (products.map { it.category } + listOf(
-            "Classic Coffee", "Non-Coffee", "Signature Infusions", "Botanical Brews",
-            "All-Day Breakfast", "Pasta Specials", "Mains & Sandwiches", "Savory Snacks",
-            "Add-on Extras", "Pastries", "Souvenirs"
-        )).distinct().filter { it.isNotBlank() }
+    val categoryOrderMap = remember(categories) {
+        categories.associate { it.name.trim().lowercase() to it.sortOrder }
+    }
+
+    val bomCategoryOptions = remember(products, categories) {
+        val catsInProducts = (products.map { it.category } + categories.map { it.name }).distinct().filter { it.isNotBlank() }
+        val sortedCats = catsInProducts.sortedWith(
+            compareBy<String> { cat -> categoryOrderMap[cat.trim().lowercase()] ?: 9999 }
+                .thenBy { cat -> cat.lowercase() }
+        )
+        listOf("All") + sortedCats
     }
 
     val filteredProducts = remember(products, recipeBOMList, searchQuery, selectedCategoryFilter) {
@@ -4627,7 +4634,15 @@ fun SharedRecipeBomView(
         }
     }
 
-    val groupedProducts = remember(filteredProducts) { filteredProducts.groupBy { it.category }.toList() }
+    val groupedProducts = remember(filteredProducts, categories) {
+        filteredProducts.groupBy { it.category }
+            .toList()
+            .sortedWith(
+                compareBy<Pair<String, List<Product>>> { entry ->
+                    categoryOrderMap[entry.first.trim().lowercase()] ?: 9999
+                }.thenBy { entry -> entry.first.lowercase() }
+            )
+    }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val isPortrait = maxWidth < 800.dp

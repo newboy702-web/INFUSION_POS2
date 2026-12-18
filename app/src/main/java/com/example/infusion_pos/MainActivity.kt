@@ -8477,16 +8477,19 @@ fun RecipeBOMTab(
     var recipeBOM by remember { mutableStateOf<List<RecipeBOMItem>>(emptyList()) }
     var rawMaterials by remember { mutableStateOf<List<RawMaterialItem>>(emptyList()) }
     var products by remember { mutableStateOf<List<Product>>(emptyList()) }
+    var categories by remember { mutableStateOf<List<CategoryItem>>(emptyList()) }
 
     LaunchedEffect(refreshTrigger) {
         withContext(kotlinx.coroutines.Dispatchers.IO) {
             val bom = dbHelper.getRecipeBOM()
             val mats = dbHelper.getRawMaterials()
             val prods = dbHelper.getAllProducts()
+            val cats = dbHelper.getCategories()
             withContext(kotlinx.coroutines.Dispatchers.Main) {
                 recipeBOM = bom
                 rawMaterials = mats
                 products = prods
+                categories = cats
             }
         }
     }
@@ -8577,12 +8580,17 @@ fun RecipeBOMTab(
 
     var selectedBomFilter by rememberSaveable { mutableStateOf("All") }
 
-    val bomCategories = remember(products) {
-        listOf("All") + (products.map { it.category } + listOf(
-            "Classic Coffee", "Non-Coffee", "Signature Infusions", "Botanical Brews",
-            "All-Day Breakfast", "Pasta Specials", "Mains & Sandwiches", "Savory Snacks",
-            "Add-on Extras", "Pastries", "Souvenirs"
-        )).distinct().filter { it.isNotBlank() }
+    val categoryOrderMap = remember(categories) {
+        categories.associate { it.name.trim().lowercase(Locale.US) to it.sortOrder }
+    }
+
+    val bomCategories = remember(products, categories) {
+        val catsInProducts = (products.map { it.category } + categories.map { it.name }).distinct().filter { it.isNotBlank() }
+        val sortedCats = catsInProducts.sortedWith(
+            compareBy<String> { cat -> categoryOrderMap[cat.trim().lowercase(Locale.US)] ?: 9999 }
+                .thenBy { cat -> cat.lowercase(Locale.US) }
+        )
+        listOf("All") + sortedCats
     }
 
     val filteredProducts = remember(products, recipeBOM, recipeSearchQuery, selectedBomFilter) {
@@ -8600,7 +8608,15 @@ fun RecipeBOMTab(
         res
     }
 
-    val groupedProducts = filteredProducts.groupBy { it.category }.toList()
+    val groupedProducts = remember(filteredProducts, categories) {
+        filteredProducts.groupBy { it.category }
+            .toList()
+            .sortedWith(
+                compareBy<Pair<String, List<Product>>> { entry ->
+                    categoryOrderMap[entry.first.trim().lowercase(Locale.US)] ?: 9999
+                }.thenBy { entry -> entry.first.lowercase(Locale.US) }
+            )
+    }
 
     Column(modifier = Modifier.fillMaxSize().padding(start = (12 * uiScale).dp, end = (12 * uiScale).dp, top = (4 * uiScale).dp, bottom = (12 * uiScale).dp)) {
         // Horizontal Pill Filter Row with Inline Search Bar
@@ -8620,7 +8636,7 @@ fun RecipeBOMTab(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = (6 * uiScale).dp),
+                .padding(start = (4 * uiScale).dp, bottom = (6 * uiScale).dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (isPortraitBom) {
@@ -9716,7 +9732,7 @@ fun PosCheckoutTab(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(bottom = (6 * uiScale).dp),
+                            .padding(start = (4 * uiScale).dp, bottom = (6 * uiScale).dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         // Compact Search Icon Button (Circle/Oblong when idle, expands on click/query)
