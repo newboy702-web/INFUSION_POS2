@@ -4556,32 +4556,41 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
             strokeWidth = 0.5f
         }
 
+        fun drawTableHeader(topY: Float): Float {
+            canvas.drawRect(20f, topY, (pageWidth - 20).toFloat(), topY + 18f, headerBgPaint)
+            canvas.drawText("ID", 25f, topY + 13f, headerTextPaint)
+            canvas.drawText("Product Name", 60f, topY + 13f, headerTextPaint)
+            canvas.drawText("Category", 280f, topY + 13f, headerTextPaint)
+            canvas.drawText("Hot Price", 420f, topY + 13f, headerTextPaint)
+            canvas.drawText("Iced/Single Price", 500f, topY + 13f, headerTextPaint)
+            return topY + 18f
+        }
+
+        var y = 60f
+
         fun newPage() {
             pdfDocument.finishPage(page)
             pageNum++
             pageInfo = PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNum).create()
             page = pdfDocument.startPage(pageInfo)
             canvas = page.canvas
+            var newY = 30f
+            canvas.drawText("INFUSION CAFÉ POS — MENU PRODUCTS EXPORT (Page $pageNum)", 20f, newY, subtitlePaint)
+            newY += 20f
+            y = drawTableHeader(newY)
         }
 
         canvas.drawText("INFUSION CAFÉ POS — MENU PRODUCTS EXPORT", 20f, 30f, titlePaint)
         val timestampStr = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
         canvas.drawText("Generated on: $timestampStr", 20f, 44f, subtitlePaint)
-        var y = 60f
 
         val products = getAllProducts()
-        canvas.drawText("MENU PRODUCTS & PRICES", 20f, y, titlePaint)
+        canvas.drawText("MENU PRODUCTS & PRICES (${products.size} Items)", 20f, y, titlePaint)
         y += 14f
-        canvas.drawRect(20f, y, (pageWidth - 20).toFloat(), y + 18f, headerBgPaint)
-        canvas.drawText("ID", 25f, y + 13f, headerTextPaint)
-        canvas.drawText("Product Name", 60f, y + 13f, headerTextPaint)
-        canvas.drawText("Category", 280f, y + 13f, headerTextPaint)
-        canvas.drawText("Hot Price", 420f, y + 13f, headerTextPaint)
-        canvas.drawText("Iced/Single Price", 500f, y + 13f, headerTextPaint)
-        y += 18f
+        y = drawTableHeader(y)
 
         products.forEachIndexed { idx, p ->
-            if (y > pageHeight - 35) newPage()
+            if (y > pageHeight - 45f) newPage()
             canvas.drawText((idx + 1).toString(), 25f, y + 12f, bodyPaint)
             canvas.drawText(p.name.take(35), 60f, y + 12f, bodyPaint)
             canvas.drawText(p.category.take(22), 280f, y + 12f, bodyPaint)
@@ -4633,31 +4642,40 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
             strokeWidth = 0.5f
         }
 
+        fun drawTableHeader(topY: Float): Float {
+            canvas.drawRect(20f, topY, (pageWidth - 20).toFloat(), topY + 18f, headerBgPaint)
+            canvas.drawText("ID", 25f, topY + 13f, headerTextPaint)
+            canvas.drawText("Material Name", 60f, topY + 13f, headerTextPaint)
+            canvas.drawText("Stock", 320f, topY + 13f, headerTextPaint)
+            canvas.drawText("Unit", 460f, topY + 13f, headerTextPaint)
+            return topY + 18f
+        }
+
+        var y = 60f
+
         fun newPage() {
             pdfDocument.finishPage(page)
             pageNum++
             pageInfo = PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNum).create()
             page = pdfDocument.startPage(pageInfo)
             canvas = page.canvas
+            var newY = 30f
+            canvas.drawText("INFUSION CAFÉ POS — INVENTORY EXPORT (Page $pageNum)", 20f, newY, subtitlePaint)
+            newY += 20f
+            y = drawTableHeader(newY)
         }
 
         canvas.drawText("INFUSION CAFÉ POS — INVENTORY EXPORT", 20f, 30f, titlePaint)
         val timestampStr = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
         canvas.drawText("Generated on: $timestampStr", 20f, 44f, subtitlePaint)
-        var y = 60f
 
         val materials = getRawMaterials()
-        canvas.drawText("INVENTORY MATERIALS", 20f, y, titlePaint)
+        canvas.drawText("INVENTORY MATERIALS (${materials.size} Items)", 20f, y, titlePaint)
         y += 14f
-        canvas.drawRect(20f, y, (pageWidth - 20).toFloat(), y + 18f, headerBgPaint)
-        canvas.drawText("ID", 25f, y + 13f, headerTextPaint)
-        canvas.drawText("Material Name", 60f, y + 13f, headerTextPaint)
-        canvas.drawText("Stock", 320f, y + 13f, headerTextPaint)
-        canvas.drawText("Unit", 460f, y + 13f, headerTextPaint)
-        y += 18f
+        y = drawTableHeader(y)
 
         materials.forEach { m ->
-            if (y > pageHeight - 35) newPage()
+            if (y > pageHeight - 45f) newPage()
             canvas.drawText(m.id.toString(), 25f, y + 12f, bodyPaint)
             canvas.drawText(m.name.take(40), 60f, y + 12f, bodyPaint)
             canvas.drawText(m.stock.toString(), 320f, y + 12f, bodyPaint)
@@ -4713,18 +4731,34 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
             strokeWidth = 0.5f
         }
 
+        fun drawTableHeader(topY: Float): Float {
+            canvas.drawRect(20f, topY, (pageWidth - 20).toFloat(), topY + 18f, headerBgPaint)
+            canvas.drawText("ID", 25f, topY + 13f, headerTextPaint)
+            canvas.drawText("Customer", 55f, topY + 13f, headerTextPaint)
+            canvas.drawText("Date & Time", 145f, topY + 13f, headerTextPaint)
+            canvas.drawText("Items Summary", 260f, topY + 13f, headerTextPaint)
+            canvas.drawText("Total", 440f, topY + 13f, headerTextPaint)
+            canvas.drawText("Method", 500f, topY + 13f, headerTextPaint)
+            return topY + 18f
+        }
+
+        var y = 60f
+
         fun newPage() {
             pdfDocument.finishPage(page)
             pageNum++
             pageInfo = PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNum).create()
             page = pdfDocument.startPage(pageInfo)
             canvas = page.canvas
+            var newY = 30f
+            canvas.drawText("INFUSION CAFÉ POS — SALES EXPORT (Page $pageNum)", 20f, newY, subtitlePaint)
+            newY += 20f
+            y = drawTableHeader(newY)
         }
 
         canvas.drawText("INFUSION CAFÉ POS — SALES & ORDER HISTORY EXPORT", 20f, 30f, titlePaint)
         val timestampStr = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
         canvas.drawText("Generated on: $timestampStr", 20f, 44f, subtitlePaint)
-        var y = 60f
 
         val rawOrders = getOrderHistory()
         val orders = filterOrdersByDateRange(rawOrders, rangeOption, startDateStr, endDateStr)
@@ -4733,7 +4767,7 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
         val totalCard = orders.sumOf { getCardPortion(it) }
         val totalRevenue = orders.sumOf { it.total }
 
-        canvas.drawText("ORDER & SALES HISTORY", 20f, y, titlePaint)
+        canvas.drawText("ORDER & SALES HISTORY (${orders.size} Transactions)", 20f, y, titlePaint)
         y += 16f
 
         val summaryBgPaint = Paint().apply {
@@ -4776,14 +4810,7 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
             style = Paint.Style.FILL
         }
 
-        canvas.drawRect(20f, y, (pageWidth - 20).toFloat(), y + 18f, headerBgPaint)
-        canvas.drawText("ID", 25f, y + 13f, headerTextPaint)
-        canvas.drawText("Customer", 55f, y + 13f, headerTextPaint)
-        canvas.drawText("Date & Time", 145f, y + 13f, headerTextPaint)
-        canvas.drawText("Items Summary", 260f, y + 13f, headerTextPaint)
-        canvas.drawText("Total", 440f, y + 13f, headerTextPaint)
-        canvas.drawText("Method", 500f, y + 13f, headerTextPaint)
-        y += 18f
+        y = drawTableHeader(y)
 
         val groupedByDate = orders.groupBy { extractCalendarDate(it.timestamp) }
             .toSortedMap(compareByDescending { it })
@@ -4799,7 +4826,7 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
             y += 18f
 
             dayOrders.forEach { o ->
-                if (y > pageHeight - 35f) newPage()
+                if (y > pageHeight - 45f) newPage()
                 canvas.drawText(globalOrderCounter++.toString(), 25f, y + 12f, bodyPaint)
                 canvas.drawText(o.customerName.take(12), 55f, y + 12f, bodyPaint)
                 canvas.drawText(o.timestamp.take(17), 145f, y + 12f, bodyPaint)
@@ -4811,7 +4838,7 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
             }
 
             // Daily Subtotal Row
-            if (y > pageHeight - 35f) newPage()
+            if (y > pageHeight - 45f) newPage()
             val dayTotal = dayOrders.sumOf { it.total }
             canvas.drawRect(20f, y, (pageWidth - 20).toFloat(), y + 16f, subtotalBgPaint)
             canvas.drawText("Daily Subtotal ($dateStr):", 260f, y + 12f, boldBodyPaint)
