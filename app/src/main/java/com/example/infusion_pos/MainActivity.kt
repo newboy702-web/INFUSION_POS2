@@ -399,6 +399,56 @@ private data class CloudSyncResultSummary(
     val message: String = "Synced successfully with Cloud"
 )
 
+@Composable
+fun DigitalClockBadge(
+    modifier: Modifier = Modifier,
+    uiScale: Float = 1.0f
+) {
+    val timeFormatter = remember { SimpleDateFormat("hh:mm:ss a", Locale.US) }
+    val dateFormatter = remember { SimpleDateFormat("EEE, MMM d, yyyy", Locale.US) }
+
+    val clockState by produceState(
+        initialValue = Pair(
+            timeFormatter.format(Date()),
+            dateFormatter.format(Date())
+        )
+    ) {
+        while (true) {
+            val now = Date()
+            value = Pair(timeFormatter.format(now), dateFormatter.format(now))
+            kotlinx.coroutines.delay(1000L)
+        }
+    }
+
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+        modifier = modifier.padding(end = (16 * uiScale).dp)
+    ) {
+        Column(
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.Center,
+            modifier = Modifier.padding(horizontal = (10 * uiScale).dp, vertical = (4 * uiScale).dp)
+        ) {
+            Text(
+                text = clockState.first,
+                fontSize = (12.5 * uiScale).sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1
+            )
+            Text(
+                text = clockState.second,
+                fontSize = (10 * uiScale).sp,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1
+            )
+        }
+    }
+}
+
 fun parseTimestampToMillis(rawTimestamp: String): Long {
     if (rawTimestamp.isBlank()) return 0L
     val formats = listOf(
@@ -5885,6 +5935,10 @@ fun InfusionPosApp(
                             )
 
                             Spacer(modifier = Modifier.weight(1f))
+
+                            if (activeTabName == "Checkout") {
+                                DigitalClockBadge(uiScale = uiScale)
+                            }
 
                             val pendingCount = remember(refreshTrigger) { dbHelper.getPendingOrdersCount() }
                             if (pendingCount > 0) {
