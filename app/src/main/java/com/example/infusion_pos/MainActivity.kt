@@ -3203,17 +3203,6 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
                             }
                         }
 
-                        // 4. Fallback for voided orders: if co is voided, mark any matching local order for baseCustName as voided
-                        if (co.isVoided && baseCustName.isNotBlank()) {
-                            val voidMatchCursor = rawQuery(
-                                "SELECT id FROM order_history WHERE (customer_name = ? OR customer_name LIKE ?) AND (timestamp LIKE ? OR ('' != ? AND timestamp LIKE ?))",
-                                arrayOf(co.customerName, "$baseCustName%", "%$cleanDateYmd%", cleanDateMdy, "%$cleanDateMdy%")
-                            )
-                            voidMatchCursor.use {
-                                while (it.moveToNext()) matchedLocalIds.add(it.getInt(0))
-                            }
-                        }
-
                         val isVoidInt = if (co.isVoided) 1 else 0
                         val isDeletedInt = if (co.isDeleted) 1 else 0
                         val cleanCashier = if (co.cashierName.isNotBlank()) co.cashierName.substringBefore("(").trim() else "Admin"
@@ -3741,52 +3730,47 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
 
     fun voidOrderTransaction(orderId: Int) {
         val order = getOrderHistory().find { it.id == orderId }
-        val baseCustName = order?.customerName?.substringBefore("[")?.trim() ?: ""
         val cloudIdToMatch = order?.cloudId ?: ""
 
         writableDatabase.transaction {
             if (cloudIdToMatch.isNotBlank()) {
                 execSQL("UPDATE order_history SET is_voided = 1 WHERE id = ? OR cloud_id = ?", arrayOf<Any>(orderId, cloudIdToMatch))
-            } else if (baseCustName.isNotBlank() && order != null) {
-                val cleanDateStr = order.timestamp.take(10)
-                execSQL(
-                    "UPDATE order_history SET is_voided = 1 WHERE id = ? OR (customer_name LIKE ? AND timestamp LIKE ?)",
-                    arrayOf<Any>(orderId, "$baseCustName%", "%$cleanDateStr%")
-                )
             } else {
                 execSQL("UPDATE order_history SET is_voided = 1 WHERE id = ?", arrayOf<Any>(orderId))
             }
         }
         if (prefsManager.isCloudSyncEnabled()) {
             val storeId = prefsManager.getStoreId().ifBlank { "STORE_MAIN_01" }
-            if (order != null) {
-                val terminalId = prefsManager.getTerminalId().ifBlank { "TERMINAL_01" }
-                val targetCloudId = if (order.cloudId.isNotBlank()) order.cloudId else "SALE_${order.id}"
-                val dto = com.example.infusion_pos.sync.FirestoreOrder(
-                    id = targetCloudId,
-                    customerName = order.customerName,
-                    itemsSummary = order.itemsSummary,
-                    totalAmount = order.grossAmount,
-                    paymentMethod = order.paymentMethod,
-                    cashierName = order.cashierName,
-                    timestamp = System.currentTimeMillis(),
-                    dateFormatted = order.timestamp,
-                    isVoided = true,
-                    storeId = storeId,
-                    terminalId = terminalId,
-                    grossAmount = order.grossAmount,
-                    feePercentage = order.feePercentage,
-                    feeAmount = order.feeAmount,
-                    netAmount = order.netAmount
-                )
-                com.example.infusion_pos.sync.FirestoreSyncManager.saveOrderToCloud(dto, storeId)
+            val cId = cloudIdToMatch.ifBlank { "SALE_$orderId" }
+            com.example.infusion_pos.sync.FirestoreSyncManager.voidOrderInCloud(cId, storeId)
+        }
+    }
+
+    fun unvoidOrderTransaction(orderId: Int) {
+        val order = getOrderHistory().find { it.id == orderId }
+        val cloudIdToMatch = order?.cloudId ?: ""
+
+        writableDatabase.transaction {
+            if (cloudIdToMatch.isNotBlank()) {
+                execSQL("UPDATE order_history SET is_voided = 0 WHERE id = ? OR cloud_id = ?", arrayOf<Any>(orderId, cloudIdToMatch))
+            } else {
+                execSQL("UPDATE order_history SET is_voided = 0 WHERE id = ?", arrayOf<Any>(orderId))
             }
+        }
+        if (prefsManager.isCloudSyncEnabled()) {
+            val storeId = prefsManager.getStoreId().ifBlank { "STORE_MAIN_01" }
+            val cId = cloudIdToMatch.ifBlank { "SALE_$orderId" }
+            com.example.infusion_pos.sync.FirestoreSyncManager.unvoidOrderInCloud(cId, storeId)
         }
         try {
             kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
                 com.example.infusion_pos.widget.SalesSummaryWidget().updateAll(context)
             }
         } catch (_: Exception) {}
+    }
+
+    fun repairAccidentallyVoidedOrders() {
+        writableDatabase.execSQL("UPDATE order_history SET is_voided = 0 WHERE is_deleted = 0 AND is_voided = 1")
     }
 
     fun validateAdminPassword(passwordAttempt: String): Boolean {
@@ -11064,6 +11048,7 @@ fun OrderHistoryView(
     }
 
     var pendingVoidItem by remember { mutableStateOf<OrderHistoryItem?>(null) }
+    var pendingUnvoidItem by remember { mutableStateOf<OrderHistoryItem?>(null) }
     var isClearHistoryPending by rememberSaveable { mutableStateOf(false) }
 
     var adminPasswordInput by rememberSaveable { mutableStateOf("") }
@@ -11870,6 +11855,21 @@ fun OrderHistoryView(
                                                     ) {
                                                         Text("Void", fontSize = (10.5 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold)
                                                     }
+                                                } else {
+                                                    OutlinedButton(
+                                                        onClick = {
+                                                            pendingUnvoidItem = record
+                                                            adminPasswordInput = ""
+                                                            adminPasswordError = null
+                                                            SoundManager(ctx).vibrateDevice()
+                                                        },
+                                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+                                                        shape = RoundedCornerShape(4.dp),
+                                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                                        modifier = Modifier.height(28.dp)
+                                                    ) {
+                                                        Text("Unvoid", fontSize = (10.5 * uiScale).sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                                                    }
                                                 }
                                             }
                                         }
@@ -11961,6 +11961,89 @@ fun OrderHistoryView(
             dismissButton = {
                 TextButton(onClick = {
                     pendingVoidItem = null
+                    adminPasswordInput = ""
+                    adminPasswordError = null
+                }) {
+                    Text("Cancel", color = MaterialTheme.colorScheme.onSurface)
+                }
+            }
+        )
+    }
+
+    pendingUnvoidItem?.let { item ->
+        AlertDialog(
+            onDismissRequest = {
+                pendingUnvoidItem = null
+                adminPasswordInput = ""
+                adminPasswordError = null
+            },
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+            modifier = Modifier.widthIn(min = (280 * uiScale).dp, max = (400 * uiScale).dp).wrapContentHeight().clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape),
+            title = {
+                Text("Admin Password Required", fontSize = (15 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy((8 * uiScale).dp)) {
+                    Text(
+                        text = "Are you sure you want to restore / unvoid Order #${item.id} (${item.customerName} — ₱${String.format(Locale.US, "%.2f", item.total)}) back to active sales?",
+                        fontSize = (13 * uiScale).sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = adminPasswordInput,
+                        onValueChange = {
+                            adminPasswordInput = it
+                            if (adminPasswordError != null) adminPasswordError = null
+                        },
+                        label = { Text("Admin Password") },
+                        leadingIcon = {
+                            Icon(
+                                painter = painterResource(id = R.drawable.lock),
+                                contentDescription = "Lock",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size((18 * uiScale).dp)
+                            )
+                        },
+                        singleLine = true,
+                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (adminPasswordError != null) {
+                        Text(
+                            text = adminPasswordError!!,
+                            fontSize = (11.5 * uiScale).sp,
+                            color = PaletteRed,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (dbHelper.validateAdminPassword(adminPasswordInput)) {
+                            dbHelper.unvoidOrderTransaction(item.id)
+                            historyItems = dbHelper.getOrderHistory()
+                            pendingUnvoidItem = null
+                            adminPasswordInput = ""
+                            adminPasswordError = null
+                            onShowNotification("Order #${item.id} unvoided & restored to active sales!")
+                        } else {
+                            adminPasswordError = "❌ Incorrect Administrator password"
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
+                ) {
+                    Text("Validate & Restore Order", color = Color.White, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    pendingUnvoidItem = null
                     adminPasswordInput = ""
                     adminPasswordError = null
                 }) {

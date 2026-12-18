@@ -906,6 +906,26 @@ object FirestoreSyncManager {
             .delete()
     }
 
+    fun voidOrderInCloud(docId: String, storeId: String = "STORE_MAIN_01") {
+        enableOfflinePersistence()
+        val validStoreId = sanitizeStoreId(storeId)
+        FirebaseFirestore.getInstance().collection("stores")
+            .document(validStoreId)
+            .collection("transactions")
+            .document(docId)
+            .update("isVoided", true)
+    }
+
+    fun unvoidOrderInCloud(docId: String, storeId: String = "STORE_MAIN_01") {
+        enableOfflinePersistence()
+        val validStoreId = sanitizeStoreId(storeId)
+        FirebaseFirestore.getInstance().collection("stores")
+            .document(validStoreId)
+            .collection("transactions")
+            .document(docId)
+            .update("isVoided", false)
+    }
+
     fun deletePendingOrderFromCloud(docId: String, storeId: String = "STORE_MAIN_01") {
         enableOfflinePersistence()
         Log.d("AutoSync", "[Writer] Auto-deleting pending order '$docId' from Cloud Store $storeId...")
