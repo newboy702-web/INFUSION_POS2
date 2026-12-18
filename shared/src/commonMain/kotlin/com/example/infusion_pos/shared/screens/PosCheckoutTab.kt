@@ -120,7 +120,10 @@ fun PosCheckoutTab(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .padding((OneUiTokens.ScreenHorizontalPadding.value * uiScale).dp)
+            .padding(
+                horizontal = (OneUiTokens.ScreenHorizontalPadding.value * uiScale).dp,
+                vertical = (2 * uiScale).dp
+            )
     ) {
         val screenWidthDp = maxWidth.value
         val isPortrait = screenWidthDp < 800f

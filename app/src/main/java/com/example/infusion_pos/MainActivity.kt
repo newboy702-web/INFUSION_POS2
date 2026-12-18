@@ -5782,7 +5782,7 @@ fun InfusionPosApp(
                         modifier = Modifier
                             .fillMaxWidth()
                             .statusBarsPadding()
-                            .padding(top = (4 * uiScale).dp, bottom = (0 * uiScale).dp)
+                            .padding(top = (2 * uiScale).dp, bottom = (0 * uiScale).dp)
                     ) {
                         Row(
                             modifier = Modifier
@@ -9411,7 +9411,7 @@ fun PosCheckoutTab(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .padding((8 * uiScale).dp)
+            .padding((2 * uiScale).dp)
     ) {
         val context = LocalContext.current
         val screenWidthDp = maxWidth.value
