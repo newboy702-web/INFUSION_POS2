@@ -5537,8 +5537,8 @@ fun InfusionPosApp(
                     "ADD_USER" -> "Add User"
                     "EDIT_USER" -> "Edit User"
                     "PRODUCT_HUB" -> "Product Management"
-                    "CATEGORIES" -> "Category Management"
-                    "PRODUCTS" -> "Product Management"
+                    "CATEGORIES" -> "Categories & Order"
+                    "PRODUCTS" -> "Items & Pricing"
                     "EXPORT" -> "Reports"
                     "AUTO_BACKUP" -> "Automatic Backup"
                     "CLOUD_SYNC" -> "Cloud Sync"
@@ -13272,14 +13272,14 @@ fun SettingsTab(
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                         SettingsIconBadge(
                             painter = painterResource(id = R.drawable.lists),
-                            contentDescription = "Category Management",
+                            contentDescription = "Categories & Order",
                             iconColor = MaterialTheme.colorScheme.primary,
                             uiScale = uiScale
                         )
                         Spacer(modifier = Modifier.width((16 * uiScale).dp))
                         Column {
                             Text(
-                                text = "Category Management",
+                                text = "Categories & Order",
                                 fontSize = (15.5 * uiScale).sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface
@@ -13324,14 +13324,14 @@ fun SettingsTab(
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                         SettingsIconBadge(
                             painter = painterResource(id = R.drawable.product_management),
-                            contentDescription = "Product Management",
+                            contentDescription = "Items & Pricing",
                             iconColor = Color(0xFFFB8C00),
                             uiScale = uiScale
                         )
                         Spacer(modifier = Modifier.width((16 * uiScale).dp))
                         Column {
                             Text(
-                                text = "Product Management",
+                                text = "Items & Pricing",
                                 fontSize = (15.5 * uiScale).sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface

@@ -7173,7 +7173,7 @@ fun SharedSettingsView(
                                 ) {
                                     Icon(
                                         painter = painterResource("drawable/lists.xml"),
-                                        contentDescription = "Category Management",
+                                        contentDescription = "Categories & Order",
                                         tint = Color(0xFF00897B),
                                         modifier = Modifier.size(22.dp)
                                     )
@@ -7181,7 +7181,7 @@ fun SharedSettingsView(
                                 Spacer(modifier = Modifier.width(16.dp))
                                 Column {
                                     Text(
-                                        text = "Category Management",
+                                        text = "Categories & Order",
                                         fontSize = 15.5.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onSurface
@@ -7232,7 +7232,7 @@ fun SharedSettingsView(
                                 ) {
                                     Icon(
                                         painter = painterResource("drawable/product_management.xml"),
-                                        contentDescription = "Product Management",
+                                        contentDescription = "Items & Pricing",
                                         tint = Color(0xFFFB8C00),
                                         modifier = Modifier.size(22.dp)
                                     )
@@ -7240,7 +7240,7 @@ fun SharedSettingsView(
                                 Spacer(modifier = Modifier.width(16.dp))
                                 Column {
                                     Text(
-                                        text = "Product Management",
+                                        text = "Items & Pricing",
                                         fontSize = 15.5.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onSurface
@@ -7349,7 +7349,7 @@ fun SharedSettingsView(
                         }
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Category Management",
+                            text = "Categories & Order",
                             fontSize = 20.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
@@ -7607,7 +7607,7 @@ fun SharedSettingsView(
                             }
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "Product Management",
+                                text = "Items & Pricing",
                                 fontSize = 20.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface
