@@ -3118,15 +3118,20 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
                             }
                         }
 
-                        if (existingId > 0) {
+                        if (ci.isDeleted) {
                             execSQL(
-                                "UPDATE inventory_materials SET name = ?, stock = ?, unit = ?, min_stock_alert = ?, sku = ?, category = ?, unit_cost = ? WHERE id = ?",
+                                "UPDATE inventory_materials SET is_deleted = 1, deleted_at = CURRENT_TIMESTAMP WHERE id = ? OR LOWER(TRIM(name)) = LOWER(?)",
+                                arrayOf<Any>(ci.id, ci.name)
+                            )
+                        } else if (existingId > 0) {
+                            execSQL(
+                                "UPDATE inventory_materials SET name = ?, stock = ?, unit = ?, min_stock_alert = ?, sku = ?, category = ?, unit_cost = ?, is_deleted = 0, deleted_at = NULL WHERE id = ?",
                                 arrayOf<Any>(ci.name, ci.stock, ci.unit, ci.minStockAlert, ci.sku, ci.category, ci.unitCost, existingId)
                             )
                             validLocalIds.add(existingId)
                         } else {
                             execSQL(
-                                "INSERT OR IGNORE INTO inventory_materials (id, name, stock, unit, min_stock_alert, sku, category, unit_cost) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                                "INSERT OR IGNORE INTO inventory_materials (id, name, stock, unit, min_stock_alert, sku, category, unit_cost, is_deleted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)",
                                 arrayOf<Any>(ci.id, ci.name, ci.stock, ci.unit, ci.minStockAlert, ci.sku, ci.category, ci.unitCost)
                             )
                             val lastIdCursor = rawQuery("SELECT last_insert_rowid()", null)
@@ -3209,6 +3214,7 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
                         }
 
                         val isVoidInt = if (co.isVoided) 1 else 0
+                        val isDeletedInt = if (co.isDeleted) 1 else 0
                         val cleanCashier = if (co.cashierName.isNotBlank()) co.cashierName.substringBefore("(").trim() else "Admin"
                         val displayCashier = if (co.terminalId.isNotBlank() && !cleanCashier.contains(co.terminalId)) {
                             "$cleanCashier (${co.terminalId})"
@@ -3223,15 +3229,15 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
 
                         if (matchedLocalIds.isNotEmpty()) {
                             val placeholders = matchedLocalIds.joinToString(",") { "?" }
-                            val args = (listOf(isVoidInt, displayCashier, co.id, gross, feePct, feeAmt, net) + matchedLocalIds).map { it.toString() }.toTypedArray()
+                            val args = (listOf(isVoidInt, isDeletedInt, displayCashier, co.id, gross, feePct, feeAmt, net) + matchedLocalIds).map { it.toString() }.toTypedArray()
                             execSQL(
-                                "UPDATE order_history SET is_voided = ?, cashier_name = ?, is_synced = 1, cloud_id = ?, gross_amount = ?, fee_percentage = ?, fee_amount = ?, net_amount = ? WHERE id IN ($placeholders)",
+                                "UPDATE order_history SET is_voided = ?, is_deleted = ?, cashier_name = ?, is_synced = 1, cloud_id = ?, gross_amount = ?, fee_percentage = ?, fee_amount = ?, net_amount = ? WHERE id IN ($placeholders)",
                                 args
                             )
                         } else {
                             execSQL(
-                                "INSERT INTO order_history (customer_name, items_summary, total, payment_method, timestamp, is_voided, cashier_name, is_synced, cloud_id, gross_amount, fee_percentage, fee_amount, net_amount) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?)",
-                                arrayOf<Any>(co.customerName, co.itemsSummary, gross, co.paymentMethod, tsFormatted, isVoidInt, displayCashier, co.id, gross, feePct, feeAmt, net)
+                                "INSERT INTO order_history (customer_name, items_summary, total, payment_method, timestamp, is_voided, is_deleted, cashier_name, is_synced, cloud_id, gross_amount, fee_percentage, fee_amount, net_amount) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?)",
+                                arrayOf<Any>(co.customerName, co.itemsSummary, gross, co.paymentMethod, tsFormatted, isVoidInt, isDeletedInt, displayCashier, co.id, gross, feePct, feeAmt, net)
                             )
                         }
                     } catch (e: Exception) {

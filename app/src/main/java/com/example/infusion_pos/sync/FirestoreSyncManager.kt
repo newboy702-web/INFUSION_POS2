@@ -20,6 +20,8 @@ data class FirestoreProduct(
     var hotPrice: Double = 0.0,
     var icedPrice: Double = 0.0,
     var category: String = "Classic Coffee",
+    var isDeleted: Boolean = false,
+    var deletedAt: Long = 0L,
     var storeId: String = "STORE_MAIN_01",
     var updatedAt: Long = System.currentTimeMillis(),
 )
@@ -30,6 +32,8 @@ data class FirestoreCategory(
     var docId: String = "",
     var name: String = "",
     var sortOrder: Int = 0,
+    var isDeleted: Boolean = false,
+    var deletedAt: Long = 0L,
     var storeId: String = "STORE_MAIN_01"
 )
 
@@ -44,6 +48,8 @@ data class FirestoreInventoryItem(
     var sku: String = "",
     var category: String = "Raw Ingredients",
     var unitCost: Double = 0.0,
+    var isDeleted: Boolean = false,
+    var deletedAt: Long = 0L,
     var storeId: String = "STORE_MAIN_01"
 )
 
@@ -58,6 +64,8 @@ data class FirestoreOrder(
     var timestamp: Long = System.currentTimeMillis(),
     var dateFormatted: String = "",
     var isVoided: Boolean = false,
+    var isDeleted: Boolean = false,
+    var deletedAt: Long = 0L,
     var storeId: String = "STORE_MAIN_01",
     var terminalId: String = "TERMINAL_01",
     var grossAmount: Double = 0.0,
@@ -730,6 +738,172 @@ object FirestoreSyncManager {
             .addOnFailureListener { e ->
                 Log.e("AutoSync", "[Writer] Error querying inventory for deletion", e)
             }
+    }
+
+    // ==========================================
+    // RECYCLE BIN 2-WAY SYNC FUNCTIONS (SOFT DELETE, RESTORE & PURGE)
+    // ==========================================
+
+    fun softDeleteProductInCloud(docId: String = "", id: Int = 0, name: String = "", storeId: String = "STORE_MAIN_01") {
+        enableOfflinePersistence()
+        val firestore = FirebaseFirestore.getInstance()
+        val validStoreId = sanitizeStoreId(storeId)
+        val col = firestore.collection("stores").document(validStoreId).collection("products")
+
+        col.get().addOnSuccessListener { snapshots ->
+            if (snapshots != null) {
+                for (doc in snapshots.documents) {
+                    val item = doc.toObject(FirestoreProduct::class.java)
+                    val docIdVal = item?.id ?: doc.getLong("id")?.toInt() ?: 0
+                    val docName = item?.name ?: doc.getString("name") ?: ""
+                    if (doc.id == docId || (id > 0 && docIdVal == id) || (name.isNotBlank() && docName.equals(name, ignoreCase = true))) {
+                        col.document(doc.id).update("isDeleted", true, "deletedAt", System.currentTimeMillis())
+                    }
+                }
+            }
+        }
+    }
+
+    fun restoreProductInCloud(docId: String = "", id: Int = 0, name: String = "", storeId: String = "STORE_MAIN_01") {
+        enableOfflinePersistence()
+        val firestore = FirebaseFirestore.getInstance()
+        val validStoreId = sanitizeStoreId(storeId)
+        val col = firestore.collection("stores").document(validStoreId).collection("products")
+
+        col.get().addOnSuccessListener { snapshots ->
+            if (snapshots != null) {
+                for (doc in snapshots.documents) {
+                    val item = doc.toObject(FirestoreProduct::class.java)
+                    val docIdVal = item?.id ?: doc.getLong("id")?.toInt() ?: 0
+                    val docName = item?.name ?: doc.getString("name") ?: ""
+                    if (doc.id == docId || (id > 0 && docIdVal == id) || (name.isNotBlank() && docName.equals(name, ignoreCase = true))) {
+                        col.document(doc.id).update("isDeleted", false, "deletedAt", 0L)
+                    }
+                }
+            }
+        }
+    }
+
+    fun purgeProductFromCloud(docId: String = "", id: Int = 0, name: String = "", storeId: String = "STORE_MAIN_01") {
+        deleteProductByMatchFromCloud(docId, id, name, storeId)
+    }
+
+    fun softDeleteCategoryInCloud(docId: String = "", id: Int = 0, name: String = "", storeId: String = "STORE_MAIN_01") {
+        enableOfflinePersistence()
+        val firestore = FirebaseFirestore.getInstance()
+        val validStoreId = sanitizeStoreId(storeId)
+        val col = firestore.collection("stores").document(validStoreId).collection("categories")
+
+        col.get().addOnSuccessListener { snapshots ->
+            if (snapshots != null) {
+                for (doc in snapshots.documents) {
+                    val item = doc.toObject(FirestoreCategory::class.java)
+                    val docIdVal = item?.id ?: doc.getLong("id")?.toInt() ?: 0
+                    val docName = item?.name ?: doc.getString("name") ?: ""
+                    if (doc.id == docId || (id > 0 && docIdVal == id) || (name.isNotBlank() && docName.equals(name, ignoreCase = true))) {
+                        col.document(doc.id).update("isDeleted", true, "deletedAt", System.currentTimeMillis())
+                    }
+                }
+            }
+        }
+    }
+
+    fun restoreCategoryInCloud(docId: String = "", id: Int = 0, name: String = "", storeId: String = "STORE_MAIN_01") {
+        enableOfflinePersistence()
+        val firestore = FirebaseFirestore.getInstance()
+        val validStoreId = sanitizeStoreId(storeId)
+        val col = firestore.collection("stores").document(validStoreId).collection("categories")
+
+        col.get().addOnSuccessListener { snapshots ->
+            if (snapshots != null) {
+                for (doc in snapshots.documents) {
+                    val item = doc.toObject(FirestoreCategory::class.java)
+                    val docIdVal = item?.id ?: doc.getLong("id")?.toInt() ?: 0
+                    val docName = item?.name ?: doc.getString("name") ?: ""
+                    if (doc.id == docId || (id > 0 && docIdVal == id) || (name.isNotBlank() && docName.equals(name, ignoreCase = true))) {
+                        col.document(doc.id).update("isDeleted", false, "deletedAt", 0L)
+                    }
+                }
+            }
+        }
+    }
+
+    fun purgeCategoryFromCloud(docId: String = "", id: Int = 0, name: String = "", storeId: String = "STORE_MAIN_01") {
+        deleteCategoryByMatchFromCloud(docId, id, name, storeId)
+    }
+
+    fun softDeleteInventoryInCloud(docId: String = "", id: Int = 0, name: String = "", storeId: String = "STORE_MAIN_01") {
+        enableOfflinePersistence()
+        val firestore = FirebaseFirestore.getInstance()
+        val validStoreId = sanitizeStoreId(storeId)
+        val col = firestore.collection("stores").document(validStoreId).collection("inventory")
+
+        col.get().addOnSuccessListener { snapshots ->
+            if (snapshots != null) {
+                for (doc in snapshots.documents) {
+                    val item = doc.toObject(FirestoreInventoryItem::class.java)
+                    val docIdVal = item?.id ?: doc.getLong("id")?.toInt() ?: 0
+                    val docName = item?.name ?: doc.getString("name") ?: ""
+                    if (doc.id == docId || (id > 0 && docIdVal == id) || (name.isNotBlank() && docName.equals(name, ignoreCase = true))) {
+                        col.document(doc.id).update("isDeleted", true, "deletedAt", System.currentTimeMillis())
+                    }
+                }
+            }
+        }
+    }
+
+    fun restoreInventoryInCloud(docId: String = "", id: Int = 0, name: String = "", storeId: String = "STORE_MAIN_01") {
+        enableOfflinePersistence()
+        val firestore = FirebaseFirestore.getInstance()
+        val validStoreId = sanitizeStoreId(storeId)
+        val col = firestore.collection("stores").document(validStoreId).collection("inventory")
+
+        col.get().addOnSuccessListener { snapshots ->
+            if (snapshots != null) {
+                for (doc in snapshots.documents) {
+                    val item = doc.toObject(FirestoreInventoryItem::class.java)
+                    val docIdVal = item?.id ?: doc.getLong("id")?.toInt() ?: 0
+                    val docName = item?.name ?: doc.getString("name") ?: ""
+                    if (doc.id == docId || (id > 0 && docIdVal == id) || (name.isNotBlank() && docName.equals(name, ignoreCase = true))) {
+                        col.document(doc.id).update("isDeleted", false, "deletedAt", 0L)
+                    }
+                }
+            }
+        }
+    }
+
+    fun purgeInventoryFromCloud(docId: String = "", id: Int = 0, name: String = "", storeId: String = "STORE_MAIN_01") {
+        deleteInventoryItemByMatchFromCloud(docId, id, name, "", storeId)
+    }
+
+    fun softDeleteOrderInCloud(docId: String, storeId: String = "STORE_MAIN_01") {
+        enableOfflinePersistence()
+        val validStoreId = sanitizeStoreId(storeId)
+        FirebaseFirestore.getInstance().collection("stores")
+            .document(validStoreId)
+            .collection("transactions")
+            .document(docId)
+            .update("isDeleted", true, "deletedAt", System.currentTimeMillis())
+    }
+
+    fun restoreOrderInCloud(docId: String, storeId: String = "STORE_MAIN_01") {
+        enableOfflinePersistence()
+        val validStoreId = sanitizeStoreId(storeId)
+        FirebaseFirestore.getInstance().collection("stores")
+            .document(validStoreId)
+            .collection("transactions")
+            .document(docId)
+            .update("isDeleted", false, "deletedAt", 0L)
+    }
+
+    fun purgeOrderFromCloud(docId: String, storeId: String = "STORE_MAIN_01") {
+        enableOfflinePersistence()
+        val validStoreId = sanitizeStoreId(storeId)
+        FirebaseFirestore.getInstance().collection("stores")
+            .document(validStoreId)
+            .collection("transactions")
+            .document(docId)
+            .delete()
     }
 
     fun deletePendingOrderFromCloud(docId: String, storeId: String = "STORE_MAIN_01") {
