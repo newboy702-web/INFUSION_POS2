@@ -48,15 +48,46 @@ object OrderBroadcastManager {
 
                 DatagramSocket().use { socket ->
                     socket.broadcast = true
-                    val broadcastAddr = InetAddress.getByName("255.255.255.255")
-                    val packet = DatagramPacket(payload, payload.size, broadcastAddr, PORT)
-                    socket.send(packet)
+                    val targets = mutableListOf<InetAddress>()
+                    try {
+                        targets.add(InetAddress.getByName("255.255.255.255"))
+                    } catch (_: Exception) {}
+                    try {
+                        targets.add(getWifiBroadcastAddress(context))
+                    } catch (_: Exception) {}
+
+                    for (target in targets.distinct()) {
+                        try {
+                            val packet = DatagramPacket(payload, payload.size, target, PORT)
+                            socket.send(packet)
+                        } catch (e: Exception) {
+                            Log.w(TAG, "Error sending broadcast packet to $target", e)
+                        }
+                    }
                     Log.d(TAG, "Sent UDP broadcast order #${pendingOrder.id} from $stationName ($deviceId)")
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Error sending UDP order broadcast", e)
             }
         }
+    }
+
+    private fun getWifiBroadcastAddress(context: Context): InetAddress {
+        try {
+            val wifiManager = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+            val dhcp = wifiManager.dhcpInfo
+            if (dhcp != null && dhcp.ipAddress != 0) {
+                val broadcast = (dhcp.ipAddress and dhcp.netmask) or dhcp.netmask.inv()
+                val quads = ByteArray(4)
+                for (k in 0..3) {
+                    quads[k] = (broadcast shr (k * 8) and 0xFF).toByte()
+                }
+                return InetAddress.getByAddress(quads)
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Error calculating Wi-Fi subnet broadcast address", e)
+        }
+        return InetAddress.getByName("255.255.255.255")
     }
 
     fun startListening(
@@ -84,7 +115,23 @@ object OrderBroadcastManager {
                         val message = String(packet.data, 0, packet.length, Charsets.UTF_8)
                         val json = JSONObject(message)
 
-                        if (json.optString("event") == "NEW_PENDING_ORDER") {
+                        val event = json.optString("event")
+                        if (event == "DISCOVER_HOST") {
+                            val hostIp = LocalWifiSyncManager.getLocalWifiIpAddress(context)
+                            val replyJson = JSONObject().apply {
+                                put("event", "HOST_ANNOUNCE")
+                                put("hostIp", hostIp)
+                                put("port", 8765)
+                                put("deviceName", "Host Primary Server")
+                            }
+                            val replyPayload = replyJson.toString().toByteArray(Charsets.UTF_8)
+                            val replyPacket = DatagramPacket(replyPayload, replyPayload.size, packet.address, packet.port)
+                            socket.send(replyPacket)
+                            Log.d(TAG, "[Auto-Discovery] Replied to DISCOVER_HOST from ${packet.address.hostAddress} with Host IP $hostIp:8765")
+                            continue
+                        }
+
+                        if (event == "NEW_PENDING_ORDER") {
                             val senderDeviceId = json.optString("deviceId")
                             if (senderDeviceId.isNotBlank() && senderDeviceId == currentDeviceId) {
                                 // Ignore self-generated broadcast packets

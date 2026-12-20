@@ -76,7 +76,26 @@ class OrderBackgroundService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         Log.d(TAG, "OrderBackgroundService onStartCommand")
         startListening()
-        return START_STICKY
+        return START_NOT_STICKY
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        Log.d(TAG, "OrderBackgroundService onTaskRemoved called")
+        try {
+            pendingOrderListener?.remove()
+            pendingOrderListener = null
+            orderListener?.remove()
+            orderListener = null
+            OrderBroadcastManager.stopListening()
+            if (wakeLock?.isHeld == true) {
+                wakeLock?.release()
+                Log.d(TAG, "WakeLock released in onTaskRemoved.")
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed cleanup in onTaskRemoved", e)
+        }
+        stopSelf()
+        super.onTaskRemoved(rootIntent)
     }
 
     private fun acquireWakeLock() {

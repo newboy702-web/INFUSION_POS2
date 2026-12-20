@@ -22,7 +22,9 @@ data class PendingOrder(
     val customerName: String,
     val timestamp: String,
     val rawCart: String,
-    val totalAmount: Double
+    val totalAmount: Double,
+    val cashierName: String = "Admin",
+    val cartData: String = ""
 )
 
 data class User(
@@ -31,12 +33,14 @@ data class User(
     val role: String,
     val fullName: String,
     val themeAccent: String = "CLASSIC_DARK",
-    val themeMode: String = "LIGHT"
+    val themeMode: String = "LIGHT",
+    val passwordHash: String = ""
 )
 
 data class CategoryItem(
     val id: Int,
-    val name: String
+    val name: String,
+    val sortOrder: Int = 0
 )
 
 data class RawMaterialItem(
@@ -59,4 +63,21 @@ data class RecipeBOMItem(
     val requiredQty: Double,
     val unit: String,
     val variantType: String = "All"
+)
+
+data class OrderHistoryItem(
+    val id: Int,
+    val customerName: String,
+    val itemsSummary: String,
+    val total: Double,
+    val paymentMethod: String,
+    val timestamp: String,
+    val isVoided: Boolean = false,
+    val cashierName: String = "Admin",
+    val isSynced: Boolean = false,
+    val cloudId: String = "",
+    val grossAmount: Double = total,
+    val feePercentage: Double = 0.0,
+    val feeAmount: Double = 0.0,
+    val netAmount: Double = ((if (grossAmount > 0) grossAmount else total) - feeAmount).coerceAtLeast(0.0)
 )

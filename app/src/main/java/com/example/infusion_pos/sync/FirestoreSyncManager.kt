@@ -164,19 +164,88 @@ object FirestoreSyncManager {
                 if (snapshots == null) return@addSnapshotListener
 
                 Log.d("AutoSync", "[EventListener] Products snapshot received: ${snapshots.documents.size} items.")
-                val list = mutableListOf<FirestoreProduct>()
+                val bestByKey = linkedMapOf<String, FirestoreProduct>()
+                val parsedItems = mutableListOf<FirestoreProduct>()
                 for (doc in snapshots.documents) {
                     try {
-                        val item = doc.toObject(FirestoreProduct::class.java)
-                        if (item != null) {
-                            if (item.docId.isBlank()) item.docId = doc.id
-                            list.add(item)
+                        var item = doc.toObject(FirestoreProduct::class.java)
+                        val nameFromDoc = (doc.getString("name")
+                            ?: doc.getString("product_name")
+                            ?: doc.getString("productName")
+                            ?: doc.getString("title")
+                            ?: "").trim()
+
+                        val categoryFromDoc = (doc.getString("category")
+                            ?: doc.getString("category_name")
+                            ?: doc.getString("categoryName")
+                            ?: doc.getString("cat")
+                            ?: "Classic Coffee").trim()
+
+                        val hotPriceFromDoc = doc.getDouble("hotPrice")
+                            ?: doc.getDouble("hot_price")
+                            ?: doc.getDouble("priceHot")
+                            ?: doc.getDouble("price_hot")
+                            ?: doc.getDouble("price")
+                            ?: doc.getDouble("unitPrice")
+                            ?: 0.0
+
+                        val icedPriceFromDoc = doc.getDouble("icedPrice")
+                            ?: doc.getDouble("iced_price")
+                            ?: doc.getDouble("priceIced")
+                            ?: doc.getDouble("price_iced")
+                            ?: doc.getDouble("price")
+                            ?: 0.0
+
+                        if (item == null) {
+                            if (nameFromDoc.isBlank()) continue
+                            item = FirestoreProduct(
+                                id = doc.id.removePrefix("PROD_").toIntOrNull() ?: 0,
+                                docId = doc.id,
+                                name = nameFromDoc,
+                                hotPrice = hotPriceFromDoc,
+                                icedPrice = icedPriceFromDoc,
+                                category = categoryFromDoc.ifBlank { "Classic Coffee" },
+                                storeId = validStoreId
+                            )
+                        } else {
+                            if (item.name.isBlank() && nameFromDoc.isNotBlank()) item.name = nameFromDoc
+                            if (item.category.isBlank() && categoryFromDoc.isNotBlank()) item.category = categoryFromDoc
+                            if (item.hotPrice == 0.0 && hotPriceFromDoc > 0.0) item.hotPrice = hotPriceFromDoc
+                            if (item.icedPrice == 0.0 && icedPriceFromDoc > 0.0) item.icedPrice = icedPriceFromDoc
+                        }
+
+                        item.name = item.name.trim()
+                        if (item.name.isBlank() || (item.name.startsWith("PROD_") && !item.name.contains(" ")) || (item.name.startsWith("CAT_") && !item.name.contains(" "))) continue
+                        item.docId = doc.id
+                        if (item.id <= 0) {
+                            item.id = doc.id.removePrefix("PROD_").toIntOrNull()
+                                ?: (kotlin.math.abs(item.name.lowercase(Locale.US).hashCode()) % 1000000 + 1)
+                        }
+                        parsedItems.add(item)
+
+                        val key = item.name.lowercase(Locale.US)
+                        val existing = bestByKey[key]
+                        if (existing == null) {
+                            bestByKey[key] = item
+                        } else {
+                            val isCanonical = item.docId == "PROD_${item.id}"
+                            val existingCanonical = existing.docId == "PROD_${existing.id}"
+                            val replace = when {
+                                item.updatedAt != existing.updatedAt -> item.updatedAt > existing.updatedAt
+                                isCanonical && !existingCanonical -> true
+                                !isCanonical && existingCanonical -> false
+                                else -> item.id < existing.id
+                            }
+                            if (replace) {
+                                bestByKey[key] = item
+                            }
                         }
                     } catch (e: Exception) {
                         e.printStackTrace()
                     }
                 }
-                list.sortBy { it.name }
+
+                val list = bestByKey.values.sortedBy { it.name }.toMutableList()
                 onProductsUpdated(list)
             }
     }
@@ -207,11 +276,37 @@ object FirestoreSyncManager {
                 val list = mutableListOf<FirestoreCategory>()
                 for (doc in snapshots.documents) {
                     try {
-                        val item = doc.toObject(FirestoreCategory::class.java)
-                        if (item != null) {
-                            if (item.docId.isBlank()) item.docId = doc.id
-                            list.add(item)
+                        var item = doc.toObject(FirestoreCategory::class.java)
+                        val nameFromDoc = (doc.getString("name")
+                            ?: doc.getString("category_name")
+                            ?: doc.getString("categoryName")
+                            ?: "").trim()
+                        val sortOrderFromDoc = doc.getLong("sortOrder")?.toInt()
+                            ?: doc.getLong("sort_order")?.toInt()
+                            ?: doc.getLong("order")?.toInt()
+                            ?: 0
+
+                        if (item == null) {
+                            if (nameFromDoc.isBlank()) continue
+                            item = FirestoreCategory(
+                                id = doc.id.removePrefix("CAT_").toIntOrNull() ?: 0,
+                                docId = doc.id,
+                                name = nameFromDoc,
+                                sortOrder = sortOrderFromDoc,
+                                storeId = validStoreId
+                            )
+                        } else {
+                            if (item.name.isBlank() && nameFromDoc.isNotBlank()) item.name = nameFromDoc
+                            if (item.sortOrder == 0 && sortOrderFromDoc > 0) item.sortOrder = sortOrderFromDoc
                         }
+
+                        if (item.name.isBlank() || item.name.startsWith("CAT_") || item.name.startsWith("PROD_")) continue
+                        if (item.docId.isBlank()) item.docId = doc.id
+                        if (item.id <= 0) {
+                            item.id = item.docId.removePrefix("CAT_").toIntOrNull()
+                                ?: (kotlin.math.abs(item.name.hashCode()) % 1000000 + 1)
+                        }
+                        list.add(item)
                     } catch (e: Exception) {
                         e.printStackTrace()
                     }
@@ -247,11 +342,32 @@ object FirestoreSyncManager {
                 val list = mutableListOf<FirestoreInventoryItem>()
                 for (doc in snapshots.documents) {
                     try {
-                        val item = doc.toObject(FirestoreInventoryItem::class.java)
-                        if (item != null) {
-                            if (item.docId.isBlank()) item.docId = doc.id
-                            list.add(item)
+                        var item = doc.toObject(FirestoreInventoryItem::class.java)
+                        val nameFromDoc = (doc.getString("name")
+                            ?: doc.getString("inventory_name")
+                            ?: doc.getString("material_name")
+                            ?: "").trim()
+                        val stockFromDoc = doc.getDouble("stock")
+                            ?: doc.getDouble("stock_quantity")
+                            ?: doc.getDouble("quantity")
+                            ?: 0.0
+
+                        if (item == null) {
+                            if (nameFromDoc.isBlank()) continue
+                            item = FirestoreInventoryItem(
+                                id = doc.id.removePrefix("INV_").toIntOrNull() ?: 0,
+                                docId = doc.id,
+                                name = nameFromDoc,
+                                stock = stockFromDoc,
+                                storeId = validStoreId
+                            )
+                        } else {
+                            if (item.name.isBlank() && nameFromDoc.isNotBlank()) item.name = nameFromDoc
+                            if (item.stock == 0.0 && stockFromDoc > 0.0) item.stock = stockFromDoc
                         }
+
+                        if (item.docId.isBlank()) item.docId = doc.id
+                        list.add(item)
                     } catch (e: Exception) {
                         e.printStackTrace()
                     }
@@ -262,7 +378,7 @@ object FirestoreSyncManager {
     }
 
     /**
-     * Replaces one-time .get() queries with real-time addSnapshotListener for Orders / Transactions.
+     * Replaces one-time .get() queries with real-time addSnapshotListener for Orders / Transactions (Limited to recent 50 sales to minimize quota usage).
      */
     fun listenToOrdersRealtime(
         storeId: String = "STORE_MAIN_01",
@@ -276,6 +392,7 @@ object FirestoreSyncManager {
         return firestore.collection("stores")
             .document(validStoreId)
             .collection("transactions")
+            .limit(50)
             .addSnapshotListener { snapshots, error ->
                 if (error != null) {
                     Log.e("AutoSync", "[EventListener] Error listening to orders realtime", error)
@@ -287,11 +404,51 @@ object FirestoreSyncManager {
                 val list = mutableListOf<FirestoreOrder>()
                 for (doc in snapshots.documents) {
                     try {
-                        val item = doc.toObject(FirestoreOrder::class.java)
-                        if (item != null) {
-                            if (item.id.isBlank()) item.id = doc.id
-                            list.add(item)
+                        var item: FirestoreOrder? = null
+                        try {
+                            item = doc.toObject(FirestoreOrder::class.java)
+                        } catch (e: Exception) {
+                            Log.w("AutoSync", "Direct toObject failed for order ${doc.id}: ${e.message}")
                         }
+
+                        val idFromDoc = doc.getString("id") ?: doc.id
+                        val customerFromDoc = doc.getString("customerName") ?: doc.getString("customer_name") ?: "Walk-in Customer"
+                        val summaryFromDoc = doc.getString("itemsSummary") ?: doc.getString("items_summary") ?: ""
+                        val totalFromDoc = doc.getDouble("totalAmount") ?: doc.getDouble("total_amount") ?: doc.getDouble("total") ?: 0.0
+                        val paymentFromDoc = doc.getString("paymentMethod") ?: doc.getString("payment_method") ?: "Cash"
+                        val cashierFromDoc = doc.getString("cashierName") ?: doc.getString("cashier_name") ?: "Admin"
+                        val timestampFromDoc = doc.getLong("timestamp") ?: doc.getString("timestamp")?.toLongOrNull() ?: System.currentTimeMillis()
+                        val isVoidedFromDoc = doc.getBoolean("isVoided") ?: doc.getBoolean("is_voided") ?: false
+                        val grossFromDoc = doc.getDouble("grossAmount") ?: doc.getDouble("gross_amount") ?: totalFromDoc
+                        val feePctFromDoc = doc.getDouble("feePercentage") ?: doc.getDouble("fee_percentage") ?: 0.0
+                        val feeAmtFromDoc = doc.getDouble("feeAmount") ?: doc.getDouble("fee_amount") ?: 0.0
+                        val netFromDoc = doc.getDouble("netAmount") ?: doc.getDouble("net_amount") ?: (grossFromDoc - feeAmtFromDoc)
+
+                        if (item == null) {
+                            item = FirestoreOrder(
+                                id = idFromDoc,
+                                customerName = customerFromDoc,
+                                itemsSummary = summaryFromDoc,
+                                totalAmount = totalFromDoc,
+                                paymentMethod = paymentFromDoc,
+                                cashierName = cashierFromDoc,
+                                timestamp = timestampFromDoc,
+                                isVoided = isVoidedFromDoc,
+                                storeId = validStoreId,
+                                grossAmount = grossFromDoc,
+                                feePercentage = feePctFromDoc,
+                                feeAmount = feeAmtFromDoc,
+                                netAmount = netFromDoc
+                            )
+                        } else {
+                            if (item.id.isBlank()) item.id = idFromDoc
+                            if (item.customerName.isBlank()) item.customerName = customerFromDoc
+                            if (item.itemsSummary.isBlank()) item.itemsSummary = summaryFromDoc
+                            if (item.totalAmount == 0.0 && totalFromDoc > 0.0) item.totalAmount = totalFromDoc
+                            if (item.grossAmount == 0.0) item.grossAmount = if (grossFromDoc > 0) grossFromDoc else item.totalAmount
+                        }
+                        if (item.id.isBlank()) item.id = doc.id
+                        list.add(item)
                     } catch (e: Exception) {
                         e.printStackTrace()
                     }
@@ -327,9 +484,87 @@ object FirestoreSyncManager {
                 val list = mutableListOf<FirestorePendingOrder>()
                 for (doc in snapshots.documents) {
                     try {
-                        val item = doc.toObject(FirestorePendingOrder::class.java)
-                        if (item != null) {
+                        var item: FirestorePendingOrder? = null
+                        try {
+                            item = doc.toObject(FirestorePendingOrder::class.java)
+                        } catch (e: Exception) {
+                            Log.w("AutoSync", "Direct toObject failed for pending order ${doc.id}: ${e.message}")
+                        }
+
+                        val idFromDoc = doc.getLong("id")?.toInt()
+                            ?: doc.getString("id")?.removePrefix("PENDING_")?.toIntOrNull()
+                            ?: doc.id.removePrefix("PENDING_").toIntOrNull()
+                            ?: (kotlin.math.abs(doc.id.hashCode()) % 1000000 + 1)
+
+                        val customerFromDoc = (doc.getString("customerName")
+                            ?: doc.getString("customer_name")
+                            ?: doc.getString("customer")
+                            ?: "Walk-in Customer").trim()
+
+                        val cartDataFromDoc = doc.getString("cartData")
+                            ?: doc.getString("cart_data")
+                            ?: doc.getString("cart")
+                            ?: ""
+
+                        val rawCartFromDoc = doc.getString("rawCart")
+                            ?: doc.getString("raw_cart")
+                            ?: ""
+
+                        val totalFromDoc = doc.getDouble("total")
+                            ?: doc.getDouble("totalAmount")
+                            ?: doc.getDouble("total_amount")
+                            ?: doc.getLong("total")?.toDouble()
+                            ?: 0.0
+
+                        val timestampFromDoc = doc.getString("timestamp")
+                            ?: doc.getLong("timestamp")?.toString()
+                            ?: ""
+
+                        val cashierFromDoc = doc.getString("cashierName")
+                            ?: doc.getString("cashier_name")
+                            ?: doc.getString("cashier")
+                            ?: "Admin"
+
+                        val createdByDeviceFromDoc = doc.getString("createdByDeviceId")
+                            ?: doc.getString("created_by_device_id")
+                            ?: doc.getString("deviceId")
+                            ?: ""
+
+                        val stationFromDoc = doc.getString("stationName")
+                            ?: doc.getString("station_name")
+                            ?: doc.getString("station")
+                            ?: ""
+
+                        val storeFromDoc = doc.getString("storeId")
+                            ?: doc.getString("store_id")
+                            ?: validStoreId
+
+                        if (item == null) {
+                            item = FirestorePendingOrder(
+                                id = idFromDoc,
+                                docId = doc.id,
+                                customerName = customerFromDoc,
+                                cartData = cartDataFromDoc,
+                                rawCart = rawCartFromDoc,
+                                total = totalFromDoc,
+                                timestamp = timestampFromDoc,
+                                storeId = storeFromDoc,
+                                cashierName = cashierFromDoc,
+                                createdByDeviceId = createdByDeviceFromDoc,
+                                stationName = stationFromDoc
+                            )
+                        } else {
+                            if (item.id <= 0) item.id = idFromDoc
                             if (item.docId.isBlank()) item.docId = doc.id
+                            if (item.customerName.isBlank() && customerFromDoc.isNotBlank()) item.customerName = customerFromDoc
+                            if (item.cartData.isBlank() && cartDataFromDoc.isNotBlank()) item.cartData = cartDataFromDoc
+                            if (item.rawCart.isBlank() && rawCartFromDoc.isNotBlank()) item.rawCart = rawCartFromDoc
+                            if (item.total == 0.0 && totalFromDoc > 0.0) item.total = totalFromDoc
+                            if (item.cashierName.isBlank() && cashierFromDoc.isNotBlank()) item.cashierName = cashierFromDoc
+                            if (item.createdByDeviceId.isBlank() && createdByDeviceFromDoc.isNotBlank()) item.createdByDeviceId = createdByDeviceFromDoc
+                            if (item.stationName.isBlank() && stationFromDoc.isNotBlank()) item.stationName = stationFromDoc
+                        }
+                        if (item.id > 0) {
                             list.add(item)
                         }
                     } catch (e: Exception) {
@@ -381,11 +616,123 @@ object FirestoreSyncManager {
     }
 
     // ==========================================
+    // ON-DEMAND STATIC DATA FETCHERS (PREVENTS QUOTA EXHAUSTION)
+    // ==========================================
+
+    fun fetchStaticDataOnceFromCloud(
+        storeId: String = "STORE_MAIN_01",
+        onProductsUpdated: (List<FirestoreProduct>) -> Unit = {},
+        onCategoriesUpdated: (List<FirestoreCategory>) -> Unit = {},
+        onInventoryUpdated: (List<FirestoreInventoryItem>) -> Unit = {}
+    ) {
+        enableOfflinePersistence()
+        val validStoreId = sanitizeStoreId(storeId)
+        val firestore = FirebaseFirestore.getInstance()
+
+        firestore.collection("stores").document(validStoreId).collection("products").get()
+            .addOnSuccessListener { snapshots ->
+                if (snapshots == null) return@addOnSuccessListener
+                val bestByKey = linkedMapOf<String, FirestoreProduct>()
+                for (doc in snapshots.documents) {
+                    try {
+                        var item = doc.toObject(FirestoreProduct::class.java)
+                        val nameFromDoc = (doc.getString("name") ?: doc.getString("product_name") ?: "").trim()
+                        val categoryFromDoc = (doc.getString("category") ?: doc.getString("category_name") ?: "Classic Coffee").trim()
+                        val hotPriceFromDoc = doc.getDouble("hotPrice") ?: doc.getDouble("hot_price") ?: 0.0
+                        val icedPriceFromDoc = doc.getDouble("icedPrice") ?: doc.getDouble("iced_price") ?: 0.0
+
+                        if (item == null) {
+                            if (nameFromDoc.isBlank()) continue
+                            item = FirestoreProduct(
+                                id = doc.id.removePrefix("PROD_").toIntOrNull() ?: 0,
+                                docId = doc.id,
+                                name = nameFromDoc,
+                                hotPrice = hotPriceFromDoc,
+                                icedPrice = icedPriceFromDoc,
+                                category = categoryFromDoc.ifBlank { "Classic Coffee" },
+                                storeId = validStoreId
+                            )
+                        } else {
+                            if (item.name.isBlank() && nameFromDoc.isNotBlank()) item.name = nameFromDoc
+                            if (item.category.isBlank() && categoryFromDoc.isNotBlank()) item.category = categoryFromDoc
+                            if (item.hotPrice == 0.0 && hotPriceFromDoc > 0.0) item.hotPrice = hotPriceFromDoc
+                            if (item.icedPrice == 0.0 && icedPriceFromDoc > 0.0) item.icedPrice = icedPriceFromDoc
+                        }
+
+                        if (item.name.isBlank() || item.name.startsWith("PROD_")) continue
+                        item.docId = doc.id
+                        if (item.id <= 0) {
+                            item.id = doc.id.removePrefix("PROD_").toIntOrNull() ?: (kotlin.math.abs(item.name.lowercase(Locale.US).hashCode()) % 1000000 + 1)
+                        }
+                        bestByKey[item.name.lowercase(Locale.US)] = item
+                    } catch (_: Exception) {}
+                }
+                onProductsUpdated(bestByKey.values.sortedBy { it.name })
+            }
+
+        firestore.collection("stores").document(validStoreId).collection("categories").get()
+            .addOnSuccessListener { snapshots ->
+                if (snapshots == null) return@addOnSuccessListener
+                val list = mutableListOf<FirestoreCategory>()
+                for (doc in snapshots.documents) {
+                    try {
+                        var item = doc.toObject(FirestoreCategory::class.java)
+                        val nameFromDoc = (doc.getString("name") ?: doc.getString("category_name") ?: "").trim()
+                        val sortOrderFromDoc = doc.getLong("sortOrder")?.toInt() ?: doc.getLong("sort_order")?.toInt() ?: 0
+
+                        if (item == null) {
+                            if (nameFromDoc.isBlank()) continue
+                            item = FirestoreCategory(
+                                id = doc.id.removePrefix("CAT_").toIntOrNull() ?: 0,
+                                docId = doc.id,
+                                name = nameFromDoc,
+                                sortOrder = sortOrderFromDoc,
+                                storeId = validStoreId
+                            )
+                        }
+                        if (item.name.isBlank() || item.name.startsWith("CAT_")) continue
+                        item.docId = doc.id
+                        list.add(item)
+                    } catch (_: Exception) {}
+                }
+                onCategoriesUpdated(list.sortedBy { it.sortOrder })
+            }
+
+        firestore.collection("stores").document(validStoreId).collection("inventory").get()
+            .addOnSuccessListener { snapshots ->
+                if (snapshots == null) return@addOnSuccessListener
+                val list = mutableListOf<FirestoreInventoryItem>()
+                for (doc in snapshots.documents) {
+                    try {
+                        var item = doc.toObject(FirestoreInventoryItem::class.java)
+                        val nameFromDoc = (doc.getString("name") ?: doc.getString("inventory_name") ?: "").trim()
+                        val stockFromDoc = doc.getDouble("stock") ?: doc.getDouble("stock_quantity") ?: 0.0
+
+                        if (item == null) {
+                            if (nameFromDoc.isBlank()) continue
+                            item = FirestoreInventoryItem(
+                                id = doc.id.removePrefix("INV_").toIntOrNull() ?: 0,
+                                docId = doc.id,
+                                name = nameFromDoc,
+                                stock = stockFromDoc,
+                                storeId = validStoreId
+                            )
+                        }
+                        if (item.name.isBlank()) continue
+                        item.docId = doc.id
+                        list.add(item)
+                    } catch (_: Exception) {}
+                }
+                onInventoryUpdated(list.sortedBy { it.name })
+            }
+    }
+
+    // ==========================================
     // SANITIZATION & SECURITY HELPERS
     // ==========================================
 
     private fun sanitizeStoreId(storeId: String): String {
-        val clean = storeId.trim()
+        val clean = storeId.trim().uppercase(Locale.US)
         return if (clean.isBlank() || clean.contains("/") || clean.contains("..")) {
             "STORE_MAIN_01"
         } else {
@@ -411,12 +758,30 @@ object FirestoreSyncManager {
         val validStoreId = sanitizeStoreId(storeId)
         val docRef = sanitizeDocId(product.docId, "PROD", product.id)
         product.storeId = validStoreId
+
+        val payload = hashMapOf<String, Any?>(
+            "id" to product.id,
+            "docId" to docRef,
+            "doc_id" to docRef,
+            "name" to product.name,
+            "product_name" to product.name,
+            "hotPrice" to product.hotPrice,
+            "hot_price" to product.hotPrice,
+            "icedPrice" to product.icedPrice,
+            "iced_price" to product.icedPrice,
+            "category" to product.category,
+            "category_name" to product.category,
+            "storeId" to validStoreId,
+            "store_id" to validStoreId,
+            "updatedAt" to System.currentTimeMillis()
+        )
+
         Log.d("AutoSync", "[Writer] Auto-saving product '$docRef' ('${product.name}') to Cloud Store $validStoreId...")
         FirebaseFirestore.getInstance().collection("stores")
             .document(validStoreId)
             .collection("products")
             .document(docRef)
-            .set(product)
+            .set(payload)
             .addOnSuccessListener { Log.d("AutoSync", "[Writer] Successfully saved product '$docRef'") }
             .addOnFailureListener { e -> Log.e("AutoSync", "[Writer] Failed to save product '$docRef'", e) }
     }
@@ -426,12 +791,26 @@ object FirestoreSyncManager {
         val validStoreId = sanitizeStoreId(storeId)
         val docRef = sanitizeDocId(category.docId, "CAT", category.id)
         category.storeId = validStoreId
+
+        val payload = hashMapOf<String, Any?>(
+            "id" to category.id,
+            "docId" to docRef,
+            "doc_id" to docRef,
+            "name" to category.name,
+            "category_name" to category.name,
+            "sortOrder" to category.sortOrder,
+            "sort_order" to category.sortOrder,
+            "storeId" to validStoreId,
+            "store_id" to validStoreId,
+            "updatedAt" to System.currentTimeMillis()
+        )
+
         Log.d("AutoSync", "[Writer] Auto-saving category '$docRef' ('${category.name}') to Cloud Store $validStoreId...")
         FirebaseFirestore.getInstance().collection("stores")
             .document(validStoreId)
             .collection("categories")
             .document(docRef)
-            .set(category)
+            .set(payload)
             .addOnSuccessListener { Log.d("AutoSync", "[Writer] Successfully saved category '$docRef'") }
             .addOnFailureListener { e -> Log.e("AutoSync", "[Writer] Failed to save category '$docRef'", e) }
     }
@@ -441,12 +820,33 @@ object FirestoreSyncManager {
         val validStoreId = sanitizeStoreId(storeId)
         val docRef = sanitizeDocId(item.docId, "INV", item.id)
         item.storeId = validStoreId
+
+        val payload = hashMapOf<String, Any?>(
+            "id" to item.id,
+            "docId" to docRef,
+            "doc_id" to docRef,
+            "name" to item.name,
+            "inventory_name" to item.name,
+            "stock" to item.stock,
+            "stock_quantity" to item.stock,
+            "unit" to item.unit,
+            "minStockAlert" to item.minStockAlert,
+            "min_stock_alert" to item.minStockAlert,
+            "sku" to item.sku,
+            "category" to item.category,
+            "unitCost" to item.unitCost,
+            "unit_cost" to item.unitCost,
+            "storeId" to validStoreId,
+            "store_id" to validStoreId,
+            "updatedAt" to System.currentTimeMillis()
+        )
+
         Log.d("AutoSync", "[Writer] Auto-saving inventory '$docRef' ('${item.name}') to Cloud Store $validStoreId...")
         FirebaseFirestore.getInstance().collection("stores")
             .document(validStoreId)
             .collection("inventory")
             .document(docRef)
-            .set(item)
+            .set(payload)
             .addOnSuccessListener { Log.d("AutoSync", "[Writer] Successfully saved inventory '$docRef'") }
             .addOnFailureListener { e -> Log.e("AutoSync", "[Writer] Failed to save inventory '$docRef'", e) }
     }
@@ -456,14 +856,74 @@ object FirestoreSyncManager {
         val validStoreId = sanitizeStoreId(storeId)
         val docRef = sanitizeDocId(order.id, "SALE", System.currentTimeMillis())
         order.storeId = validStoreId
+
+        val payload = hashMapOf<String, Any?>(
+            "id" to docRef,
+            "customerName" to order.customerName,
+            "customer_name" to order.customerName,
+            "itemsSummary" to order.itemsSummary,
+            "items_summary" to order.itemsSummary,
+            "totalAmount" to order.totalAmount,
+            "total_amount" to order.totalAmount,
+            "total" to order.totalAmount,
+            "paymentMethod" to order.paymentMethod,
+            "payment_method" to order.paymentMethod,
+            "cashierName" to order.cashierName,
+            "cashier_name" to order.cashierName,
+            "timestamp" to order.timestamp,
+            "dateFormatted" to order.dateFormatted,
+            "date_formatted" to order.dateFormatted,
+            "isVoided" to order.isVoided,
+            "is_voided" to order.isVoided,
+            "storeId" to validStoreId,
+            "store_id" to validStoreId,
+            "terminalId" to order.terminalId,
+            "terminal_id" to order.terminalId,
+            "grossAmount" to order.grossAmount,
+            "gross_amount" to order.grossAmount,
+            "feePercentage" to order.feePercentage,
+            "fee_percentage" to order.feePercentage,
+            "feeAmount" to order.feeAmount,
+            "fee_amount" to order.feeAmount,
+            "netAmount" to order.netAmount,
+            "net_amount" to order.netAmount,
+            "updatedAt" to System.currentTimeMillis()
+        )
+
         Log.d("AutoSync", "[Writer] Auto-saving transaction '$docRef' (Amount: ₱${order.totalAmount}) to Cloud Store $validStoreId...")
         FirebaseFirestore.getInstance().collection("stores")
             .document(validStoreId)
             .collection("transactions")
             .document(docRef)
-            .set(order)
+            .set(payload)
             .addOnSuccessListener { Log.d("AutoSync", "[Writer] Successfully saved order '$docRef'") }
             .addOnFailureListener { e -> Log.e("AutoSync", "[Writer] Failed to save order '$docRef'", e) }
+    }
+
+    fun voidOrderInCloud(docId: String, storeId: String = "STORE_MAIN_01") {
+        enableOfflinePersistence()
+        val validStoreId = sanitizeStoreId(storeId)
+        val validDocId = if (docId.startsWith("SALE_")) docId else "SALE_$docId"
+        FirebaseFirestore.getInstance().collection("stores")
+            .document(validStoreId)
+            .collection("transactions")
+            .document(validDocId)
+            .update("isVoided", true, "is_voided", true)
+            .addOnSuccessListener { Log.d("AutoSync", "[Writer] Successfully voided order '$validDocId'") }
+            .addOnFailureListener { e -> Log.e("AutoSync", "[Writer] Failed to void order '$validDocId'", e) }
+    }
+
+    fun unvoidOrderInCloud(docId: String, storeId: String = "STORE_MAIN_01") {
+        enableOfflinePersistence()
+        val validStoreId = sanitizeStoreId(storeId)
+        val validDocId = if (docId.startsWith("SALE_")) docId else "SALE_$docId"
+        FirebaseFirestore.getInstance().collection("stores")
+            .document(validStoreId)
+            .collection("transactions")
+            .document(validDocId)
+            .update("isVoided", false, "is_voided", false)
+            .addOnSuccessListener { Log.d("AutoSync", "[Writer] Successfully unvoided order '$validDocId'") }
+            .addOnFailureListener { e -> Log.e("AutoSync", "[Writer] Failed to unvoid order '$validDocId'", e) }
     }
 
     fun savePendingOrderToCloud(pendingOrder: FirestorePendingOrder, storeId: String = "STORE_MAIN_01") {
@@ -471,12 +931,38 @@ object FirestoreSyncManager {
         val validStoreId = sanitizeStoreId(storeId)
         val docRef = sanitizeDocId(pendingOrder.docId, "PENDING", pendingOrder.id)
         pendingOrder.storeId = validStoreId
+
+        val payload = hashMapOf<String, Any?>(
+            "id" to pendingOrder.id,
+            "docId" to docRef,
+            "doc_id" to docRef,
+            "customerName" to pendingOrder.customerName,
+            "customer_name" to pendingOrder.customerName,
+            "cartData" to pendingOrder.cartData,
+            "cart_data" to pendingOrder.cartData,
+            "rawCart" to pendingOrder.rawCart,
+            "raw_cart" to pendingOrder.rawCart,
+            "total" to pendingOrder.total,
+            "totalAmount" to pendingOrder.total,
+            "total_amount" to pendingOrder.total,
+            "timestamp" to pendingOrder.timestamp,
+            "storeId" to validStoreId,
+            "store_id" to validStoreId,
+            "cashierName" to pendingOrder.cashierName,
+            "cashier_name" to pendingOrder.cashierName,
+            "createdByDeviceId" to pendingOrder.createdByDeviceId,
+            "created_by_device_id" to pendingOrder.createdByDeviceId,
+            "stationName" to pendingOrder.stationName,
+            "station_name" to pendingOrder.stationName,
+            "updatedAt" to System.currentTimeMillis()
+        )
+
         Log.d("AutoSync", "[Writer] Auto-saving pending order '$docRef' to Cloud Store $validStoreId...")
         FirebaseFirestore.getInstance().collection("stores")
             .document(validStoreId)
             .collection("pending_orders")
             .document(docRef)
-            .set(pendingOrder)
+            .set(payload)
             .addOnSuccessListener { Log.d("AutoSync", "[Writer] Successfully saved pending order '$docRef' to Cloud.") }
             .addOnFailureListener { e -> Log.e("AutoSync", "[Writer] Failed to save pending order '$docRef' to Cloud", e) }
     }

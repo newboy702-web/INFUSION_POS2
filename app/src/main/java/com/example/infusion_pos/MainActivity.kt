@@ -13,6 +13,7 @@ import android.content.pm.PackageManager
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import com.example.infusion_pos.shared.theme.OneUiTokens
+import com.example.infusion_pos.ui.theme.PosAccentOption
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -29,8 +30,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
@@ -46,6 +47,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.horizontalScroll
@@ -63,8 +65,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import android.net.ConnectivityManager
@@ -77,6 +77,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
@@ -86,6 +87,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
@@ -117,7 +119,6 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import kotlin.math.abs
-import kotlin.math.roundToInt
 import android.graphics.Paint
 import android.graphics.pdf.PdfDocument
 import android.widget.Toast
@@ -298,7 +299,7 @@ data class OrderHistoryItem(
     val grossAmount: Double = total,
     val feePercentage: Double = 0.0,
     val feeAmount: Double = 0.0,
-    val netAmount: Double = if (grossAmount > 0) Math.max(0.0, grossAmount - feeAmount) else total
+    val netAmount: Double = ((if (grossAmount > 0) grossAmount else total) - feeAmount).coerceAtLeast(0.0)
 )
 
 data class RawMaterialItem(
@@ -374,6 +375,82 @@ data class CategoryItem(
     val name: String,
     val sortOrder: Int
 )
+
+private data class MainSettingCardItem(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val keywords: String,
+    val iconResId: Int,
+    val iconColor: Color,
+    val adminOnly: Boolean = false,
+    val onClick: () -> Unit
+)
+
+private data class CloudSyncResultSummary(
+    val timestamp: String,
+    val storeId: String,
+    val terminalId: String,
+    val productsCount: Int,
+    val categoriesCount: Int,
+    val inventoryCount: Int,
+    val ordersCount: Int,
+    val bomCount: Int,
+    val isSuccess: Boolean = true,
+    val message: String = "Synced successfully with Cloud"
+)
+
+@Composable
+fun DigitalClockBadge(
+    modifier: Modifier = Modifier,
+    uiScale: Float = 1.0f
+) {
+    val timeFormatter = remember { SimpleDateFormat("hh:mm:ss a", Locale.US) }
+    val dateFormatter = remember { SimpleDateFormat("EEE, MMM d, yyyy", Locale.US) }
+
+    val clockState by produceState(
+        initialValue = Pair(
+            timeFormatter.format(Date()),
+            dateFormatter.format(Date())
+        )
+    ) {
+        while (true) {
+            val now = Date()
+            value = Pair(timeFormatter.format(now), dateFormatter.format(now))
+            kotlinx.coroutines.delay(1000L)
+        }
+    }
+
+    Column(
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.Center,
+        modifier = modifier
+    ) {
+        Text(
+            text = clockState.first,
+            fontSize = (15.5 * uiScale).sp,
+            lineHeight = (15.5 * uiScale).sp,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            style = androidx.compose.ui.text.TextStyle(
+                platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)
+            )
+        )
+        Spacer(modifier = Modifier.height((1.5 * uiScale).dp))
+        Text(
+            text = clockState.second,
+            fontSize = (10.5 * uiScale).sp,
+            lineHeight = (10.5 * uiScale).sp,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            style = androidx.compose.ui.text.TextStyle(
+                platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)
+            )
+        )
+    }
+}
 
 fun parseTimestampToMillis(rawTimestamp: String): Long {
     if (rawTimestamp.isBlank()) return 0L
@@ -556,16 +633,14 @@ fun sendLowStockNotification(context: Context, lowStockItems: List<RawMaterialIt
     prefs.setLastLowStockFingerprint(currentFingerprint)
     prefs.setLastLowStockNotifiedTime(now)
 
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        val channel = NotificationChannel(
-            "low_stock_channel",
-            "Low Stock Inventory Alerts",
-            NotificationManager.IMPORTANCE_HIGH
-        ).apply {
-            description = "Notifications for critically low inventory items"
-        }
-        manager.createNotificationChannel(channel)
+    val channel = NotificationChannel(
+        "low_stock_channel",
+        "Low Stock Inventory Alerts",
+        NotificationManager.IMPORTANCE_HIGH
+    ).apply {
+        description = "Notifications for critically low inventory items"
     }
+    manager.createNotificationChannel(channel)
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         if (androidx.core.content.ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -644,17 +719,17 @@ fun getPrimaryColorForTheme(context: Context): Int {
     return try {
         val prefs = AppPreferencesManager(context)
         val accent = prefs.getThemeAccent()
-        if (accent == com.example.infusion_pos.ui.theme.PosAccentOption.CUSTOM) {
+        if (accent == PosAccentOption.CUSTOM) {
             val hex = prefs.getCustomAccentColorHex()
             android.graphics.Color.parseColor(if (hex.startsWith("#")) hex else "#$hex")
         } else {
             when (accent) {
-                com.example.infusion_pos.ui.theme.PosAccentOption.CLASSIC_DARK -> 0xFF2E3B40.toInt()
-                com.example.infusion_pos.ui.theme.PosAccentOption.OCEAN_BLUE -> 0xFF2B6CB0.toInt()
-                com.example.infusion_pos.ui.theme.PosAccentOption.EMERALD_GREEN -> 0xFF2F855A.toInt()
-                com.example.infusion_pos.ui.theme.PosAccentOption.WARM_AMBER -> 0xFFDD6B20.toInt()
-                com.example.infusion_pos.ui.theme.PosAccentOption.KHAKI, com.example.infusion_pos.ui.theme.PosAccentOption.CRIMSON_RED -> 0xFF8C7A6B.toInt()
-                com.example.infusion_pos.ui.theme.PosAccentOption.ROYAL_PURPLE -> 0xFF6B46C1.toInt()
+                PosAccentOption.CLASSIC_DARK -> 0xFF2E3B40.toInt()
+                PosAccentOption.OCEAN_BLUE -> 0xFF2B6CB0.toInt()
+                PosAccentOption.EMERALD_GREEN -> 0xFF2F855A.toInt()
+                PosAccentOption.WARM_AMBER -> 0xFFDD6B20.toInt()
+                PosAccentOption.KHAKI, PosAccentOption.CRIMSON_RED -> 0xFF8C7A6B.toInt()
+                PosAccentOption.ROYAL_PURPLE -> 0xFF6B46C1.toInt()
                 else -> 0xFF2E3B40.toInt()
             }
         }
@@ -804,7 +879,7 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
             }
             try {
                 db.execSQL("UPDATE order_history SET gross_amount = total WHERE (gross_amount = 0.0 OR gross_amount IS NULL) AND total > 0.0")
-                val cursor = db.rawQuery("SELECT id, total, payment_method FROM order_history WHERE total > 0.0", null)
+                val cursor = db.rawQuery("SELECT id, total, payment_method FROM order_history WHERE total > 0.0 AND (gross_amount = 0.0 OR net_amount = 0.0)", null)
                 cursor.use {
                     while (it.moveToNext()) {
                         val recId = it.getInt(0)
@@ -977,7 +1052,9 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
             "Pasta Specials",
             "Mains & Sandwiches",
             "Savory Snacks",
-            "Add-on Extras"
+            "Add-on Extras",
+            "Pastries",
+            "Souvenirs"
         )
         for ((index, cat) in categories.withIndex()) {
             db.execSQL("INSERT OR IGNORE INTO categories (name, sort_order) VALUES (?, ?)", arrayOf<Any>(cat, index + 1))
@@ -1043,7 +1120,28 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
             arrayOf<Any>("Plain Rice", 0.0, 20.0, "Add-on Extras"),
             arrayOf<Any>("Garlic Rice", 0.0, 25.0, "Add-on Extras"),
             arrayOf<Any>("French Toast", 0.0, 45.0, "Add-on Extras"),
-            arrayOf<Any>("Pancake", 0.0, 60.0, "Add-on Extras")
+            arrayOf<Any>("Pancake", 0.0, 60.0, "Add-on Extras"),
+
+            arrayOf<Any>("Croissant", 0.0, 75.0, "Pastries"),
+            arrayOf<Any>("Chocolate Muffin", 0.0, 65.0, "Pastries"),
+            arrayOf<Any>("Blueberry Muffin", 0.0, 65.0, "Pastries"),
+            arrayOf<Any>("Cinnamon Roll", 0.0, 70.0, "Pastries"),
+            arrayOf<Any>("Cheese Danish", 0.0, 75.0, "Pastries"),
+            arrayOf<Any>("Chocolate Brownie", 0.0, 60.0, "Pastries"),
+            arrayOf<Any>("Red Velvet Cupcake", 0.0, 70.0, "Pastries"),
+            arrayOf<Any>("Banana Bread Slice", 0.0, 55.0, "Pastries"),
+            arrayOf<Any>("Cookie (Chocolate Chip)", 0.0, 45.0, "Pastries"),
+            arrayOf<Any>("Cheesecake Slice", 0.0, 110.0, "Pastries"),
+
+            arrayOf<Any>("Infusion Coffee Mug", 0.0, 250.0, "Souvenirs"),
+            arrayOf<Any>("Insulated Tumbler 500ml", 0.0, 450.0, "Souvenirs"),
+            arrayOf<Any>("Canvas Tote Bag", 0.0, 180.0, "Souvenirs"),
+            arrayOf<Any>("Whole Coffee Beans 250g", 0.0, 350.0, "Souvenirs"),
+            arrayOf<Any>("Ground Coffee Beans 250g", 0.0, 350.0, "Souvenirs"),
+            arrayOf<Any>("Infusion Drip Coffee Box", 0.0, 280.0, "Souvenirs"),
+            arrayOf<Any>("Custom Coaster Set", 0.0, 120.0, "Souvenirs"),
+            arrayOf<Any>("Infusion Enamel Pin", 0.0, 85.0, "Souvenirs"),
+            arrayOf<Any>("Gift Voucher ₱500", 0.0, 500.0, "Souvenirs")
         )
 
         for (prod in fullMenuProducts) {
@@ -1177,7 +1275,7 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
         )
         for ((index, cat) in defaultCategories.withIndex()) {
             db.execSQL("INSERT OR IGNORE INTO categories (name, sort_order) VALUES (?, ?)", arrayOf<Any>(cat, index + 1))
-            db.execSQL("UPDATE categories SET sort_order = ? WHERE name = ?", arrayOf<Any>(index + 1, cat))
+            db.execSQL("UPDATE categories SET sort_order = ? WHERE name = ? AND (is_deleted = 0 OR is_deleted IS NULL)", arrayOf<Any>(index + 1, cat))
         }
 
         val defaultNonCoffeeProducts = listOf(
@@ -1199,6 +1297,8 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
         try { db.execSQL("ALTER TABLE order_history ADD COLUMN cashier_name TEXT NOT NULL DEFAULT 'Admin'") } catch (_: Exception) {}
         try { db.execSQL("ALTER TABLE order_history ADD COLUMN is_synced INTEGER NOT NULL DEFAULT 0") } catch (_: Exception) {}
         try { db.execSQL("ALTER TABLE inventory_materials ADD COLUMN min_stock_alert REAL NOT NULL DEFAULT 10.0") } catch (_: Exception) {}
+        try { db.execSQL("DELETE FROM products WHERE LOWER(name) LIKE '%turkish coffee%' OR name LIKE '%قهوة%' OR name LIKE '%تركي%' OR name = 'قهوة تركي'") } catch (_: Exception) {}
+        deduplicateLocalProducts(db)
     }
 
     fun authenticateUser(username: String, passwordAttempt: String): User? {
@@ -1440,13 +1540,285 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
         }
     }
 
+    fun repairAndRestoreProductCategories(db: SQLiteDatabase = writableDatabase) {
+        val categoryMap = mapOf(
+            // Classic Coffee
+            "americano" to "Classic Coffee",
+            "cappuccino" to "Classic Coffee",
+            "latte" to "Classic Coffee",
+            "vanilla latte" to "Classic Coffee",
+            "oreo latte" to "Classic Coffee",
+            "biscoff latte" to "Classic Coffee",
+            "almond latte" to "Classic Coffee",
+            "salted caramel latte" to "Classic Coffee",
+            "caramel macchiato" to "Classic Coffee",
+            "café con leche" to "Classic Coffee",
+            "cafe con leche" to "Classic Coffee",
+            "mocha" to "Classic Coffee",
+            "peppermint mocha" to "Classic Coffee",
+            "turkish coffee" to "Classic Coffee",
+
+            // Non-Coffee
+            "matcha latte" to "Non-Coffee",
+            "strawberry & matcha" to "Non-Coffee",
+            "strawberry blink" to "Non-Coffee",
+            "signature chocolate" to "Non-Coffee",
+
+            // Signature Infusions
+            "strawberry & kiwi" to "Signature Infusions",
+            "lychee & cherry" to "Signature Infusions",
+            "honey ginger & mango" to "Signature Infusions",
+            "cucumber & lime" to "Signature Infusions",
+            "lemon & passion fruit" to "Signature Infusions",
+
+            // Botanical Brews
+            "summer blossoms" to "Botanical Brews",
+            "lavender haze" to "Botanical Brews",
+            "midnight meadow" to "Botanical Brews",
+            "imperial leaf" to "Botanical Brews",
+            "velvet petal" to "Botanical Brews",
+            "scarlet sip" to "Botanical Brews",
+
+            // Pasta Specials
+            "pomodoro" to "Pasta Specials",
+            "carbonara" to "Pasta Specials",
+            "pesto" to "Pasta Specials",
+            "chicken parmigiana" to "Pasta Specials",
+
+            // All-Day Breakfast
+            "spam" to "All-Day Breakfast",
+            "corned beef" to "All-Day Breakfast",
+            "hotdog" to "All-Day Breakfast",
+            "burger steak" to "All-Day Breakfast",
+            "honey soy chicken" to "All-Day Breakfast",
+
+            // Mains & Sandwiches
+            "solo classic ham pizza" to "Mains & Sandwiches",
+            "pita wrap" to "Mains & Sandwiches",
+            "burger" to "Mains & Sandwiches",
+            "chicken fillet sandwich" to "Mains & Sandwiches",
+
+            // Savory Snacks
+            "french fries" to "Savory Snacks",
+            "fries overload" to "Savory Snacks",
+            "loaded nachos" to "Savory Snacks",
+            "siomai" to "Savory Snacks",
+
+            // Add-on Extras
+            "extra espresso shot" to "Add-on Extras",
+            "flavored syrup" to "Add-on Extras",
+            "whipped cream" to "Add-on Extras",
+            "oat milk" to "Add-on Extras",
+            "plain rice" to "Add-on Extras",
+            "garlic rice" to "Add-on Extras",
+            "french toast" to "Add-on Extras",
+            "pancake" to "Add-on Extras",
+
+            // Pastries
+            "croissant" to "Pastries",
+            "chocolate muffin" to "Pastries",
+            "blueberry muffin" to "Pastries",
+            "cinnamon roll" to "Pastries",
+            "cheese danish" to "Pastries",
+            "chocolate brownie" to "Pastries",
+            "red velvet cupcake" to "Pastries",
+            "banana bread slice" to "Pastries",
+            "cookie (chocolate chip)" to "Pastries",
+            "cheesecake slice" to "Pastries",
+
+            // Souvenirs
+            "infusion coffee mug" to "Souvenirs",
+            "insulated tumbler 500ml" to "Souvenirs",
+            "canvas tote bag" to "Souvenirs",
+            "whole coffee beans 250g" to "Souvenirs",
+            "ground coffee beans 250g" to "Souvenirs",
+            "infusion drip coffee box" to "Souvenirs",
+            "custom coaster set" to "Souvenirs",
+            "infusion enamel pin" to "Souvenirs",
+            "gift voucher ₱500" to "Souvenirs"
+        )
+
+        try {
+            db.transaction {
+                val categories = listOf(
+                    "Classic Coffee", "Non-Coffee", "Signature Infusions", "Botanical Brews",
+                    "All-Day Breakfast", "Pasta Specials", "Mains & Sandwiches", "Savory Snacks", "Add-on Extras",
+                    "Pastries", "Souvenirs"
+                )
+                for ((index, cat) in categories.withIndex()) {
+                    val catCursor = rawQuery("SELECT id FROM categories WHERE LOWER(TRIM(name)) = LOWER(?)", arrayOf(cat))
+                    var catExists = false
+                    catCursor.use { if (it.moveToFirst()) catExists = true }
+                    if (!catExists) {
+                        execSQL("INSERT OR IGNORE INTO categories (name, sort_order, is_deleted) VALUES (?, ?, 0)", arrayOf<Any>(cat, index + 1))
+                    }
+                }
+
+                for ((pName, targetCat) in categoryMap) {
+                    execSQL("UPDATE products SET category = ? WHERE LOWER(TRIM(name)) = LOWER(?) AND (is_deleted = 0 OR is_deleted IS NULL)", arrayOf<Any>(targetCat, pName))
+                }
+
+                val uncatCursor = rawQuery("SELECT id, name FROM products WHERE category = 'Uncategorized' OR category IS NULL OR TRIM(category) = ''", null)
+                val uncatRows = mutableListOf<Pair<Int, String>>()
+                uncatCursor.use {
+                    while (it.moveToNext()) {
+                        uncatRows.add(Pair(it.getInt(0), it.getString(1) ?: ""))
+                    }
+                }
+                for ((pId, name) in uncatRows) {
+                    val lower = name.lowercase(Locale.US)
+                    val assignedCat = when {
+                        lower.contains("coffee") || lower.contains("latte") || lower.contains("espresso") || lower.contains("cappuccino") || lower.contains("macchiato") || lower.contains("mocha") -> "Classic Coffee"
+                        lower.contains("matcha") || lower.contains("chocolate") || lower.contains("blink") -> "Non-Coffee"
+                        lower.contains("infusion") || lower.contains("tea") || lower.contains("blossom") || lower.contains("leaf") || lower.contains("haze") || lower.contains("meadow") -> "Signature Infusions"
+                        lower.contains("pasta") || lower.contains("carbonara") || lower.contains("pomodoro") || lower.contains("pesto") -> "Pasta Specials"
+                        lower.contains("rice") || lower.contains("spam") || lower.contains("beef") || lower.contains("egg") || lower.contains("breakfast") -> "All-Day Breakfast"
+                        lower.contains("pizza") || lower.contains("sandwich") || lower.contains("wrap") || lower.contains("burger") -> "Mains & Sandwiches"
+                        lower.contains("fries") || lower.contains("nachos") || lower.contains("siomai") || lower.contains("snack") -> "Savory Snacks"
+                        lower.contains("croissant") || lower.contains("muffin") || lower.contains("roll") || lower.contains("danish") || lower.contains("brownie") || lower.contains("cupcake") || lower.contains("bread") || lower.contains("cookie") || lower.contains("pastry") || lower.contains("pastries") || lower.contains("cake") -> "Pastries"
+                        lower.contains("mug") || lower.contains("tumbler") || lower.contains("tote") || lower.contains("beans") || lower.contains("drip") || lower.contains("coaster") || lower.contains("pin") || lower.contains("voucher") || lower.contains("souvenir") -> "Souvenirs"
+                        else -> "Add-on Extras"
+                    }
+                    execSQL("UPDATE products SET category = ? WHERE id = ?", arrayOf<Any>(assignedCat, pId))
+                }
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+    }
+
     fun getAllProducts(): List<Product> {
         val list = mutableListOf<Product>()
-        val db = readableDatabase
-        val cursor = db.rawQuery("SELECT p.id, p.name, p.hot_price, p.iced_price, p.category FROM products p LEFT JOIN categories c ON p.category = c.name WHERE (p.is_deleted = 0 OR p.is_deleted IS NULL) AND (c.is_deleted = 0 OR c.is_deleted IS NULL) ORDER BY COALESCE(c.sort_order, 999), p.category, p.name", null)
+        val db = writableDatabase
+        repairAndRestoreProductCategories(db)
+        val cursor = db.rawQuery("SELECT p.id, p.name, p.hot_price, p.iced_price, p.category FROM products p WHERE (p.is_deleted = 0 OR p.is_deleted IS NULL) ORDER BY p.category, p.name", null)
         cursor.use {
             while (it.moveToNext()) {
-                list.add(Product(it.getInt(0), it.getString(1), it.getDouble(2), it.getDouble(3), it.getString(4)))
+                var pName = it.getString(1)
+                var pCat = it.getString(4)
+                val lowerName = pName.lowercase(Locale.US)
+                if (lowerName.contains("turkish coffee") || pName.contains("قهوة") || pName.contains("تركي")) {
+                    val pId = it.getInt(0)
+                    try { db.execSQL("DELETE FROM products WHERE id = ?", arrayOf(pId)) } catch (_: Exception) {}
+                    continue
+                }
+                list.add(Product(it.getInt(0), pName, it.getDouble(2), it.getDouble(3), pCat))
+            }
+        }
+        if (list.size < 65) {
+            val fullMenuProducts = listOf(
+                arrayOf<Any>("Americano", 85.0, 95.0, "Classic Coffee"),
+                arrayOf<Any>("Cappuccino", 100.0, 0.0, "Classic Coffee"),
+                arrayOf<Any>("Latte", 100.0, 115.0, "Classic Coffee"),
+                arrayOf<Any>("Vanilla Latte", 100.0, 120.0, "Classic Coffee"),
+                arrayOf<Any>("Oreo Latte", 0.0, 120.0, "Classic Coffee"),
+                arrayOf<Any>("Biscoff Latte", 110.0, 130.0, "Classic Coffee"),
+                arrayOf<Any>("Almond Latte", 100.0, 120.0, "Classic Coffee"),
+                arrayOf<Any>("Salted Caramel Latte", 110.0, 130.0, "Classic Coffee"),
+                arrayOf<Any>("Caramel Macchiato", 100.0, 120.0, "Classic Coffee"),
+                arrayOf<Any>("Café con Leche", 100.0, 120.0, "Classic Coffee"),
+                arrayOf<Any>("Mocha", 100.0, 120.0, "Classic Coffee"),
+                arrayOf<Any>("Peppermint Mocha", 110.0, 130.0, "Classic Coffee"),
+
+                arrayOf<Any>("Matcha Latte", 110.0, 130.0, "Non-Coffee"),
+                arrayOf<Any>("Strawberry & Matcha", 0.0, 130.0, "Non-Coffee"),
+                arrayOf<Any>("Strawberry Blink", 0.0, 130.0, "Non-Coffee"),
+                arrayOf<Any>("Signature Chocolate", 110.0, 130.0, "Non-Coffee"),
+
+                arrayOf<Any>("Strawberry & Kiwi", 0.0, 80.0, "Signature Infusions"),
+                arrayOf<Any>("Lychee & Cherry", 0.0, 80.0, "Signature Infusions"),
+                arrayOf<Any>("Honey Ginger & Mango", 0.0, 80.0, "Signature Infusions"),
+                arrayOf<Any>("Cucumber & Lime", 0.0, 80.0, "Signature Infusions"),
+                arrayOf<Any>("Lemon & Passion Fruit", 0.0, 80.0, "Signature Infusions"),
+
+                arrayOf<Any>("Summer Blossoms", 60.0, 75.0, "Botanical Brews"),
+                arrayOf<Any>("Lavender Haze", 60.0, 75.0, "Botanical Brews"),
+                arrayOf<Any>("Midnight Meadow", 60.0, 75.0, "Botanical Brews"),
+                arrayOf<Any>("Imperial Leaf", 60.0, 75.0, "Botanical Brews"),
+                arrayOf<Any>("Velvet Petal", 60.0, 75.0, "Botanical Brews"),
+                arrayOf<Any>("Scarlet Sip", 60.0, 75.0, "Botanical Brews"),
+
+                arrayOf<Any>("Pomodoro", 0.0, 140.0, "Pasta Specials"),
+                arrayOf<Any>("Carbonara", 0.0, 150.0, "Pasta Specials"),
+                arrayOf<Any>("Pesto", 0.0, 160.0, "Pasta Specials"),
+                arrayOf<Any>("Chicken Parmigiana", 0.0, 199.0, "Pasta Specials"),
+
+                arrayOf<Any>("Spam", 0.0, 120.0, "All-Day Breakfast"),
+                arrayOf<Any>("Corned Beef", 0.0, 120.0, "All-Day Breakfast"),
+                arrayOf<Any>("Hotdog", 0.0, 120.0, "All-Day Breakfast"),
+                arrayOf<Any>("Burger Steak", 0.0, 130.0, "All-Day Breakfast"),
+                arrayOf<Any>("Honey Soy Chicken", 0.0, 130.0, "All-Day Breakfast"),
+
+                arrayOf<Any>("Solo Classic Ham Pizza", 0.0, 89.0, "Mains & Sandwiches"),
+                arrayOf<Any>("Pita Wrap", 0.0, 129.0, "Mains & Sandwiches"),
+                arrayOf<Any>("Burger", 0.0, 99.0, "Mains & Sandwiches"),
+                arrayOf<Any>("Chicken Fillet Sandwich", 0.0, 109.0, "Mains & Sandwiches"),
+
+                arrayOf<Any>("French Fries", 0.0, 60.0, "Savory Snacks"),
+                arrayOf<Any>("Fries Overload", 0.0, 120.0, "Savory Snacks"),
+                arrayOf<Any>("Loaded Nachos", 0.0, 130.0, "Savory Snacks"),
+                arrayOf<Any>("Siomai", 0.0, 30.0, "Savory Snacks"),
+
+                arrayOf<Any>("Extra Espresso Shot", 0.0, 30.0, "Add-on Extras"),
+                arrayOf<Any>("Flavored Syrup", 0.0, 20.0, "Add-on Extras"),
+                arrayOf<Any>("Whipped Cream", 0.0, 30.0, "Add-on Extras"),
+                arrayOf<Any>("Oat Milk", 0.0, 35.0, "Add-on Extras"),
+                arrayOf<Any>("Plain Rice", 0.0, 20.0, "Add-on Extras"),
+                arrayOf<Any>("Garlic Rice", 0.0, 25.0, "Add-on Extras"),
+                arrayOf<Any>("French Toast", 0.0, 45.0, "Add-on Extras"),
+                arrayOf<Any>("Pancake", 0.0, 60.0, "Add-on Extras"),
+
+                arrayOf<Any>("Croissant", 0.0, 75.0, "Pastries"),
+                arrayOf<Any>("Chocolate Muffin", 0.0, 65.0, "Pastries"),
+                arrayOf<Any>("Blueberry Muffin", 0.0, 65.0, "Pastries"),
+                arrayOf<Any>("Cinnamon Roll", 0.0, 70.0, "Pastries"),
+                arrayOf<Any>("Cheese Danish", 0.0, 75.0, "Pastries"),
+                arrayOf<Any>("Chocolate Brownie", 0.0, 60.0, "Pastries"),
+                arrayOf<Any>("Red Velvet Cupcake", 0.0, 70.0, "Pastries"),
+                arrayOf<Any>("Banana Bread Slice", 0.0, 55.0, "Pastries"),
+                arrayOf<Any>("Cookie (Chocolate Chip)", 0.0, 45.0, "Pastries"),
+                arrayOf<Any>("Cheesecake Slice", 0.0, 110.0, "Pastries"),
+
+                arrayOf<Any>("Infusion Coffee Mug", 0.0, 250.0, "Souvenirs"),
+                arrayOf<Any>("Insulated Tumbler 500ml", 0.0, 450.0, "Souvenirs"),
+                arrayOf<Any>("Canvas Tote Bag", 0.0, 180.0, "Souvenirs"),
+                arrayOf<Any>("Whole Coffee Beans 250g", 0.0, 350.0, "Souvenirs"),
+                arrayOf<Any>("Ground Coffee Beans 250g", 0.0, 350.0, "Souvenirs"),
+                arrayOf<Any>("Infusion Drip Coffee Box", 0.0, 280.0, "Souvenirs"),
+                arrayOf<Any>("Custom Coaster Set", 0.0, 120.0, "Souvenirs"),
+                arrayOf<Any>("Infusion Enamel Pin", 0.0, 85.0, "Souvenirs"),
+                arrayOf<Any>("Gift Voucher ₱500", 0.0, 500.0, "Souvenirs")
+            )
+            val existingNames = mutableSetOf<String>()
+            val nameCursor = db.rawQuery("SELECT name FROM products WHERE (is_deleted = 0 OR is_deleted IS NULL)", null)
+            nameCursor.use {
+                while (it.moveToNext()) {
+                    val n = it.getString(0)
+                    if (n != null) existingNames.add(n.lowercase(java.util.Locale.US).trim())
+                }
+            }
+            for (prod in fullMenuProducts) {
+                val pName = (prod[0] as String).lowercase(java.util.Locale.US).trim()
+                if (!existingNames.contains(pName)) {
+                    db.execSQL("INSERT INTO products (name, hot_price, iced_price, category, is_deleted) VALUES (?, ?, ?, ?, 0)", prod)
+                } else {
+                    db.execSQL("UPDATE products SET is_deleted = 0, deleted_at = NULL WHERE LOWER(TRIM(name)) = LOWER(?)", arrayOf(prod[0]))
+                }
+            }
+            val reQueryCursor = db.rawQuery("SELECT p.id, p.name, p.hot_price, p.iced_price, p.category FROM products p WHERE (p.is_deleted = 0 OR p.is_deleted IS NULL) ORDER BY p.category, p.name", null)
+            list.clear()
+            reQueryCursor.use {
+                while (it.moveToNext()) {
+                    var pName = it.getString(1)
+                    var pCat = it.getString(4)
+                    val lowerName = pName.lowercase(Locale.US)
+                    if (lowerName.contains("turkish coffee") || pName.contains("قهوة") || pName.contains("تركي")) {
+                        val pId = it.getInt(0)
+                        try { db.execSQL("DELETE FROM products WHERE id = ?", arrayOf(pId)) } catch (_: Exception) {}
+                        continue
+                    }
+                    list.add(Product(it.getInt(0), pName, it.getDouble(2), it.getDouble(3), pCat))
+                }
             }
         }
         return list
@@ -1492,8 +1864,25 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
         }
         if (prefsManager.isCloudSyncEnabled()) {
             val storeId = prefsManager.getStoreId().ifBlank { "STORE_MAIN_01" }
-            val dto = com.example.infusion_pos.sync.FirestoreCategory(id = id, docId = "CAT_$id", name = newName, sortOrder = 0, storeId = storeId)
+            var currentSortOrder = 0
+            val catCursor = readableDatabase.rawQuery("SELECT sort_order FROM categories WHERE id = ?", arrayOf(id.toString()))
+            catCursor.use { if (it.moveToFirst()) currentSortOrder = it.getInt(0) }
+            val dto = com.example.infusion_pos.sync.FirestoreCategory(id = id, docId = "CAT_$id", name = newName, sortOrder = currentSortOrder, storeId = storeId)
             com.example.infusion_pos.sync.FirestoreSyncManager.saveCategoryToCloud(dto, storeId)
+
+            val affectedProds = getAllProducts().filter { it.category == newName }
+            for (prod in affectedProds) {
+                val pDto = com.example.infusion_pos.sync.FirestoreProduct(
+                    id = prod.id,
+                    docId = "PROD_${prod.id}",
+                    name = prod.name,
+                    hotPrice = prod.hotPrice,
+                    icedPrice = prod.icedPrice,
+                    category = prod.category,
+                    storeId = storeId
+                )
+                com.example.infusion_pos.sync.FirestoreSyncManager.saveProductToCloud(pDto, storeId)
+            }
         }
     }
 
@@ -1505,6 +1894,21 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
         if (prefsManager.isCloudSyncEnabled()) {
             val storeId = prefsManager.getStoreId().ifBlank { "STORE_MAIN_01" }
             com.example.infusion_pos.sync.FirestoreSyncManager.deleteCategoryFromCloud("CAT_$id", storeId)
+            com.example.infusion_pos.sync.FirestoreSyncManager.deleteCategoryByMatchFromCloud(docId = "CAT_$id", id = id, name = categoryName, storeId = storeId)
+
+            val affectedProds = getAllProducts().filter { it.category == "Uncategorized" }
+            for (prod in affectedProds) {
+                val pDto = com.example.infusion_pos.sync.FirestoreProduct(
+                    id = prod.id,
+                    docId = "PROD_${prod.id}",
+                    name = prod.name,
+                    hotPrice = prod.hotPrice,
+                    icedPrice = prod.icedPrice,
+                    category = prod.category,
+                    storeId = storeId
+                )
+                com.example.infusion_pos.sync.FirestoreSyncManager.saveProductToCloud(pDto, storeId)
+            }
         }
     }
 
@@ -1523,21 +1927,113 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
         }
     }
 
+    fun deduplicateLocalProducts(db: SQLiteDatabase = writableDatabase) {
+        try {
+            val rowsByName = linkedMapOf<String, MutableList<Int>>()
+            val cursor = db.rawQuery(
+                "SELECT id, name FROM products WHERE is_deleted = 0 OR is_deleted IS NULL ORDER BY id ASC",
+                null
+            )
+            cursor.use {
+                while (it.moveToNext()) {
+                    val id = it.getInt(0)
+                    val name = (it.getString(1) ?: "").trim()
+                    if (name.isBlank()) continue
+                    val key = name.lowercase(Locale.US)
+                    rowsByName.getOrPut(key) { mutableListOf() }.add(id)
+                }
+            }
+
+            val hasDuplicates = rowsByName.values.any { it.size > 1 }
+            if (!hasDuplicates) return
+
+            db.transaction {
+                for (ids in rowsByName.values) {
+                    if (ids.size <= 1) continue
+                    val keepId = ids.first()
+                    for (dupId in ids.drop(1)) {
+                        val bomCursor = rawQuery(
+                            "SELECT id, inventory_id, COALESCE(variant_type, 'All') FROM recipe_bom WHERE product_id = ?",
+                            arrayOf(dupId.toString())
+                        )
+                        val bomRows = mutableListOf<Triple<Int, Int, String>>()
+                        bomCursor.use {
+                            while (it.moveToNext()) {
+                                bomRows.add(Triple(it.getInt(0), it.getInt(1), it.getString(2) ?: "All"))
+                            }
+                        }
+                        for ((bomId, invId, variant) in bomRows) {
+                            val existingBomCursor = rawQuery(
+                                "SELECT id FROM recipe_bom WHERE product_id = ? AND inventory_id = ? AND COALESCE(variant_type, 'All') = ?",
+                                arrayOf(keepId.toString(), invId.toString(), variant)
+                            )
+                            var alreadyExists = false
+                            existingBomCursor.use { if (it.moveToFirst()) alreadyExists = true }
+                            if (alreadyExists) {
+                                execSQL("DELETE FROM recipe_bom WHERE id = ?", arrayOf<Any>(bomId))
+                            } else {
+                                execSQL("UPDATE recipe_bom SET product_id = ? WHERE id = ?", arrayOf<Any>(keepId, bomId))
+                            }
+                        }
+                        execSQL("DELETE FROM products WHERE id = ?", arrayOf<Any>(dupId))
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+    }
+
     fun addProduct(name: String, hotPrice: Double, icedPrice: Double, category: String) {
+        val cleanName = name.trim()
+        if (cleanName.isBlank()) return
         val db = writableDatabase
-        db.execSQL("INSERT INTO products (name, hot_price, iced_price, category) VALUES (?, ?, ?, ?)", arrayOf<Any>(name, hotPrice, icedPrice, category))
+        var existingId = -1
+        val existingCursor = db.rawQuery(
+            "SELECT id FROM products WHERE LOWER(TRIM(name)) = LOWER(?) ORDER BY COALESCE(is_deleted, 0) ASC, id ASC LIMIT 1",
+            arrayOf(cleanName)
+        )
+        existingCursor.use {
+            if (it.moveToFirst()) existingId = it.getInt(0)
+        }
+
+        val prodId: Int
+        if (existingId > 0) {
+            db.execSQL(
+                "UPDATE products SET name = ?, hot_price = ?, iced_price = ?, category = ?, is_deleted = 0, deleted_at = NULL WHERE id = ?",
+                arrayOf<Any>(cleanName, hotPrice, icedPrice, category, existingId)
+            )
+            prodId = existingId
+        } else {
+            db.execSQL(
+                "INSERT INTO products (name, hot_price, iced_price, category, is_deleted) VALUES (?, ?, ?, ?, 0)",
+                arrayOf<Any>(cleanName, hotPrice, icedPrice, category)
+            )
+            var insertedId = -1
+            val idCursor = db.rawQuery("SELECT last_insert_rowid()", null)
+            idCursor.use {
+                if (it.moveToFirst()) insertedId = it.getInt(0)
+            }
+            prodId = if (insertedId > 0) insertedId else System.currentTimeMillis().toInt()
+        }
+
         if (prefsManager.isCloudSyncEnabled()) {
             val storeId = prefsManager.getStoreId().ifBlank { "STORE_MAIN_01" }
-            val cursor = db.rawQuery("SELECT id FROM products WHERE name = ?", arrayOf(name))
-            var prodId = System.currentTimeMillis().toInt()
-            cursor.use { if (it.moveToFirst()) prodId = it.getInt(0) }
-            val dto = com.example.infusion_pos.sync.FirestoreProduct(id = prodId, docId = "PROD_$prodId", name = name, hotPrice = hotPrice, icedPrice = icedPrice, category = category, storeId = storeId)
+            val dto = com.example.infusion_pos.sync.FirestoreProduct(
+                id = prodId,
+                docId = "PROD_$prodId",
+                name = cleanName,
+                hotPrice = hotPrice,
+                icedPrice = icedPrice,
+                category = category,
+                storeId = storeId
+            )
             com.example.infusion_pos.sync.FirestoreSyncManager.saveProductToCloud(dto, storeId)
         }
     }
 
     fun updateProduct(id: Int, name: String, hotPrice: Double, icedPrice: Double, category: String) {
-        writableDatabase.execSQL("UPDATE products SET name = ?, hot_price = ?, iced_price = ?, category = ? WHERE id = ?", arrayOf<Any>(name, hotPrice, icedPrice, category, id))
+        writableDatabase.execSQL("UPDATE products SET name = ?, hot_price = ?, iced_price = ?, category = ?, is_deleted = 0 WHERE id = ?", arrayOf<Any>(name, hotPrice, icedPrice, category, id))
         if (prefsManager.isCloudSyncEnabled()) {
             val storeId = prefsManager.getStoreId().ifBlank { "STORE_MAIN_01" }
             val dto = com.example.infusion_pos.sync.FirestoreProduct(id = id, docId = "PROD_$id", name = name, hotPrice = hotPrice, icedPrice = icedPrice, category = category, storeId = storeId)
@@ -1546,6 +2042,9 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
     }
 
     fun deleteProduct(id: Int) {
+        var prodName = ""
+        val cursor = readableDatabase.rawQuery("SELECT name FROM products WHERE id = ?", arrayOf(id.toString()))
+        cursor.use { if (it.moveToFirst()) prodName = it.getString(0) ?: "" }
         writableDatabase.transaction {
             execSQL("UPDATE products SET is_deleted = 1, deleted_at = CURRENT_TIMESTAMP WHERE id = ?", arrayOf<Any>(id))
         }
@@ -1553,6 +2052,7 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
         if (prefsManager.isCloudSyncEnabled()) {
             val storeId = prefsManager.getStoreId().ifBlank { "STORE_MAIN_01" }
             com.example.infusion_pos.sync.FirestoreSyncManager.deleteProductFromCloud("PROD_$id", storeId)
+            com.example.infusion_pos.sync.FirestoreSyncManager.deleteProductByMatchFromCloud(docId = "PROD_$id", id = id, name = prodName, storeId = storeId)
         }
     }
 
@@ -2301,8 +2801,10 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
             val storeId = prefs.getStoreId().ifBlank { "STORE_MAIN_01" }
             val terminalId = prefs.getTerminalId().ifBlank { "TERMINAL_01" }
 
-            val orders = getOrderHistory()
-            if (orders.isEmpty()) {
+            val allOrders = getOrderHistory()
+            val dirtyOrders = allOrders.filter { !it.isSynced || it.cloudId.isBlank() }
+            if (dirtyOrders.isEmpty()) {
+                prefs.setLastCloudSyncTimestamp(System.currentTimeMillis())
                 onComplete(0)
                 return
             }
@@ -2311,7 +2813,7 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
             var processedCount = 0
             val dateFormat = SimpleDateFormat("yyyy-MM-dd hh:mm a", Locale.US)
 
-            for (order in orders) {
+            for (order in dirtyOrders) {
                 val saleId = order.cloudId.ifBlank { "SALE_${order.id}" }
                 val parsedTs = try {
                     if (order.timestamp.isNotBlank()) dateFormat.parse(order.timestamp)?.time ?: System.currentTimeMillis()
@@ -2348,8 +2850,9 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
                         try {
                             writableDatabase.execSQL("UPDATE order_history SET is_synced = 1 WHERE id = ?", arrayOf<Any>(order.id))
                         } catch (_: Exception) {}
-                        if (processedCount >= orders.size) {
-                            onComplete(orders.size)
+                        if (processedCount >= dirtyOrders.size) {
+                            prefs.setLastCloudSyncTimestamp(System.currentTimeMillis())
+                            onComplete(dirtyOrders.size)
                         }
                     }
             }
@@ -2457,35 +2960,78 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
     fun syncProductsFromCloud(cloudProducts: List<com.example.infusion_pos.sync.FirestoreProduct>) {
         if (cloudProducts.isEmpty()) return
         try {
+            // Deduplicate incoming cloud list by normalized product name
+            val dedupedByName = linkedMapOf<String, com.example.infusion_pos.sync.FirestoreProduct>()
+            for (rawCp in cloudProducts) {
+                var targetName = rawCp.name.trim()
+                if (targetName.isBlank() || targetName.startsWith("PROD_") || targetName.startsWith("CAT_")) continue
+                var targetCategory = rawCp.category
+                val lowerTarget = targetName.lowercase(Locale.US)
+                if (lowerTarget.contains("turkish coffee") || targetName.contains("قهوة") || targetName.contains("تركي")) {
+                    continue
+                }
+                val normalized = rawCp.copy(name = targetName, category = targetCategory)
+                val key = targetName.lowercase(Locale.US)
+                val existing = dedupedByName[key]
+                if (existing == null) {
+                    dedupedByName[key] = normalized
+                } else {
+                    val isCanonical = normalized.docId == "PROD_${normalized.id}"
+                    val existingCanonical = existing.docId == "PROD_${existing.id}"
+                    val replace = when {
+                        normalized.updatedAt != existing.updatedAt -> normalized.updatedAt > existing.updatedAt
+                        isCanonical && !existingCanonical -> true
+                        !isCanonical && existingCanonical -> false
+                        else -> normalized.id < existing.id
+                    }
+                    if (replace) dedupedByName[key] = normalized
+                }
+            }
+            if (dedupedByName.isEmpty()) return
+
             writableDatabase.transaction {
+                deduplicateLocalProducts(this)
                 val validLocalIds = mutableSetOf<Int>()
-                for (cp in cloudProducts) {
-                    if (cp.name.isBlank() || cp.name.startsWith("PROD_") || cp.name.startsWith("CAT_")) continue
+                for (cp in dedupedByName.values) {
                     try {
                         var existingId = -1
-                        if (cp.id > 0) {
+                        val nameCursor = rawQuery(
+                            "SELECT id FROM products WHERE LOWER(TRIM(name)) = LOWER(?) ORDER BY COALESCE(is_deleted, 0) ASC, id ASC LIMIT 1",
+                            arrayOf(cp.name)
+                        )
+                        nameCursor.use { if (it.moveToFirst()) existingId = it.getInt(0) }
+
+                        if (existingId <= 0 && cp.id > 0) {
                             val idCursor = rawQuery("SELECT id FROM products WHERE id = ?", arrayOf(cp.id.toString()))
                             idCursor.use { if (it.moveToFirst()) existingId = it.getInt(0) }
                         }
-                        if (existingId <= 0) {
-                            val nameCursor = rawQuery("SELECT id FROM products WHERE name = ?", arrayOf(cp.name))
-                            nameCursor.use { if (it.moveToFirst()) existingId = it.getInt(0) }
-                        }
 
                         if (existingId > 0) {
-                            execSQL("UPDATE products SET name = ?, hot_price = ?, iced_price = ?, category = ? WHERE id = ?", arrayOf<Any>(cp.name, cp.hotPrice, cp.icedPrice, cp.category, existingId))
+                            execSQL(
+                                "UPDATE products SET name = ?, hot_price = ?, iced_price = ?, category = ?, is_deleted = 0, deleted_at = NULL WHERE id = ?",
+                                arrayOf<Any>(cp.name, cp.hotPrice, cp.icedPrice, cp.category, existingId)
+                            )
                             validLocalIds.add(existingId)
                         } else {
-                            execSQL("INSERT OR IGNORE INTO products (id, name, hot_price, iced_price, category) VALUES (?, ?, ?, ?, ?)", arrayOf<Any>(cp.id, cp.name, cp.hotPrice, cp.icedPrice, cp.category))
+                            execSQL(
+                                "INSERT OR IGNORE INTO products (id, name, hot_price, iced_price, category, is_deleted) VALUES (?, ?, ?, ?, ?, 0)",
+                                arrayOf<Any>(cp.id, cp.name, cp.hotPrice, cp.icedPrice, cp.category)
+                            )
                             val lastIdCursor = rawQuery("SELECT last_insert_rowid()", null)
                             lastIdCursor.use {
-                                if (it.moveToFirst()) validLocalIds.add(it.getInt(0))
+                                if (it.moveToFirst()) {
+                                    val insertedId = it.getInt(0)
+                                    if (insertedId > 0) validLocalIds.add(insertedId)
+                                }
                             }
+                            if (cp.id > 0) validLocalIds.add(cp.id)
                         }
                     } catch (e: Exception) {
                         e.printStackTrace()
                     }
                 }
+
+                deduplicateLocalProducts(this)
             }
         } catch (e: Exception) {
             e.printStackTrace()
@@ -2501,29 +3047,51 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
                     if (cc.name.isBlank() || cc.name.startsWith("CAT_") || cc.name.startsWith("PROD_")) continue
                     try {
                         var existingId = -1
+                        var existingName = ""
+                        var isLocallyDeleted = false
                         if (cc.id > 0) {
-                            val idCursor = rawQuery("SELECT id FROM categories WHERE id = ?", arrayOf(cc.id.toString()))
-                            idCursor.use { if (it.moveToFirst()) existingId = it.getInt(0) }
+                            val idCursor = rawQuery("SELECT id, name, COALESCE(is_deleted, 0) FROM categories WHERE id = ?", arrayOf(cc.id.toString()))
+                            idCursor.use {
+                                if (it.moveToFirst()) {
+                                    existingId = it.getInt(0)
+                                    existingName = it.getString(1) ?: ""
+                                    isLocallyDeleted = it.getInt(2) == 1
+                                }
+                            }
                         }
                         if (existingId <= 0) {
-                            val nameCursor = rawQuery("SELECT id FROM categories WHERE name = ?", arrayOf(cc.name))
-                            nameCursor.use { if (it.moveToFirst()) existingId = it.getInt(0) }
+                            val nameCursor = rawQuery("SELECT id, name, COALESCE(is_deleted, 0) FROM categories WHERE name = ?", arrayOf(cc.name))
+                            nameCursor.use {
+                                if (it.moveToFirst()) {
+                                    existingId = it.getInt(0)
+                                    existingName = it.getString(1) ?: ""
+                                    isLocallyDeleted = it.getInt(2) == 1
+                                }
+                            }
                         }
 
-                        if (existingId > 0) {
-                            execSQL("UPDATE categories SET sort_order = ? WHERE id = ?", arrayOf<Any>(cc.sortOrder, existingId))
+                        if (isLocallyDeleted) {
+                            val storeId = prefsManager.getStoreId().ifBlank { "STORE_MAIN_01" }
+                            com.example.infusion_pos.sync.FirestoreSyncManager.deleteCategoryByMatchFromCloud(docId = cc.docId, id = cc.id, name = cc.name, storeId = storeId)
+                        } else if (existingId > 0) {
+                            if (existingName.isNotBlank() && existingName != cc.name) {
+                                execSQL("UPDATE products SET category = ? WHERE category = ?", arrayOf<Any>(cc.name, existingName))
+                            }
+                            execSQL("UPDATE categories SET name = ?, sort_order = ? WHERE id = ? AND (is_deleted = 0 OR is_deleted IS NULL)", arrayOf<Any>(cc.name, cc.sortOrder, existingId))
                             validLocalIds.add(existingId)
                         } else {
-                            execSQL("INSERT OR IGNORE INTO categories (id, name, sort_order) VALUES (?, ?, ?)", arrayOf<Any>(cc.id, cc.name, cc.sortOrder))
+                            execSQL("INSERT OR IGNORE INTO categories (id, name, sort_order, is_deleted) VALUES (?, ?, ?, 0)", arrayOf<Any>(cc.id, cc.name, cc.sortOrder))
                             val lastIdCursor = rawQuery("SELECT last_insert_rowid()", null)
                             lastIdCursor.use {
                                 if (it.moveToFirst()) validLocalIds.add(it.getInt(0))
                             }
+                            if (cc.id > 0) validLocalIds.add(cc.id)
                         }
                     } catch (e: Exception) {
                         e.printStackTrace()
                     }
                 }
+
             }
         } catch (e: Exception) {
             e.printStackTrace()
@@ -2556,13 +3124,13 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
 
                         if (existingId > 0) {
                             execSQL(
-                                "UPDATE inventory_materials SET name = ?, stock = ?, unit = ?, min_stock_alert = ?, sku = ?, category = ?, unit_cost = ? WHERE id = ?",
+                                "UPDATE inventory_materials SET name = ?, stock = ?, unit = ?, min_stock_alert = ?, sku = ?, category = ?, unit_cost = ?, is_deleted = 0, deleted_at = NULL WHERE id = ?",
                                 arrayOf<Any>(ci.name, ci.stock, ci.unit, ci.minStockAlert, ci.sku, ci.category, ci.unitCost, existingId)
                             )
                             validLocalIds.add(existingId)
                         } else {
                             execSQL(
-                                "INSERT OR IGNORE INTO inventory_materials (id, name, stock, unit, min_stock_alert, sku, category, unit_cost) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                                "INSERT OR IGNORE INTO inventory_materials (id, name, stock, unit, min_stock_alert, sku, category, unit_cost, is_deleted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)",
                                 arrayOf<Any>(ci.id, ci.name, ci.stock, ci.unit, ci.minStockAlert, ci.sku, ci.category, ci.unitCost)
                             )
                             val lastIdCursor = rawQuery("SELECT last_insert_rowid()", null)
@@ -2587,19 +3155,59 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
                 for (co in cloudOrders) {
                     try {
                         val tsFormatted = if (co.dateFormatted.isNotBlank()) co.dateFormatted else SimpleDateFormat("yyyy-MM-dd hh:mm a", Locale.US).format(Date(co.timestamp))
-                        val cursor = rawQuery(
-                            "SELECT id FROM order_history WHERE (cloud_id != '' AND cloud_id = ?) OR (customer_name = ? AND items_summary = ? AND total = ? AND timestamp = ?)",
-                            arrayOf(co.id, co.customerName, co.itemsSummary, co.totalAmount.toString(), tsFormatted)
-                        )
-                        var existingId = -1
-                        cursor.use {
-                            if (it.moveToFirst()) existingId = it.getInt(0)
+                        val cleanDateYmd = try {
+                            val d = SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(tsFormatted.take(10))
+                            if (d != null) SimpleDateFormat("yyyy-MM-dd", Locale.US).format(d) else tsFormatted.take(10)
+                        } catch (_: Exception) {
+                            tsFormatted.take(10)
                         }
+                        val cleanDateMdy = try {
+                            val d = Date(co.timestamp)
+                            SimpleDateFormat("MM/dd/yyyy", Locale.US).format(d)
+                        } catch (_: Exception) { "" }
+
+                        val baseCustName = co.customerName.substringBefore("[").trim()
+                        val targetTotal = if (co.grossAmount > 0) co.grossAmount else co.totalAmount
+
+                        val matchedLocalIds = mutableSetOf<Int>()
+
+                        // 1. Match by cloud_id
+                        if (co.id.isNotBlank()) {
+                            val idCursor = rawQuery("SELECT id FROM order_history WHERE cloud_id = ? AND cloud_id != ''", arrayOf(co.id))
+                            idCursor.use {
+                                while (it.moveToNext()) matchedLocalIds.add(it.getInt(0))
+                            }
+                        }
+
+                        // 2. Match by customer_name + date + total
+                        if (matchedLocalIds.isEmpty() && baseCustName.isNotBlank()) {
+                            val matchCursor = rawQuery(
+                                "SELECT id FROM order_history WHERE (customer_name = ? OR customer_name LIKE ?) AND (timestamp LIKE ? OR ('' != ? AND timestamp LIKE ?)) AND ABS(total - ?) < 1.0",
+                                arrayOf(co.customerName, "$baseCustName%", "%$cleanDateYmd%", cleanDateMdy, "%$cleanDateMdy%", targetTotal.toString())
+                            )
+                            matchCursor.use {
+                                while (it.moveToNext()) matchedLocalIds.add(it.getInt(0))
+                            }
+                        }
+
+                        // 3. Match numeric ID if cloud ID starts with SALE_
+                        if (matchedLocalIds.isEmpty() && co.id.startsWith("SALE_")) {
+                            val numId = co.id.removePrefix("SALE_").toIntOrNull()
+                            if (numId != null && numId > 0) {
+                                val idCursor = rawQuery("SELECT id FROM order_history WHERE id = ?", arrayOf(numId.toString()))
+                                idCursor.use {
+                                    while (it.moveToNext()) matchedLocalIds.add(it.getInt(0))
+                                }
+                            }
+                        }
+
                         val isVoidInt = if (co.isVoided) 1 else 0
-                        val displayCashier = if (co.terminalId.isNotBlank() && !co.cashierName.contains(co.terminalId)) {
-                            "${co.cashierName} (${co.terminalId})"
+                        val isDeletedInt = 0
+                        val cleanCashier = if (co.cashierName.isNotBlank()) co.cashierName.substringBefore("(").trim() else "Admin"
+                        val displayCashier = if (co.terminalId.isNotBlank() && !cleanCashier.contains(co.terminalId)) {
+                            "$cleanCashier (${co.terminalId})"
                         } else {
-                            co.cashierName
+                            cleanCashier
                         }
                         val gross = if (co.grossAmount > 0) co.grossAmount else co.totalAmount
                         val feeCalc = PaymentFeeCalculator.calculateFee(gross, co.paymentMethod)
@@ -2607,15 +3215,17 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
                         val feeAmt = if (co.feeAmount > 0) co.feeAmount else feeCalc.feeAmount
                         val net = if (co.netAmount > 0 && co.netAmount < gross) co.netAmount else feeCalc.netAmount
 
-                        if (existingId > 0) {
+                        if (matchedLocalIds.isNotEmpty()) {
+                            val placeholders = matchedLocalIds.joinToString(",") { "?" }
+                            val args = (listOf(isVoidInt, isDeletedInt, displayCashier, co.id, gross, feePct, feeAmt, net) + matchedLocalIds).map { it.toString() }.toTypedArray()
                             execSQL(
-                                "UPDATE order_history SET is_voided = ?, cashier_name = ?, is_synced = 1, cloud_id = ?, gross_amount = ?, fee_percentage = ?, fee_amount = ?, net_amount = ? WHERE id = ?",
-                                arrayOf<Any>(isVoidInt, displayCashier, co.id, gross, feePct, feeAmt, net, existingId)
+                                "UPDATE order_history SET is_voided = ?, is_deleted = ?, cashier_name = ?, is_synced = 1, cloud_id = ?, gross_amount = ?, fee_percentage = ?, fee_amount = ?, net_amount = ? WHERE id IN ($placeholders)",
+                                args
                             )
                         } else {
                             execSQL(
-                                "INSERT INTO order_history (customer_name, items_summary, total, payment_method, timestamp, is_voided, cashier_name, is_synced, cloud_id, gross_amount, fee_percentage, fee_amount, net_amount) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?)",
-                                arrayOf<Any>(co.customerName, co.itemsSummary, gross, co.paymentMethod, tsFormatted, isVoidInt, displayCashier, co.id, gross, feePct, feeAmt, net)
+                                "INSERT INTO order_history (customer_name, items_summary, total, payment_method, timestamp, is_voided, is_deleted, cashier_name, is_synced, cloud_id, gross_amount, fee_percentage, fee_amount, net_amount) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?)",
+                                arrayOf<Any>(co.customerName, co.itemsSummary, gross, co.paymentMethod, tsFormatted, isVoidInt, isDeletedInt, displayCashier, co.id, gross, feePct, feeAmt, net)
                             )
                         }
                     } catch (e: Exception) {
@@ -2662,50 +3272,43 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
     }
 
     fun syncRecipeBOMFromCloud(cloudRecipeBOM: List<com.example.infusion_pos.sync.FirestoreRecipeBOM>) {
-        writableDatabase.transaction {
-            val validLocalIds = mutableSetOf<Int>()
-            for (bom in cloudRecipeBOM) {
-                var resolvedProductId = bom.productId
-                if (bom.productName.isNotBlank()) {
-                    val pCursor = rawQuery("SELECT id FROM products WHERE name = ?", arrayOf(bom.productName))
-                    pCursor.use { if (it.moveToFirst()) resolvedProductId = it.getInt(0) }
-                }
+        if (cloudRecipeBOM.isEmpty()) return
+        try {
+            writableDatabase.transaction {
+                for (bom in cloudRecipeBOM) {
+                    var resolvedProductId = bom.productId
+                    if (bom.productName.isNotBlank()) {
+                        val pCursor = rawQuery("SELECT id FROM products WHERE name = ?", arrayOf(bom.productName))
+                        pCursor.use { if (it.moveToFirst()) resolvedProductId = it.getInt(0) }
+                    }
 
-                var resolvedInventoryId = bom.inventoryId
-                if (bom.inventoryName.isNotBlank()) {
-                    val iCursor = rawQuery("SELECT id FROM inventory_materials WHERE name = ?", arrayOf(bom.inventoryName))
-                    iCursor.use { if (it.moveToFirst()) resolvedInventoryId = it.getInt(0) }
-                }
+                    var resolvedInventoryId = bom.inventoryId
+                    if (bom.inventoryName.isNotBlank()) {
+                        val iCursor = rawQuery("SELECT id FROM inventory_materials WHERE name = ?", arrayOf(bom.inventoryName))
+                        iCursor.use { if (it.moveToFirst()) resolvedInventoryId = it.getInt(0) }
+                    }
 
-                if (resolvedProductId > 0 && resolvedInventoryId > 0) {
-                    val existingCursor = rawQuery(
-                        "SELECT id FROM recipe_bom WHERE product_id = ? AND inventory_id = ? AND variant_type = ?",
-                        arrayOf(resolvedProductId.toString(), resolvedInventoryId.toString(), bom.variantType)
-                    )
-                    var existingId = -1
-                    existingCursor.use { if (it.moveToFirst()) existingId = it.getInt(0) }
-
-                    if (existingId > 0) {
-                        execSQL("UPDATE recipe_bom SET required_qty = ? WHERE id = ?", arrayOf<Any>(bom.requiredQty, existingId))
-                        validLocalIds.add(existingId)
-                    } else {
-                        execSQL(
-                            "INSERT INTO recipe_bom (product_id, inventory_id, required_qty, variant_type) VALUES (?, ?, ?, ?)",
-                            arrayOf<Any>(resolvedProductId, resolvedInventoryId, bom.requiredQty, bom.variantType)
+                    if (resolvedProductId > 0 && resolvedInventoryId > 0) {
+                        val existingCursor = rawQuery(
+                            "SELECT id FROM recipe_bom WHERE product_id = ? AND inventory_id = ? AND variant_type = ?",
+                            arrayOf(resolvedProductId.toString(), resolvedInventoryId.toString(), bom.variantType)
                         )
-                        val lastIdCursor = rawQuery("SELECT last_insert_rowid()", null)
-                        lastIdCursor.use {
-                            if (it.moveToFirst()) validLocalIds.add(it.getInt(0))
+                        var existingId = -1
+                        existingCursor.use { if (it.moveToFirst()) existingId = it.getInt(0) }
+
+                        if (existingId > 0) {
+                            execSQL("UPDATE recipe_bom SET required_qty = ?, cloud_id = ? WHERE id = ?", arrayOf<Any>(bom.requiredQty, bom.docId, existingId))
+                        } else {
+                            execSQL(
+                                "INSERT INTO recipe_bom (product_id, inventory_id, required_qty, variant_type, cloud_id) VALUES (?, ?, ?, ?, ?)",
+                                arrayOf<Any>(resolvedProductId, resolvedInventoryId, bom.requiredQty, bom.variantType, bom.docId)
+                            )
                         }
                     }
                 }
             }
-            if (validLocalIds.isNotEmpty()) {
-                val placeholders = validLocalIds.joinToString(",") { "?" }
-                execSQL("DELETE FROM recipe_bom WHERE id NOT IN ($placeholders)", validLocalIds.map { it as Any }.toTypedArray())
-            } else {
-                execSQL("DELETE FROM recipe_bom")
-            }
+        } catch (e: Exception) {
+            e.printStackTrace()
         }
     }
 
@@ -3106,9 +3709,9 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
                     val cloudId = it.getString(9) ?: ""
                     val gross = if (it.getDouble(10) > 0) it.getDouble(10) else totalVal
                     val feeCalc = PaymentFeeCalculator.calculateFee(gross, payMethod)
-                    val feePct = it.getDouble(11)
-                    val feeAmt = it.getDouble(12)
-                    val net = it.getDouble(13)
+                    val feePct = if (it.getDouble(11) > 0) it.getDouble(11) else feeCalc.feePercentage
+                    val feeAmt = if (it.getDouble(12) > 0) it.getDouble(12) else feeCalc.feeAmount
+                    val net = if (it.getDouble(13) > 0) it.getDouble(13) else (gross - feeAmt).coerceAtLeast(0.0)
                     list.add(OrderHistoryItem(id, custName, items, totalVal, payMethod, rawTs, isVoid, cashier, isSynced, cloudId, gross, feePct, feeAmt, net))
                 }
             }
@@ -3117,40 +3720,48 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
     }
 
     fun voidOrderTransaction(orderId: Int) {
+        val order = getOrderHistory().find { it.id == orderId }
+        val cloudIdToMatch = order?.cloudId ?: ""
+
         writableDatabase.transaction {
-            execSQL("UPDATE order_history SET is_voided = 1 WHERE id = ?", arrayOf<Any>(orderId))
+            if (cloudIdToMatch.isNotBlank()) {
+                execSQL("UPDATE order_history SET is_voided = 1 WHERE id = ? OR cloud_id = ?", arrayOf<Any>(orderId, cloudIdToMatch))
+            } else {
+                execSQL("UPDATE order_history SET is_voided = 1 WHERE id = ?", arrayOf<Any>(orderId))
+            }
         }
         if (prefsManager.isCloudSyncEnabled()) {
             val storeId = prefsManager.getStoreId().ifBlank { "STORE_MAIN_01" }
-            val order = getOrderHistory().find { it.id == orderId }
-            if (order != null) {
-                val terminalId = prefsManager.getTerminalId().ifBlank { "TERMINAL_01" }
-                val targetCloudId = if (order.cloudId.isNotBlank()) order.cloudId else "SALE_${order.id}"
-                val dto = com.example.infusion_pos.sync.FirestoreOrder(
-                    id = targetCloudId,
-                    customerName = order.customerName,
-                    itemsSummary = order.itemsSummary,
-                    totalAmount = order.grossAmount,
-                    paymentMethod = order.paymentMethod,
-                    cashierName = order.cashierName,
-                    timestamp = System.currentTimeMillis(),
-                    dateFormatted = order.timestamp,
-                    isVoided = true,
-                    storeId = storeId,
-                    terminalId = terminalId,
-                    grossAmount = order.grossAmount,
-                    feePercentage = order.feePercentage,
-                    feeAmount = order.feeAmount,
-                    netAmount = order.netAmount
-                )
-                com.example.infusion_pos.sync.FirestoreSyncManager.saveOrderToCloud(dto, storeId)
+            val cId = cloudIdToMatch.ifBlank { "SALE_$orderId" }
+            com.example.infusion_pos.sync.FirestoreSyncManager.voidOrderInCloud(cId, storeId)
+        }
+    }
+
+    fun unvoidOrderTransaction(orderId: Int) {
+        val order = getOrderHistory().find { it.id == orderId }
+        val cloudIdToMatch = order?.cloudId ?: ""
+
+        writableDatabase.transaction {
+            if (cloudIdToMatch.isNotBlank()) {
+                execSQL("UPDATE order_history SET is_voided = 0 WHERE id = ? OR cloud_id = ?", arrayOf<Any>(orderId, cloudIdToMatch))
+            } else {
+                execSQL("UPDATE order_history SET is_voided = 0 WHERE id = ?", arrayOf<Any>(orderId))
             }
+        }
+        if (prefsManager.isCloudSyncEnabled()) {
+            val storeId = prefsManager.getStoreId().ifBlank { "STORE_MAIN_01" }
+            val cId = cloudIdToMatch.ifBlank { "SALE_$orderId" }
+            com.example.infusion_pos.sync.FirestoreSyncManager.unvoidOrderInCloud(cId, storeId)
         }
         try {
             kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
                 com.example.infusion_pos.widget.SalesSummaryWidget().updateAll(context)
             }
         } catch (_: Exception) {}
+    }
+
+    fun repairAccidentallyVoidedOrders() {
+        writableDatabase.execSQL("UPDATE order_history SET is_voided = 0 WHERE is_deleted = 0 AND is_voided = 1")
     }
 
     fun validateAdminPassword(passwordAttempt: String): Boolean {
@@ -3992,32 +4603,41 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
             strokeWidth = 0.5f
         }
 
+        fun drawTableHeader(topY: Float): Float {
+            canvas.drawRect(20f, topY, (pageWidth - 20).toFloat(), topY + 18f, headerBgPaint)
+            canvas.drawText("ID", 25f, topY + 13f, headerTextPaint)
+            canvas.drawText("Product Name", 60f, topY + 13f, headerTextPaint)
+            canvas.drawText("Category", 280f, topY + 13f, headerTextPaint)
+            canvas.drawText("Hot Price", 420f, topY + 13f, headerTextPaint)
+            canvas.drawText("Iced/Single Price", 500f, topY + 13f, headerTextPaint)
+            return topY + 18f
+        }
+
+        var y = 60f
+
         fun newPage() {
             pdfDocument.finishPage(page)
             pageNum++
             pageInfo = PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNum).create()
             page = pdfDocument.startPage(pageInfo)
             canvas = page.canvas
+            var newY = 30f
+            canvas.drawText("INFUSION CAFÉ POS — MENU PRODUCTS EXPORT (Page $pageNum)", 20f, newY, subtitlePaint)
+            newY += 20f
+            y = drawTableHeader(newY)
         }
 
         canvas.drawText("INFUSION CAFÉ POS — MENU PRODUCTS EXPORT", 20f, 30f, titlePaint)
         val timestampStr = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
         canvas.drawText("Generated on: $timestampStr", 20f, 44f, subtitlePaint)
-        var y = 60f
 
         val products = getAllProducts()
-        canvas.drawText("MENU PRODUCTS & PRICES", 20f, y, titlePaint)
+        canvas.drawText("MENU PRODUCTS & PRICES (${products.size} Items)", 20f, y, titlePaint)
         y += 14f
-        canvas.drawRect(20f, y, (pageWidth - 20).toFloat(), y + 18f, headerBgPaint)
-        canvas.drawText("ID", 25f, y + 13f, headerTextPaint)
-        canvas.drawText("Product Name", 60f, y + 13f, headerTextPaint)
-        canvas.drawText("Category", 280f, y + 13f, headerTextPaint)
-        canvas.drawText("Hot Price", 420f, y + 13f, headerTextPaint)
-        canvas.drawText("Iced/Single Price", 500f, y + 13f, headerTextPaint)
-        y += 18f
+        y = drawTableHeader(y)
 
         products.forEachIndexed { idx, p ->
-            if (y > pageHeight - 35) newPage()
+            if (y > pageHeight - 45f) newPage()
             canvas.drawText((idx + 1).toString(), 25f, y + 12f, bodyPaint)
             canvas.drawText(p.name.take(35), 60f, y + 12f, bodyPaint)
             canvas.drawText(p.category.take(22), 280f, y + 12f, bodyPaint)
@@ -4069,31 +4689,40 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
             strokeWidth = 0.5f
         }
 
+        fun drawTableHeader(topY: Float): Float {
+            canvas.drawRect(20f, topY, (pageWidth - 20).toFloat(), topY + 18f, headerBgPaint)
+            canvas.drawText("ID", 25f, topY + 13f, headerTextPaint)
+            canvas.drawText("Material Name", 60f, topY + 13f, headerTextPaint)
+            canvas.drawText("Stock", 320f, topY + 13f, headerTextPaint)
+            canvas.drawText("Unit", 460f, topY + 13f, headerTextPaint)
+            return topY + 18f
+        }
+
+        var y = 60f
+
         fun newPage() {
             pdfDocument.finishPage(page)
             pageNum++
             pageInfo = PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNum).create()
             page = pdfDocument.startPage(pageInfo)
             canvas = page.canvas
+            var newY = 30f
+            canvas.drawText("INFUSION CAFÉ POS — INVENTORY EXPORT (Page $pageNum)", 20f, newY, subtitlePaint)
+            newY += 20f
+            y = drawTableHeader(newY)
         }
 
         canvas.drawText("INFUSION CAFÉ POS — INVENTORY EXPORT", 20f, 30f, titlePaint)
         val timestampStr = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
         canvas.drawText("Generated on: $timestampStr", 20f, 44f, subtitlePaint)
-        var y = 60f
 
         val materials = getRawMaterials()
-        canvas.drawText("INVENTORY MATERIALS", 20f, y, titlePaint)
+        canvas.drawText("INVENTORY MATERIALS (${materials.size} Items)", 20f, y, titlePaint)
         y += 14f
-        canvas.drawRect(20f, y, (pageWidth - 20).toFloat(), y + 18f, headerBgPaint)
-        canvas.drawText("ID", 25f, y + 13f, headerTextPaint)
-        canvas.drawText("Material Name", 60f, y + 13f, headerTextPaint)
-        canvas.drawText("Stock", 320f, y + 13f, headerTextPaint)
-        canvas.drawText("Unit", 460f, y + 13f, headerTextPaint)
-        y += 18f
+        y = drawTableHeader(y)
 
         materials.forEach { m ->
-            if (y > pageHeight - 35) newPage()
+            if (y > pageHeight - 45f) newPage()
             canvas.drawText(m.id.toString(), 25f, y + 12f, bodyPaint)
             canvas.drawText(m.name.take(40), 60f, y + 12f, bodyPaint)
             canvas.drawText(m.stock.toString(), 320f, y + 12f, bodyPaint)
@@ -4149,18 +4778,34 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
             strokeWidth = 0.5f
         }
 
+        fun drawTableHeader(topY: Float): Float {
+            canvas.drawRect(20f, topY, (pageWidth - 20).toFloat(), topY + 18f, headerBgPaint)
+            canvas.drawText("ID", 25f, topY + 13f, headerTextPaint)
+            canvas.drawText("Customer", 55f, topY + 13f, headerTextPaint)
+            canvas.drawText("Date & Time", 145f, topY + 13f, headerTextPaint)
+            canvas.drawText("Items Summary", 260f, topY + 13f, headerTextPaint)
+            canvas.drawText("Total", 440f, topY + 13f, headerTextPaint)
+            canvas.drawText("Method", 500f, topY + 13f, headerTextPaint)
+            return topY + 18f
+        }
+
+        var y = 60f
+
         fun newPage() {
             pdfDocument.finishPage(page)
             pageNum++
             pageInfo = PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNum).create()
             page = pdfDocument.startPage(pageInfo)
             canvas = page.canvas
+            var newY = 30f
+            canvas.drawText("INFUSION CAFÉ POS — SALES EXPORT (Page $pageNum)", 20f, newY, subtitlePaint)
+            newY += 20f
+            y = drawTableHeader(newY)
         }
 
         canvas.drawText("INFUSION CAFÉ POS — SALES & ORDER HISTORY EXPORT", 20f, 30f, titlePaint)
         val timestampStr = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
         canvas.drawText("Generated on: $timestampStr", 20f, 44f, subtitlePaint)
-        var y = 60f
 
         val rawOrders = getOrderHistory()
         val orders = filterOrdersByDateRange(rawOrders, rangeOption, startDateStr, endDateStr)
@@ -4169,7 +4814,7 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
         val totalCard = orders.sumOf { getCardPortion(it) }
         val totalRevenue = orders.sumOf { it.total }
 
-        canvas.drawText("ORDER & SALES HISTORY", 20f, y, titlePaint)
+        canvas.drawText("ORDER & SALES HISTORY (${orders.size} Transactions)", 20f, y, titlePaint)
         y += 16f
 
         val summaryBgPaint = Paint().apply {
@@ -4212,14 +4857,7 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
             style = Paint.Style.FILL
         }
 
-        canvas.drawRect(20f, y, (pageWidth - 20).toFloat(), y + 18f, headerBgPaint)
-        canvas.drawText("ID", 25f, y + 13f, headerTextPaint)
-        canvas.drawText("Customer", 55f, y + 13f, headerTextPaint)
-        canvas.drawText("Date & Time", 145f, y + 13f, headerTextPaint)
-        canvas.drawText("Items Summary", 260f, y + 13f, headerTextPaint)
-        canvas.drawText("Total", 440f, y + 13f, headerTextPaint)
-        canvas.drawText("Method", 500f, y + 13f, headerTextPaint)
-        y += 18f
+        y = drawTableHeader(y)
 
         val groupedByDate = orders.groupBy { extractCalendarDate(it.timestamp) }
             .toSortedMap(compareByDescending { it })
@@ -4235,7 +4873,7 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
             y += 18f
 
             dayOrders.forEach { o ->
-                if (y > pageHeight - 35f) newPage()
+                if (y > pageHeight - 45f) newPage()
                 canvas.drawText(globalOrderCounter++.toString(), 25f, y + 12f, bodyPaint)
                 canvas.drawText(o.customerName.take(12), 55f, y + 12f, bodyPaint)
                 canvas.drawText(o.timestamp.take(17), 145f, y + 12f, bodyPaint)
@@ -4247,7 +4885,7 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
             }
 
             // Daily Subtotal Row
-            if (y > pageHeight - 35f) newPage()
+            if (y > pageHeight - 45f) newPage()
             val dayTotal = dayOrders.sumOf { it.total }
             canvas.drawRect(20f, y, (pageWidth - 20).toFloat(), y + 16f, subtotalBgPaint)
             canvas.drawText("Daily Subtotal ($dateStr):", 260f, y + 12f, boldBodyPaint)
@@ -4275,7 +4913,7 @@ val PosModeOptionSaver = Saver<PosModeOption, String>(
 class MainActivity : ComponentActivity() {
     private lateinit var dbHelper: DatabaseHelper
     private lateinit var prefsManager: AppPreferencesManager
-    private var networkCallback: android.net.ConnectivityManager.NetworkCallback? = null
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -4310,6 +4948,7 @@ class MainActivity : ComponentActivity() {
             var selectedAccent by rememberSaveable(stateSaver = PosAccentOptionSaver) { mutableStateOf(prefsManager.getThemeAccent()) }
             var selectedMode by rememberSaveable(stateSaver = PosModeOptionSaver) { mutableStateOf(prefsManager.getThemeMode()) }
             var customAccentHex by rememberSaveable { mutableStateOf(prefsManager.getCustomAccentColorHex()) }
+            var inFlightThemeUntil by remember { mutableLongStateOf(0L) }
 
             InfusionCafe_POSTheme(accentOption = selectedAccent, modeOption = selectedMode, customAccentHex = customAccentHex) {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -4348,6 +4987,7 @@ class MainActivity : ComponentActivity() {
                                 prefsManager.setCustomAccentColorHex(hex)
                             },
                             onAccentChange = { accent ->
+                                inFlightThemeUntil = System.currentTimeMillis() + 8000L
                                 selectedAccent = accent
                                 prefsManager.saveThemePreferences(accent, selectedMode, uiScale, customAccentHex)
                                 val user = currentUser
@@ -4360,6 +5000,7 @@ class MainActivity : ComponentActivity() {
                             },
                             selectedMode = selectedMode,
                             onModeChange = { mode ->
+                                inFlightThemeUntil = System.currentTimeMillis() + 8000L
                                 selectedMode = mode
                                 prefsManager.saveThemePreferences(selectedAccent, mode, uiScale, customAccentHex)
                                 val user = currentUser
@@ -4369,7 +5010,8 @@ class MainActivity : ComponentActivity() {
                                     prefsManager.saveUserSession(updatedUser)
                                     dbHelper.updateUserTheme(user.id, selectedAccent, mode)
                                 }
-                            }
+                            },
+                            inFlightThemeUntil = inFlightThemeUntil
                         )
                     }
                 }
@@ -4404,7 +5046,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onNewIntent(intent: android.content.Intent) {
+    override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
     }
@@ -4427,21 +5069,31 @@ fun PosSearchBar(
     onQueryChange: (String) -> Unit,
     placeholderText: String,
     uiScale: Float,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    searchBarHeight: androidx.compose.ui.unit.Dp = (36 * uiScale).dp,
+    fontSize: TextUnit = (12.5 * uiScale).sp,
+    onClose: (() -> Unit)? = null
 ) {
-    val searchBarHeight = (48 * uiScale).dp
     val interactionSource = remember { MutableInteractionSource() }
     val shape = CircleShape
+    var hasHadFocus by remember { mutableStateOf(false) }
 
     BasicTextField(
         value = query,
         onValueChange = onQueryChange,
         modifier = modifier
             .height(searchBarHeight)
-            .shadow(elevation = (2 * uiScale).dp, shape = shape),
+            .shadow(elevation = (1 * uiScale).dp, shape = shape)
+            .onFocusChanged { focusState ->
+                if (focusState.isFocused) {
+                    hasHadFocus = true
+                } else if (hasHadFocus && query.isEmpty()) {
+                    onClose?.invoke()
+                }
+            },
         singleLine = true,
         textStyle = TextStyle(
-            fontSize = (15 * uiScale).sp,
+            fontSize = fontSize,
             color = MaterialTheme.colorScheme.onSurface
         ),
         interactionSource = interactionSource,
@@ -4457,7 +5109,7 @@ fun PosSearchBar(
             placeholder = {
                 Text(
                     text = placeholderText,
-                    fontSize = (15 * uiScale).sp,
+                    fontSize = fontSize,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -4468,27 +5120,34 @@ fun PosSearchBar(
                     painter = painterResource(id = R.drawable.sharp_search_24),
                     contentDescription = "Search",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size((20 * uiScale).dp)
+                    modifier = Modifier.size((16 * uiScale).dp)
                 )
             },
             trailingIcon = {
-                if (query.isNotEmpty()) {
+                if (query.isNotEmpty() || onClose != null) {
                     IconButton(
-                        onClick = { onQueryChange("") },
-                        modifier = Modifier.size((28 * uiScale).dp)
+                        onClick = {
+                            if (query.isNotEmpty()) {
+                                onQueryChange("")
+                            }
+                            onClose?.invoke()
+                        },
+                        modifier = Modifier.size((24 * uiScale).dp)
                     ) {
                         Icon(
                             painter = painterResource(id = R.drawable.ic_clear_24),
-                            contentDescription = "Clear search",
+                            contentDescription = if (query.isNotEmpty()) "Clear search" else "Close search",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size((18 * uiScale).dp)
+                            modifier = Modifier.size((16 * uiScale).dp)
                         )
                     }
                 }
             },
             contentPadding = PaddingValues(
-                horizontal = (16 * uiScale).dp,
-                vertical = (8 * uiScale).dp
+                start = (10 * uiScale).dp,
+                end = (8 * uiScale).dp,
+                top = 0.dp,
+                bottom = 0.dp
             ),
             container = {
                 OutlinedTextFieldDefaults.Container(
@@ -4523,10 +5182,10 @@ fun InfusionPosApp(
     onCustomAccentHexChange: (String) -> Unit = {},
     onAccentChange: (PosAccentOption) -> Unit,
     selectedMode: PosModeOption,
-    onModeChange: (PosModeOption) -> Unit
+    onModeChange: (PosModeOption) -> Unit,
+    inFlightThemeUntil: Long = 0L
 ) {
     val context = LocalContext.current
-    val ctx = context
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     val tabHistory = rememberSaveable(saver = androidx.compose.runtime.saveable.listSaver(
         save = { it.toList() },
@@ -4554,10 +5213,12 @@ fun InfusionPosApp(
             addAll(prefsManager.getActiveCart())
         }
     }
-    var productList by remember { mutableStateOf(dbHelper.getAllProducts()) }
+    var productList by remember { mutableStateOf<List<Product>>(emptyList()) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
     var selectedVariantProduct by remember { mutableStateOf<Product?>(null) }
     var showSaveTabDialog by rememberSaveable { mutableStateOf(false) }
     var showExitAppDialog by rememberSaveable { mutableStateOf(false) }
+    var showLogoutConfirmationDialog by rememberSaveable { mutableStateOf(false) }
     var showPayDialog by rememberSaveable { mutableStateOf(false) }
     var customerNameInput by rememberSaveable { mutableStateOf(prefsManager.getActiveCustomerName()) }
     var editingPendingOrderId by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -4570,28 +5231,34 @@ fun InfusionPosApp(
     var testVibrationTriggerCount by remember { mutableIntStateOf(0) }
 
     var lastLocalSaveTimestamp by remember { mutableLongStateOf(0L) }
-    var knownPendingOrderIds by remember { mutableStateOf(dbHelper.getPendingOrders().map { it.id }.toSet()) }
+    var knownPendingOrderIds by remember { mutableStateOf<Set<Int>>(emptySet()) }
 
     LaunchedEffect(refreshTrigger) {
-        val currentPendingOrders = dbHelper.getPendingOrders()
-        val currentIds = currentPendingOrders.map { it.id }.toSet()
-        val timeSinceLocalSave = System.currentTimeMillis() - lastLocalSaveTimestamp
+        withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val prods = dbHelper.getAllProducts()
+            val currentPendingOrders = dbHelper.getPendingOrders()
+            val currentIds = currentPendingOrders.map { it.id }.toSet()
+            val timeSinceLocalSave = System.currentTimeMillis() - lastLocalSaveTimestamp
 
-        if (knownPendingOrderIds.isNotEmpty() && (currentIds - knownPendingOrderIds).isNotEmpty() && timeSinceLocalSave > 3000) {
-            val newOrder = currentPendingOrders.find { it.id in (currentIds - knownPendingOrderIds) }
-            val custName = newOrder?.customerName ?: "Customer"
-            showNotification("🔔 New pending order received for $custName from another device!")
-            if (prefsManager.getSoundEffectsEnabled() && prefsManager.isSoundOnSaveEnabled()) {
-                soundManager.playSound(
-                    prefsManager.getSelectedSoundChoice(),
-                    prefsManager.getCustomSoundUri(),
-                    prefsManager.getSoundVolume(),
-                    true
-                )
-                soundManager.vibrateDevice(300)
+            withContext(kotlinx.coroutines.Dispatchers.Main) {
+                productList = prods
+                if (knownPendingOrderIds.isNotEmpty() && (currentIds - knownPendingOrderIds).isNotEmpty() && timeSinceLocalSave > 3000) {
+                    val newOrder = currentPendingOrders.find { it.id in (currentIds - knownPendingOrderIds) }
+                    val custName = newOrder?.customerName ?: "Customer"
+                    showNotification("🔔 New pending order received for $custName from another device!")
+                    if (prefsManager.getSoundEffectsEnabled() && prefsManager.isSoundOnSaveEnabled()) {
+                        soundManager.playSound(
+                            prefsManager.getSelectedSoundChoice(),
+                            prefsManager.getCustomSoundUri(),
+                            prefsManager.getSoundVolume(),
+                            true
+                        )
+                        soundManager.vibrateDevice(300)
+                    }
+                }
+                knownPendingOrderIds = currentIds
             }
         }
-        knownPendingOrderIds = currentIds
     }
 
     LaunchedEffect(cartItems.toList(), customerNameInput) {
@@ -4722,7 +5389,11 @@ fun InfusionPosApp(
 
         val pReg = com.example.infusion_pos.sync.FirestoreSyncManager.listenToProductsRealtime(storeId) { cloudProducts ->
             scope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                dbHelper.syncProductsFromCloud(cloudProducts)
+                if (cloudProducts.isEmpty() && dbHelper.getAllProducts().isNotEmpty()) {
+                    dbHelper.syncAllSetupToCloud(context)
+                } else {
+                    dbHelper.syncProductsFromCloud(cloudProducts)
+                }
                 withContext(kotlinx.coroutines.Dispatchers.Main) {
                     refreshTrigger++
                 }
@@ -4730,7 +5401,11 @@ fun InfusionPosApp(
         }
         val cReg = com.example.infusion_pos.sync.FirestoreSyncManager.listenToCategoriesRealtime(storeId) { cloudCategories ->
             scope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                dbHelper.syncCategoriesFromCloud(cloudCategories)
+                if (cloudCategories.isEmpty() && dbHelper.getCategories().isNotEmpty()) {
+                    dbHelper.syncAllSetupToCloud(context)
+                } else {
+                    dbHelper.syncCategoriesFromCloud(cloudCategories)
+                }
                 withContext(kotlinx.coroutines.Dispatchers.Main) {
                     refreshTrigger++
                 }
@@ -4746,7 +5421,14 @@ fun InfusionPosApp(
         }
         val oReg = com.example.infusion_pos.sync.FirestoreSyncManager.listenToOrdersRealtime(storeId) { cloudOrders ->
             scope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                dbHelper.syncOrdersFromCloud(cloudOrders)
+                if (cloudOrders.isEmpty() && dbHelper.getOrderHistory().isNotEmpty()) {
+                    dbHelper.syncAllOrderHistoryToFirebase(context)
+                } else {
+                    dbHelper.syncOrdersFromCloud(cloudOrders)
+                    if (dbHelper.getOrderHistory().any { !it.isSynced || it.cloudId.isBlank() }) {
+                        dbHelper.syncAllOrderHistoryToFirebase(context)
+                    }
+                }
                 withContext(kotlinx.coroutines.Dispatchers.Main) {
                     refreshTrigger++
                 }
@@ -4790,7 +5472,7 @@ fun InfusionPosApp(
                         }
                     }
                     val myCloudUser = cloudUsers.find { it.username.equals(currentActiveUser.username, ignoreCase = true) }
-                    if (myCloudUser != null && myCloudUser.themeAccent.isNotBlank()) {
+                    if (myCloudUser != null && System.currentTimeMillis() >= inFlightThemeUntil && myCloudUser.themeAccent.isNotBlank() && myCloudUser.themeMode.isNotBlank()) {
                         val cloudAccent = parsePosAccentOption(myCloudUser.themeAccent)
                         val cloudMode = parsePosModeOption(myCloudUser.themeMode)
                         if (cloudAccent != currentAccentState) {
@@ -4814,10 +5496,6 @@ fun InfusionPosApp(
             bReg.remove()
             uReg.remove()
         }
-    }
-
-    LaunchedEffect(refreshTrigger) {
-        productList = dbHelper.getAllProducts()
     }
 
 
@@ -4940,8 +5618,8 @@ fun InfusionPosApp(
                     "ADD_USER" -> "Add User"
                     "EDIT_USER" -> "Edit User"
                     "PRODUCT_HUB" -> "Product Management"
-                    "CATEGORIES" -> "Category Management"
-                    "PRODUCTS" -> "Product Management"
+                    "CATEGORIES" -> "Categories & Order"
+                    "PRODUCTS" -> "Items & Pricing"
                     "EXPORT" -> "Reports"
                     "AUTO_BACKUP" -> "Automatic Backup"
                     "CLOUD_SYNC" -> "Cloud Sync"
@@ -4955,6 +5633,7 @@ fun InfusionPosApp(
                     "SYSTEM_VIBRATION", "HAPTIC_TRIGGERS" -> "System Vibration"
                     "MULTI_DEVICE_ALERTS" -> "Multi-Device Order Alerts"
                     "ABOUT" -> "About"
+                    "SOFTWARE_UPDATE" -> "Software Update"
                     else -> "Settings"
                 }
             } else {
@@ -4971,6 +5650,11 @@ fun InfusionPosApp(
                 true
             }
             showPayDialog -> {
+                if (editingPendingOrderId != null) {
+                    cartItems.clear()
+                    customerNameInput = ""
+                    editingPendingOrderId = null
+                }
                 showPayDialog = false
                 true
             }
@@ -4989,6 +5673,7 @@ fun InfusionPosApp(
                     "COLOR_PICKER" -> "APPEARANCE"
                     "PRINTER", "CLOUD_SYNC" -> "CONNECTIONS"
                     "CATEGORIES", "PRODUCTS" -> "PRODUCT_HUB"
+                    "SOFTWARE_UPDATE" -> "ABOUT"
                     "PRODUCT_HUB" -> "MAIN"
                     "CONNECTIONS" -> "MAIN"
                     "SOUND_SELECTION", "NOTIFICATION_VIBRATION", "SYSTEM_VIBRATION", "HAPTIC_TRIGGERS", "MULTI_DEVICE_ALERTS" -> "NOTIFICATION_SOUND"
@@ -5159,7 +5844,7 @@ fun InfusionPosApp(
                         Button(
                             onClick = {
                                 scope.launch { drawerState.close() }
-                                onLogout()
+                                showLogoutConfirmationDialog = true
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = PaletteRed),
                             shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
@@ -5178,21 +5863,23 @@ fun InfusionPosApp(
                         modifier = Modifier
                             .fillMaxWidth()
                             .statusBarsPadding()
-                            .padding(top = (4 * uiScale).dp, bottom = (0 * uiScale).dp)
+                            .displayCutoutPadding()
+                            .padding(top = (2 * uiScale).dp, bottom = (0 * uiScale).dp)
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height((56 * uiScale).dp)
-                                .padding(horizontal = (8 * uiScale).dp),
+                                .padding(start = (4 * uiScale).dp, end = (16 * uiScale).dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             val navIconColor = MaterialTheme.colorScheme.onBackground
-                            Box(modifier = Modifier.padding(start = (4 * uiScale).dp)) {
+
+                            Box {
                                 if (showBackInTopBar && !drawerState.isOpen) {
                                     IconButton(
                                         onClick = { popBackNavigation() },
-                                        modifier = Modifier.size((40 * uiScale).dp)
+                                        modifier = Modifier.size((48 * uiScale).dp)
                                     ) {
                                         Icon(
                                             painter = painterResource(id = R.drawable.arrow_back_new),
@@ -5204,7 +5891,7 @@ fun InfusionPosApp(
                                 } else {
                                     IconButton(
                                         onClick = { scope.launch { drawerState.open() } },
-                                        modifier = Modifier.size((40 * uiScale).dp)
+                                        modifier = Modifier.size((48 * uiScale).dp)
                                     ) {
                                         Canvas(modifier = Modifier.size((24 * uiScale).dp)) {
                                             val stroke = (2.2f * uiScale).dp.toPx()
@@ -5218,22 +5905,25 @@ fun InfusionPosApp(
                                 }
                             }
 
-                            Spacer(modifier = Modifier.width((14 * uiScale).dp))
+                            Spacer(modifier = Modifier.width((8 * uiScale).dp))
 
                             Text(
                                 text = topBarTitle,
-                                fontSize = (22 * uiScale).sp,
+                                fontSize = (19 * uiScale).sp,
                                 style = MaterialTheme.typography.titleLarge.copy(
                                     letterSpacing = (-0.25).sp
                                 ),
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onBackground,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(end = (8 * uiScale).dp)
+                                overflow = TextOverflow.Ellipsis
                             )
+
+                            Spacer(modifier = Modifier.weight(1f))
+
+                            if (activeTabName == "Checkout") {
+                                DigitalClockBadge(uiScale = uiScale)
+                            }
 
                             val pendingCount = remember(refreshTrigger) { dbHelper.getPendingOrdersCount() }
                             if (pendingCount > 0) {
@@ -5279,7 +5969,6 @@ fun InfusionPosApp(
                                     shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
                                     contentPadding = PaddingValues(horizontal = (12 * uiScale).dp, vertical = (4 * uiScale).dp),
                                     modifier = Modifier
-                                        .padding(end = (8 * uiScale).dp)
                                         .height((34 * uiScale).dp)
                                 ) {
                                     Text(
@@ -5297,7 +5986,6 @@ fun InfusionPosApp(
                                     shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
                                     contentPadding = PaddingValues(horizontal = (12 * uiScale).dp, vertical = (4 * uiScale).dp),
                                     modifier = Modifier
-                                        .padding(end = (8 * uiScale).dp)
                                         .height((34 * uiScale).dp)
                                 ) {
                                     Text(
@@ -5315,7 +6003,6 @@ fun InfusionPosApp(
                                     shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
                                     contentPadding = PaddingValues(horizontal = (12 * uiScale).dp, vertical = (4 * uiScale).dp),
                                     modifier = Modifier
-                                        .padding(end = (8 * uiScale).dp)
                                         .height((34 * uiScale).dp)
                                 ) {
                                     Text(
@@ -5333,11 +6020,10 @@ fun InfusionPosApp(
                                     shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
                                     contentPadding = PaddingValues(horizontal = (12 * uiScale).dp, vertical = (4 * uiScale).dp),
                                     modifier = Modifier
-                                        .padding(end = (8 * uiScale).dp)
                                         .height((34 * uiScale).dp)
                                 ) {
                                     Text(
-                                        text = "+ Add Product",
+                                        text = "+ Add",
                                         fontSize = (12 * uiScale).sp,
                                         color = Color.White,
                                         fontWeight = FontWeight.Bold,
@@ -5351,7 +6037,6 @@ fun InfusionPosApp(
                                     shape = CircleShape,
                                     contentPadding = PaddingValues(horizontal = (12 * uiScale).dp, vertical = (4 * uiScale).dp),
                                     modifier = Modifier
-                                        .padding(end = (8 * uiScale).dp)
                                         .height((36 * uiScale).dp)
                                 ) {
                                     Row(
@@ -5377,8 +6062,7 @@ fun InfusionPosApp(
                             } else if (activeTabName == "BOM" || activeTabName == "Recipe & Packaging BOM") {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy((6 * uiScale).dp),
-                                    modifier = Modifier.padding(end = (8 * uiScale).dp)
+                                    horizontalArrangement = Arrangement.spacedBy((6 * uiScale).dp)
                                 ) {
                                     OutlinedButton(
                                         onClick = { exportBomTemplateTriggerCount++ },
@@ -5472,13 +6156,17 @@ fun InfusionPosApp(
                     when (activeTabName) {
                         "Checkout" -> {
                             productList = dbHelper.getAllProducts()
+                            val categories = dbHelper.getCategories()
                             PosCheckoutTab(
                                 productList = productList,
+                                categories = categories,
                                 cartItems = cartItems,
                                 uiScale = uiScale,
                                 selectedAccent = selectedAccent,
                                 selectedMode = selectedMode,
                                 enablePastelTileAccents = enablePastelTileAccents,
+                                searchQuery = searchQuery,
+                                onSearchQueryChange = { searchQuery = it },
                                 onAddToCart = { prod ->
                                     if (prod.hotPrice > 0.0 && prod.icedPrice > 0.0) {
                                         selectedVariantProduct = prod
@@ -5977,14 +6665,6 @@ fun InfusionPosApp(
                 .fillMaxWidth(0.92f)
                 .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(24.dp))
                 .clip(RoundedCornerShape(24.dp)),
-            icon = {
-                Icon(
-                    painter = painterResource(id = R.drawable.warning),
-                    contentDescription = "Exit Alert",
-                    tint = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.size((28 * uiScale).dp)
-                )
-            },
             title = {
                 Text(
                     text = "Exit Infusion POS?",
@@ -6018,6 +6698,57 @@ fun InfusionPosApp(
             dismissButton = {
                 OutlinedButton(
                     onClick = { showExitAppDialog = false },
+                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
+                ) {
+                    Text("Cancel", fontSize = (13 * uiScale).sp, fontWeight = FontWeight.Medium)
+                }
+            }
+        )
+    }
+
+    if (showLogoutConfirmationDialog) {
+        AlertDialog(
+            onDismissRequest = { showLogoutConfirmationDialog = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(24.dp),
+            modifier = Modifier
+                .widthIn(max = (400 * uiScale).dp)
+                .fillMaxWidth(0.92f)
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(24.dp))
+                .clip(RoundedCornerShape(24.dp)),
+            title = {
+                Text(
+                    text = "Log Out",
+                    fontSize = (18 * uiScale).sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            },
+            text = {
+                Text(
+                    text = "Are you sure you want to log out of your account?",
+                    fontSize = (13.5 * uiScale).sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showLogoutConfirmationDialog = false
+                        onLogout()
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = PaletteRed,
+                        contentColor = Color.White
+                    ),
+                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
+                ) {
+                    Text("Logout", fontSize = (13 * uiScale).sp, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                OutlinedButton(
+                    onClick = { showLogoutConfirmationDialog = false },
                     shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
                 ) {
                     Text("Cancel", fontSize = (13 * uiScale).sp, fontWeight = FontWeight.Medium)
@@ -6129,12 +6860,8 @@ fun InfusionPosApp(
         var selectedPaymentMethod by rememberSaveable { mutableStateOf("Cash") }
         var orderType by rememberSaveable { mutableStateOf("Dine-in") }
 
-        val customerNameFocusRequester = remember { FocusRequester() }
         var customerNameTfv by remember {
             mutableStateOf(TextFieldValue(customerNameInput, selection = TextRange(0, customerNameInput.length)))
-        }
-        LaunchedEffect(Unit) {
-            customerNameFocusRequester.requestFocus()
         }
 
         var isSeniorDiscountApplied by rememberSaveable { mutableStateOf(false) }
@@ -6209,7 +6936,7 @@ fun InfusionPosApp(
                         singleLine = true,
                         shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
                         textStyle = TextStyle(fontSize = (13 * uiScale).sp),
-                        modifier = Modifier.fillMaxWidth().focusRequester(customerNameFocusRequester)
+                        modifier = Modifier.fillMaxWidth()
                     )
 
                     Text("Dining Option:", fontSize = (11.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
@@ -6675,8 +7402,17 @@ fun InfusionPosApp(
             }
         }
 
+        val dismissPayDialog = {
+            if (editingPendingOrderId != null) {
+                cartItems.clear()
+                customerNameInput = ""
+                editingPendingOrderId = null
+            }
+            showPayDialog = false
+        }
+
         AlertDialog(
-            onDismissRequest = { showPayDialog = false },
+            onDismissRequest = { dismissPayDialog() },
             properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
             containerColor = MaterialTheme.colorScheme.surface,
             shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
@@ -6779,14 +7515,14 @@ fun InfusionPosApp(
                         containerColor = MaterialTheme.colorScheme.primary,
                         disabledContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
                     ),
-                    shape = RoundedCornerShape(6.dp),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                    contentPadding = PaddingValues(horizontal = 24.dp, vertical = 10.dp)
                 ) {
                     Text("Confirm & Pay", fontSize = (13.5 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showPayDialog = false }) {
+                TextButton(onClick = { dismissPayDialog() }) {
                     Text("Cancel", fontSize = (13 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -6808,7 +7544,16 @@ fun InventoryItemsTab(
     val context = LocalContext.current
     val ctx = context
     var rawMaterials by remember { mutableStateOf(dbHelper.getRawMaterials()) }
-    LaunchedEffect(refreshTrigger) { rawMaterials = dbHelper.getRawMaterials() }
+    LaunchedEffect(refreshTrigger) {
+        withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val mats = dbHelper.getRawMaterials()
+            withContext(kotlinx.coroutines.Dispatchers.Main) {
+                if (mats != rawMaterials) {
+                    rawMaterials = mats
+                }
+            }
+        }
+    }
     var showAddMaterialDialog by rememberSaveable { mutableStateOf(false) }
     var showEditMaterialDialog by remember { mutableStateOf<RawMaterialItem?>(null) }
     var showRestockMaterial by remember { mutableStateOf<RawMaterialItem?>(null) }
@@ -6899,8 +7644,18 @@ fun InventoryItemsTab(
             modifier = Modifier.fillMaxSize().clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
         ) {
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                val isWidescreen = maxWidth >= 940.dp
-                val contentWidth = if (isWidescreen) maxWidth else (1020 * uiScale).dp
+                val isWidescreen = maxWidth >= 880.dp
+                val isPortraitInventory = maxWidth < 800.dp
+                val contentWidth = if (isWidescreen) maxWidth else (960 * uiScale).dp
+                val inventoryCategoryScrollState = rememberScrollState()
+                var isInventorySearchExpanded by remember { mutableStateOf(false) }
+
+                LaunchedEffect(inventoryCategoryScrollState.isScrollInProgress) {
+                    if (inventoryCategoryScrollState.isScrollInProgress && isInventorySearchExpanded) {
+                        inventorySearchQuery = ""
+                        isInventorySearchExpanded = false
+                    }
+                }
 
                 Column(
                     modifier = Modifier
@@ -6908,45 +7663,111 @@ fun InventoryItemsTab(
                         .padding(horizontal = (12 * uiScale).dp, vertical = (10 * uiScale).dp),
                     verticalArrangement = Arrangement.spacedBy((10 * uiScale).dp)
                 ) {
-                    // Search Input Bar
-                    PosSearchBar(
-                        query = inventorySearchQuery,
-                        onQueryChange = { inventorySearchQuery = it },
-                        placeholderText = "Search SKU, item name, or category...",
-                        uiScale = uiScale,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    // Full-Width Category Filter Pill Row
+                    // Full-Width Category Filter Pill Row with Static Pinned Search Bar
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp),
+                            .padding(bottom = (4 * uiScale).dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        filterPillOptions.forEach { filterOpt ->
-                            val isSelected = selectedInventoryFilter.equals(filterOpt, ignoreCase = true)
-                            FilterChip(
-                                selected = isSelected,
-                                onClick = { selectedInventoryFilter = filterOpt },
-                                label = {
-                                    Text(
-                                        text = filterOpt,
-                                        fontSize = (11.5 * uiScale).sp,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                        maxLines = 1,
-                                        softWrap = false
+                        if (isPortraitInventory) {
+                            Box(
+                                modifier = Modifier
+                                    .height((36 * uiScale).dp)
+                                    .animateContentSize()
+                            ) {
+                                if (!isInventorySearchExpanded && inventorySearchQuery.isEmpty()) {
+                                    Surface(
+                                        onClick = { isInventorySearchExpanded = true },
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.surfaceVariant,
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                                        shadowElevation = 1.dp,
+                                        modifier = Modifier.size((36 * uiScale).dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                painter = painterResource(id = R.drawable.sharp_search_24),
+                                                contentDescription = "Search",
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size((18 * uiScale).dp)
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    val focusRequester = remember { FocusRequester() }
+                                    LaunchedEffect(Unit) {
+                                        focusRequester.requestFocus()
+                                    }
+                                    PosSearchBar(
+                                        query = inventorySearchQuery,
+                                        onQueryChange = {
+                                            inventorySearchQuery = it
+                                            if (it.isEmpty()) {
+                                                isInventorySearchExpanded = false
+                                            }
+                                        },
+                                        onClose = {
+                                            inventorySearchQuery = ""
+                                            isInventorySearchExpanded = false
+                                        },
+                                        placeholderText = "Search...",
+                                        uiScale = uiScale,
+                                        fontSize = (12 * uiScale).sp,
+                                        modifier = Modifier
+                                            .width((160 * uiScale).dp)
+                                            .focusRequester(focusRequester)
                                     )
-                                },
-                                shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                    selectedLabelColor = Color.White,
-                                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                    labelColor = MaterialTheme.colorScheme.onSurface
-                                )
+                                }
+                            }
+                        } else {
+                            PosSearchBar(
+                                query = inventorySearchQuery,
+                                onQueryChange = { inventorySearchQuery = it },
+                                placeholderText = "Search...",
+                                uiScale = uiScale,
+                                modifier = Modifier.width((220 * uiScale).dp)
                             )
+                        }
+
+                        Spacer(modifier = Modifier.width((8 * uiScale).dp))
+
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .horizontalScroll(inventoryCategoryScrollState),
+                            horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            filterPillOptions.forEach { filterOpt ->
+                                val isSelected = selectedInventoryFilter.equals(filterOpt, ignoreCase = true)
+                                FilterChip(
+                                    selected = isSelected,
+                                    onClick = {
+                                        selectedInventoryFilter = filterOpt
+                                        if (isPortraitInventory && isInventorySearchExpanded) {
+                                            inventorySearchQuery = ""
+                                            isInventorySearchExpanded = false
+                                        }
+                                    },
+                                    label = {
+                                        Text(
+                                            text = filterOpt,
+                                            fontSize = (11.5 * uiScale).sp,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    },
+                                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                        selectedLabelColor = Color.White,
+                                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                        labelColor = MaterialTheme.colorScheme.onSurface
+                                    )
+                                )
+                            }
                         }
                     }
 
@@ -6971,15 +7792,15 @@ fun InventoryItemsTab(
                                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    val m01 = if (isWidescreen) Modifier.weight(0.11f) else Modifier.width((100 * uiScale).dp)
-                                    val m02 = if (isWidescreen) Modifier.weight(0.20f) else Modifier.width((170 * uiScale).dp)
-                                    val m03 = if (isWidescreen) Modifier.weight(0.18f) else Modifier.width((150 * uiScale).dp)
-                                    val m04 = if (isWidescreen) Modifier.weight(0.06f) else Modifier.width((60 * uiScale).dp)
-                                    val m05 = if (isWidescreen) Modifier.weight(0.10f) else Modifier.width((95 * uiScale).dp)
-                                    val m06 = if (isWidescreen) Modifier.weight(0.11f) else Modifier.width((100 * uiScale).dp)
-                                    val m07 = if (isWidescreen) Modifier.weight(0.08f) else Modifier.width((80 * uiScale).dp)
-                                    val m08 = if (isWidescreen) Modifier.weight(0.10f) else Modifier.width((90 * uiScale).dp)
-                                    val m09 = if (isWidescreen) Modifier.weight(0.06f) else Modifier.width((125 * uiScale).dp)
+                                    val m01 = (if (isWidescreen) Modifier.weight(0.09f) else Modifier.width((88 * uiScale).dp)).padding(end = 6.dp)
+                                    val m02 = (if (isWidescreen) Modifier.weight(0.165f) else Modifier.width((160 * uiScale).dp)).padding(end = 8.dp)
+                                    val m03 = (if (isWidescreen) Modifier.weight(0.16f) else Modifier.width((150 * uiScale).dp)).padding(end = 6.dp)
+                                    val m04 = (if (isWidescreen) Modifier.weight(0.055f) else Modifier.width((52 * uiScale).dp)).padding(end = 4.dp)
+                                    val m05 = (if (isWidescreen) Modifier.weight(0.095f) else Modifier.width((95 * uiScale).dp)).padding(end = 6.dp)
+                                    val m06 = (if (isWidescreen) Modifier.weight(0.125f) else Modifier.width((118 * uiScale).dp)).padding(end = 6.dp)
+                                    val m07 = (if (isWidescreen) Modifier.weight(0.08f) else Modifier.width((78 * uiScale).dp)).padding(end = 6.dp)
+                                    val m08 = (if (isWidescreen) Modifier.weight(0.105f) else Modifier.width((95 * uiScale).dp)).padding(end = 4.dp)
+                                    val m09 = if (isWidescreen) Modifier.weight(0.125f) else Modifier.width((100 * uiScale).dp)
 
                                     Text("SKU / Item ID", fontSize = (12.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer, maxLines = 1, softWrap = false, modifier = m01)
                                     Text("Item Name", fontSize = (12.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer, maxLines = 1, softWrap = false, modifier = m02)
@@ -7017,7 +7838,7 @@ fun InventoryItemsTab(
                                         }
                                     }
                                 } else {
-                                    items(displayedMaterials) { mat ->
+                                    items(displayedMaterials, key = { it.id }, contentType = { "material_row" }) { mat ->
                                         val isOutOfStock = mat.stock <= 0.0
                                         val isLowStock = mat.stock <= mat.minStockAlert
 
@@ -7028,18 +7849,18 @@ fun InventoryItemsTab(
                                                     .padding(horizontal = 12.dp, vertical = 8.dp),
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
-                                                val m01 = if (isWidescreen) Modifier.weight(0.11f) else Modifier.width((100 * uiScale).dp)
-                                                val m02 = if (isWidescreen) Modifier.weight(0.20f) else Modifier.width((170 * uiScale).dp)
-                                                val m03 = if (isWidescreen) Modifier.weight(0.18f) else Modifier.width((150 * uiScale).dp)
-                                                val m04 = if (isWidescreen) Modifier.weight(0.06f) else Modifier.width((60 * uiScale).dp)
-                                                val m05 = if (isWidescreen) Modifier.weight(0.10f) else Modifier.width((95 * uiScale).dp)
-                                                val m06 = if (isWidescreen) Modifier.weight(0.11f) else Modifier.width((100 * uiScale).dp)
-                                                val m07 = if (isWidescreen) Modifier.weight(0.08f) else Modifier.width((80 * uiScale).dp)
-                                                val m08 = if (isWidescreen) Modifier.weight(0.10f) else Modifier.width((90 * uiScale).dp)
-                                                val m09 = if (isWidescreen) Modifier.weight(0.06f) else Modifier.width((125 * uiScale).dp)
+                                                val m01 = (if (isWidescreen) Modifier.weight(0.09f) else Modifier.width((88 * uiScale).dp)).padding(end = 6.dp)
+                                                val m02 = (if (isWidescreen) Modifier.weight(0.165f) else Modifier.width((160 * uiScale).dp)).padding(end = 8.dp)
+                                                val m03 = (if (isWidescreen) Modifier.weight(0.16f) else Modifier.width((150 * uiScale).dp)).padding(end = 6.dp)
+                                                val m04 = (if (isWidescreen) Modifier.weight(0.055f) else Modifier.width((52 * uiScale).dp)).padding(end = 4.dp)
+                                                val m05 = (if (isWidescreen) Modifier.weight(0.095f) else Modifier.width((95 * uiScale).dp)).padding(end = 6.dp)
+                                                val m06 = (if (isWidescreen) Modifier.weight(0.125f) else Modifier.width((118 * uiScale).dp)).padding(end = 6.dp)
+                                                val m07 = (if (isWidescreen) Modifier.weight(0.08f) else Modifier.width((78 * uiScale).dp)).padding(end = 6.dp)
+                                                val m08 = (if (isWidescreen) Modifier.weight(0.105f) else Modifier.width((95 * uiScale).dp)).padding(end = 4.dp)
+                                                val m09 = if (isWidescreen) Modifier.weight(0.125f) else Modifier.width((100 * uiScale).dp)
 
                                                 // 1. SKU
-                                                Text(mat.sku, fontSize = (12.5 * uiScale).sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, modifier = m01)
+                                                Text(mat.sku, fontSize = (12.5 * uiScale).sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = m01)
 
                                                 // 2. Item Name
                                                 Text(mat.name, fontSize = (14 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, modifier = m02, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -7047,7 +7868,7 @@ fun InventoryItemsTab(
                                                 // 3. Category Dropdown Selector
                                                 var categoryMenuExpanded by remember { mutableStateOf(false) }
 
-                                                Box(modifier = m03.padding(end = 4.dp)) {
+                                                Box(modifier = m03) {
                                                     Surface(
                                                         color = MaterialTheme.colorScheme.secondaryContainer,
                                                         shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
@@ -7120,7 +7941,7 @@ fun InventoryItemsTab(
                                                 }
 
                                                 // 4. Unit
-                                                Text(mat.unit, fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = m04)
+                                                Text(mat.unit, fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = m04)
 
                                                 // 5. Current Stock
                                                 Text(
@@ -7128,6 +7949,8 @@ fun InventoryItemsTab(
                                                     fontSize = (13.5 * uiScale).sp,
                                                     fontWeight = FontWeight.Bold,
                                                     color = if (isOutOfStock) PaletteRed else if (isLowStock) PaletteAmber else MaterialTheme.colorScheme.onSurface,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
                                                     modifier = m05
                                                 )
 
@@ -7136,6 +7959,8 @@ fun InventoryItemsTab(
                                                     text = "${if (mat.minStockAlert % 1.0 == 0.0) mat.minStockAlert.toInt().toString() else mat.minStockAlert} ${mat.unit}",
                                                     fontSize = (12.5 * uiScale).sp,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
                                                     modifier = m06
                                                 )
 
@@ -7145,6 +7970,8 @@ fun InventoryItemsTab(
                                                     fontSize = (12.5 * uiScale).sp,
                                                     fontWeight = FontWeight.Bold,
                                                     color = MaterialTheme.colorScheme.onSurface,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
                                                     modifier = m07
                                                 )
 
@@ -7168,6 +7995,8 @@ fun InventoryItemsTab(
                                                             fontSize = (11 * uiScale).sp,
                                                             fontWeight = FontWeight.Bold,
                                                             color = statusFg,
+                                                            maxLines = 1,
+                                                            softWrap = false,
                                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                                         )
                                                     }
@@ -7176,10 +8005,10 @@ fun InventoryItemsTab(
                                                 // 9. Quick Actions Column
                                                 Row(
                                                     modifier = m09,
-                                                    horizontalArrangement = Arrangement.Center,
+                                                    horizontalArrangement = Arrangement.spacedBy((2 * uiScale).dp, Alignment.CenterHorizontally),
                                                     verticalAlignment = Alignment.CenterVertically
                                                 ) {
-                                                    IconButton(onClick = { showRestockMaterial = mat }, modifier = Modifier.size((30 * uiScale).dp)) {
+                                                    IconButton(onClick = { showRestockMaterial = mat }, modifier = Modifier.size((28 * uiScale).dp)) {
                                                         Icon(
                                                             painter = painterResource(id = R.drawable.add),
                                                             contentDescription = "Restock",
@@ -7187,7 +8016,7 @@ fun InventoryItemsTab(
                                                             modifier = Modifier.size((18 * uiScale).dp)
                                                         )
                                                     }
-                                                    IconButton(onClick = { showEditMaterialDialog = mat }, modifier = Modifier.size((30 * uiScale).dp)) {
+                                                    IconButton(onClick = { showEditMaterialDialog = mat }, modifier = Modifier.size((28 * uiScale).dp)) {
                                                         Icon(
                                                             painter = painterResource(id = R.drawable.edit),
                                                             contentDescription = "Edit",
@@ -7195,7 +8024,7 @@ fun InventoryItemsTab(
                                                             modifier = Modifier.size((18 * uiScale).dp)
                                                         )
                                                     }
-                                                    IconButton(onClick = { pendingDeleteMaterial = mat; SoundManager(ctx).vibrateDevice() }, modifier = Modifier.size((30 * uiScale).dp)) {
+                                                    IconButton(onClick = { pendingDeleteMaterial = mat; SoundManager(ctx).vibrateDevice() }, modifier = Modifier.size((28 * uiScale).dp)) {
                                                         Icon(
                                                             painter = painterResource(id = R.drawable.delete),
                                                             contentDescription = "Delete",
@@ -7720,14 +8549,24 @@ fun RecipeBOMTab(
     onShowNotification: (String) -> Unit = {},
     onRequestRefresh: () -> Unit = {}
 ) {
-    var recipeBOM by remember(refreshTrigger) { mutableStateOf(dbHelper.getRecipeBOM()) }
-    var rawMaterials by remember(refreshTrigger) { mutableStateOf(dbHelper.getRawMaterials()) }
-    var products by remember(refreshTrigger) { mutableStateOf(dbHelper.getAllProducts()) }
+    var recipeBOM by remember { mutableStateOf(dbHelper.getRecipeBOM()) }
+    var rawMaterials by remember { mutableStateOf(dbHelper.getRawMaterials()) }
+    var products by remember { mutableStateOf(dbHelper.getAllProducts()) }
+    var categories by remember { mutableStateOf(dbHelper.getCategories()) }
 
     LaunchedEffect(refreshTrigger) {
-        recipeBOM = dbHelper.getRecipeBOM()
-        rawMaterials = dbHelper.getRawMaterials()
-        products = dbHelper.getAllProducts()
+        withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val bom = dbHelper.getRecipeBOM()
+            val mats = dbHelper.getRawMaterials()
+            val prods = dbHelper.getAllProducts()
+            val cats = dbHelper.getCategories()
+            withContext(kotlinx.coroutines.Dispatchers.Main) {
+                if (bom != recipeBOM) recipeBOM = bom
+                if (mats != rawMaterials) rawMaterials = mats
+                if (prods != products) products = prods
+                if (cats != categories) categories = cats
+            }
+        }
     }
 
     val unitOptions = remember { listOf("g", "kg", "ml", "L", "pcs", "pack", "box", "can", "bottle", "tbsp", "tsp", "shots", "oz", "scoop", "slice", "serving") }
@@ -7743,25 +8582,34 @@ fun RecipeBOMTab(
     val context = LocalContext.current
     val ctx = context
 
+    val coroutineScope = rememberCoroutineScope()
+
     val importExcelLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri ->
         if (uri != null) {
-            try {
-                val inputStream = context.contentResolver.openInputStream(uri)
-                if (inputStream != null) {
-                    val result = dbHelper.importRecipeBOMFromExcel(inputStream)
-                    recipeBOM = dbHelper.getRecipeBOM()
-                    onRequestRefresh()
-                    if (result.errorMessages.isNotEmpty()) {
-                        importSummaryDialogResult = result
-                    } else {
-                        onShowNotification("Recipe Excel import completed! (${result.importedCount} new, ${result.updatedCount} updated)")
+            coroutineScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                try {
+                    val inputStream = context.contentResolver.openInputStream(uri)
+                    if (inputStream != null) {
+                        val result = dbHelper.importRecipeBOMFromExcel(inputStream)
+                        val updatedBOM = dbHelper.getRecipeBOM()
+                        withContext(kotlinx.coroutines.Dispatchers.Main) {
+                            recipeBOM = updatedBOM
+                            onRequestRefresh()
+                            if (result.errorMessages.isNotEmpty()) {
+                                importSummaryDialogResult = result
+                            } else {
+                                onShowNotification("Recipe Excel import completed! (${result.importedCount} new, ${result.updatedCount} updated)")
+                            }
+                        }
+                    }
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                    withContext(kotlinx.coroutines.Dispatchers.Main) {
+                        onShowNotification("Failed to import Excel: ${e.localizedMessage}")
                     }
                 }
-            } catch (e: Exception) {
-                e.printStackTrace()
-                onShowNotification("Failed to import Excel: ${e.localizedMessage}")
             }
         }
     }
@@ -7770,14 +8618,20 @@ fun RecipeBOMTab(
         contract = ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     ) { uri ->
         if (uri != null) {
-            try {
-                context.contentResolver.openOutputStream(uri)?.use { out ->
-                    val (bomRows, unconfiguredRows) = dbHelper.exportSampleRecipeBOMExcelTemplate(out)
-                    onShowNotification("Recipe Excel exported! ($bomRows saved BOM rows, $unconfiguredRows product starters)")
+            coroutineScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                try {
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        val (bomRows, unconfiguredRows) = dbHelper.exportSampleRecipeBOMExcelTemplate(out)
+                        withContext(kotlinx.coroutines.Dispatchers.Main) {
+                            onShowNotification("Recipe Excel exported! ($bomRows saved BOM rows, $unconfiguredRows product starters)")
+                        }
+                    }
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                    withContext(kotlinx.coroutines.Dispatchers.Main) {
+                        onShowNotification("Failed to save template: ${e.localizedMessage}")
+                    }
                 }
-            } catch (e: Exception) {
-                e.printStackTrace()
-                onShowNotification("Failed to save template: ${e.localizedMessage}")
             }
         }
     }
@@ -7801,12 +8655,17 @@ fun RecipeBOMTab(
 
     var selectedBomFilter by rememberSaveable { mutableStateOf("All") }
 
-    val bomCategories = remember(products) {
-        listOf("All") + (products.map { it.category } + listOf(
-            "Classic Coffee", "Non-Coffee", "Signature Infusions", "Botanical Brews",
-            "All-Day Breakfast", "Pasta Specials", "Mains & Sandwiches", "Savory Snacks",
-            "Add-on Extras", "Pastries", "Souvenirs"
-        )).distinct().filter { it.isNotBlank() }
+    val categoryOrderMap = remember(categories) {
+        categories.associate { it.name.trim().lowercase(Locale.US) to it.sortOrder }
+    }
+
+    val bomCategories = remember(products, categories) {
+        val catsInProducts = (products.map { it.category } + categories.map { it.name }).distinct().filter { it.isNotBlank() }
+        val sortedCats = catsInProducts.sortedWith(
+            compareBy<String> { cat -> categoryOrderMap[cat.trim().lowercase(Locale.US)] ?: 9999 }
+                .thenBy { cat -> cat.lowercase(Locale.US) }
+        )
+        listOf("All") + sortedCats
     }
 
     val filteredProducts = remember(products, recipeBOM, recipeSearchQuery, selectedBomFilter) {
@@ -7824,63 +8683,168 @@ fun RecipeBOMTab(
         res
     }
 
-    val groupedProducts = filteredProducts.groupBy { it.category }.toList()
+    val groupedProducts = remember(filteredProducts, categories) {
+        filteredProducts.groupBy { it.category }
+            .toList()
+            .sortedWith(
+                compareBy<Pair<String, List<Product>>> { entry ->
+                    categoryOrderMap[entry.first.trim().lowercase(Locale.US)] ?: 9999
+                }.thenBy { entry -> entry.first.lowercase(Locale.US) }
+            )
+    }
 
     Column(modifier = Modifier.fillMaxSize().padding(start = (12 * uiScale).dp, end = (12 * uiScale).dp, top = (4 * uiScale).dp, bottom = (12 * uiScale).dp)) {
-        // Search Bar
-        PosSearchBar(
-            query = recipeSearchQuery,
-            onQueryChange = { recipeSearchQuery = it },
-            placeholderText = "Search recipe products or ingredients...",
-            uiScale = uiScale,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = (10 * uiScale).dp)
-        )
+        // Horizontal Pill Filter Row with Inline Search Bar
+        val bomCategoryScrollState = rememberScrollState()
+        val bomCategoryCoroutineScope = rememberCoroutineScope()
+        @Suppress("DEPRECATION")
+        val isPortraitBom = LocalConfiguration.current.screenWidthDp < 800
+        var isBomSearchExpanded by remember { mutableStateOf(false) }
 
-        // Horizontal Pill Filter Row
-        LazyRow(
+        LaunchedEffect(bomCategoryScrollState.isScrollInProgress) {
+            if (bomCategoryScrollState.isScrollInProgress && isBomSearchExpanded) {
+                recipeSearchQuery = ""
+                isBomSearchExpanded = false
+            }
+        }
+
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = (10 * uiScale).dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(horizontal = 4.dp),
+                .padding(start = (4 * uiScale).dp, bottom = (6 * uiScale).dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            items(bomCategories) { cat ->
-                val isSelected = selectedBomFilter.equals(cat, ignoreCase = true)
-                FilterChip(
-                    selected = isSelected,
-                    onClick = {
-                        selectedBomFilter = cat
-                        if (!cat.equals("All", ignoreCase = true)) {
-                            expandedCategories[cat] = true
+            if (isPortraitBom) {
+                Box(
+                    modifier = Modifier
+                        .height((36 * uiScale).dp)
+                        .animateContentSize()
+                ) {
+                    if (!isBomSearchExpanded && recipeSearchQuery.isEmpty()) {
+                        Surface(
+                            onClick = { isBomSearchExpanded = true },
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                            shadowElevation = 1.dp,
+                            modifier = Modifier.size((36 * uiScale).dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.sharp_search_24),
+                                    contentDescription = "Search",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size((18 * uiScale).dp)
+                                )
+                            }
+                        }
+                    } else {
+                        val focusRequester = remember { FocusRequester() }
+                        LaunchedEffect(Unit) {
+                            focusRequester.requestFocus()
+                        }
+                        PosSearchBar(
+                            query = recipeSearchQuery,
+                            onQueryChange = {
+                                recipeSearchQuery = it
+                                if (it.isEmpty()) {
+                                    isBomSearchExpanded = false
+                                }
+                            },
+                            onClose = {
+                                recipeSearchQuery = ""
+                                isBomSearchExpanded = false
+                            },
+                            placeholderText = "Search...",
+                            uiScale = uiScale,
+                            fontSize = (12 * uiScale).sp,
+                            modifier = Modifier
+                                .width((160 * uiScale).dp)
+                                .focusRequester(focusRequester)
+                        )
+                    }
+                }
+            } else {
+                PosSearchBar(
+                    query = recipeSearchQuery,
+                    onQueryChange = { recipeSearchQuery = it },
+                    placeholderText = "Search...",
+                    uiScale = uiScale,
+                    modifier = Modifier.width((220 * uiScale).dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.width((8 * uiScale).dp))
+
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .horizontalScroll(bomCategoryScrollState)
+                    .pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                if (event.type == PointerEventType.Scroll) {
+                                    val changes = event.changes
+                                    for (change in changes) {
+                                        val scrollDelta = change.scrollDelta
+                                        val delta = if (scrollDelta.y != 0f) scrollDelta.y else scrollDelta.x
+                                        if (delta != 0f) {
+                                            bomCategoryCoroutineScope.launch {
+                                                bomCategoryScrollState.scrollBy(delta * 45f)
+                                            }
+                                            change.consume()
+                                        }
+                                    }
+                                }
+                            }
                         }
                     },
-                    label = {
-                        Text(
-                            text = cat,
-                            fontSize = (11.5 * uiScale).sp,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    },
-                    shape = CircleShape,
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primary,
-                        selectedLabelColor = Color.White,
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                        labelColor = MaterialTheme.colorScheme.onSurface
-                    ),
-                    border = null
-                )
+                horizontalArrangement = Arrangement.spacedBy((if (isPortraitBom) 6 else 4).times(uiScale).dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                bomCategories.forEach { cat ->
+                    val isSelected = selectedBomFilter.equals(cat, ignoreCase = true)
+                    FilterChip(
+                        selected = isSelected,
+                        onClick = {
+                            selectedBomFilter = cat
+                            if (!cat.equals("All", ignoreCase = true)) {
+                                expandedCategories[cat] = true
+                            }
+                            if (isPortraitBom && isBomSearchExpanded) {
+                                recipeSearchQuery = ""
+                                isBomSearchExpanded = false
+                            }
+                        },
+                        label = {
+                            Text(
+                                text = if (cat.equals("All", ignoreCase = true)) "All Items" else cat,
+                                fontSize = ((if (isPortraitBom) 15f else 13.5f) * uiScale).sp,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = Color.White,
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            labelColor = MaterialTheme.colorScheme.onSurface
+                        ),
+                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
+                    )
+                }
             }
         }
 
         BoxWithConstraints(modifier = Modifier.fillMaxSize().weight(1f)) {
             val screenWidthDp = maxWidth.value
-            val columns = if (screenWidthDp < 800f) 1 else 3
+            val columns = when {
+                screenWidthDp < 600f -> 1
+                screenWidthDp < 1000f -> 2
+                else -> 3
+            }
 
             if (groupedProducts.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -7895,7 +8859,7 @@ fun RecipeBOMTab(
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy((12 * uiScale).dp)
                 ) {
-                    items(groupedProducts, key = { it.first }) { (categoryName, catProducts) ->
+                    items(groupedProducts, key = { it.first }, contentType = { "recipe_category_card" }) { (categoryName, catProducts) ->
                         val isCatExpanded = expandedCategories[categoryName] ?: recipeSearchQuery.isNotBlank()
                         val catRecipeCount = catProducts.sumOf { prod -> recipeBOM.count { it.productId == prod.id } }
 
@@ -7920,7 +8884,7 @@ fun RecipeBOMTab(
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(
                                             text = categoryName,
-                                            fontSize = (16 * uiScale).sp,
+                                            fontSize = (14 * uiScale).sp,
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.onSurface
                                         )
@@ -8257,7 +9221,7 @@ fun RecipeBOMTab(
                             }
                         } else {
                             LazyColumn(modifier = Modifier.fillMaxSize().padding(4.dp)) {
-                                items(filteredMaterials) { mat ->
+                                items(filteredMaterials, key = { it.id }, contentType = { "select_material_row" }) { mat ->
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -8497,31 +9461,44 @@ fun RecipeBOMTab(
 @Composable
 fun PosCheckoutTab(
     productList: List<Product>,
+    categories: List<CategoryItem> = emptyList(),
     cartItems: MutableList<CartItem>,
     uiScale: Float,
     @Suppress("UNUSED_PARAMETER") selectedAccent: PosAccentOption = PosAccentOption.CLASSIC_DARK,
     selectedMode: PosModeOption = PosModeOption.LIGHT,
     enablePastelTileAccents: Boolean = true,
+    searchQuery: String = "",
+    onSearchQueryChange: (String) -> Unit = {},
     onAddToCart: (Product) -> Unit,
     onClearCart: () -> Unit,
     onSaveTabClick: () -> Unit,
     onPayClick: () -> Unit
 ) {
-    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var localSearchQuery by rememberSaveable { mutableStateOf("") }
+    val effectiveSearchQuery = searchQuery.ifEmpty { localSearchQuery }
     var selectedCategoryShortcut by rememberSaveable { mutableStateOf("All") }
 
-    val categoriesList = remember(productList) {
-        val cats = productList.map { it.category }.distinct()
-        listOf("All") + cats
+    val categoryOrderMap = remember(categories) {
+        categories.associate { it.name.trim().lowercase(Locale.US) to it.sortOrder }
     }
 
-    val filteredProducts = remember(productList, searchQuery, selectedCategoryShortcut) {
-        productList.filter { product ->
-            val matchesSearch = searchQuery.isBlank() ||
-                    product.name.contains(searchQuery, ignoreCase = true) ||
-                    product.category.contains(searchQuery, ignoreCase = true)
+    val categoriesList = remember(productList, categories) {
+        val catsInProducts = productList.map { it.category }.distinct().filter { it.isNotBlank() }
+        val sortedCats = catsInProducts.sortedWith(
+            compareBy<String> { cat -> categoryOrderMap[cat.trim().lowercase(Locale.US)] ?: 9999 }
+                .thenBy { cat -> cat.lowercase(Locale.US) }
+        )
+        listOf("All") + sortedCats
+    }
 
-            val matchesCategory = selectedCategoryShortcut == "All" ||
+    val filteredProducts = remember(productList, effectiveSearchQuery, selectedCategoryShortcut) {
+        productList.filter { product ->
+            val matchesSearch = effectiveSearchQuery.isBlank() ||
+                    product.name.contains(effectiveSearchQuery, ignoreCase = true) ||
+                    product.category.contains(effectiveSearchQuery, ignoreCase = true)
+
+            val matchesCategory = selectedCategoryShortcut.equals("All", ignoreCase = true) ||
+                    selectedCategoryShortcut.equals("All Items", ignoreCase = true) ||
                     product.category.equals(selectedCategoryShortcut, ignoreCase = true)
 
             matchesSearch && matchesCategory
@@ -8531,15 +9508,17 @@ fun PosCheckoutTab(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .padding((8 * uiScale).dp)
+            .padding((2 * uiScale).dp)
     ) {
         val context = LocalContext.current
         val screenWidthDp = maxWidth.value
         val isPortrait = screenWidthDp < 800f
+        val menuPaneWidthDp = if (isPortrait) screenWidthDp else (screenWidthDp * 0.60f)
 
         val categoryColumns = when {
-            screenWidthDp < 600f -> 2
-            screenWidthDp < 900f -> 3
+            menuPaneWidthDp < 320f -> 1
+            menuPaneWidthDp < 720f -> 2
+            menuPaneWidthDp < 1050f -> 3
             else -> 4
         }
 
@@ -8688,7 +9667,7 @@ fun PosCheckoutTab(
                                 }
                             }
 
-                            items(cartItems) { item ->
+                            items(cartItems, key = { "${it.id}_${it.variant}" }, contentType = { "cart_item_row" }) { item ->
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -8812,29 +9791,120 @@ fun PosCheckoutTab(
                         .fillMaxSize()
                         .padding(innerPadding)
                 ) {
-                    PosSearchBar(
-                        query = searchQuery,
-                        onQueryChange = { searchQuery = it },
-                        placeholderText = "Search menu items...",
-                        uiScale = uiScale,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = (6 * uiScale).dp)
-                    )
+                    val categoryScrollState1 = rememberScrollState()
+                    val categoryCoroutineScope1 = rememberCoroutineScope()
+                    var isSearchExpanded by remember { mutableStateOf(false) }
 
-                    // Category Shortcut Chips Row
-                    LazyRow(
+                    LaunchedEffect(categoryScrollState1.isScrollInProgress) {
+                        if (categoryScrollState1.isScrollInProgress && isSearchExpanded) {
+                            localSearchQuery = ""
+                            onSearchQueryChange("")
+                            isSearchExpanded = false
+                        }
+                    }
+
+                    // Category Shortcut Chips Row with Expandable Compact Search Icon Button
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(bottom = (6 * uiScale).dp),
-                        horizontalArrangement = Arrangement.spacedBy((6 * uiScale).dp),
+                            .padding(start = (4 * uiScale).dp, bottom = (6 * uiScale).dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        items(categoriesList) { catName ->
+                        // Compact Search Icon Button (Circle/Oblong when idle, expands on click/query)
+                        Box(
+                            modifier = Modifier
+                                .height((36 * uiScale).dp)
+                                .animateContentSize()
+                        ) {
+                            if (!isSearchExpanded && effectiveSearchQuery.isEmpty()) {
+                                Surface(
+                                    onClick = { isSearchExpanded = true },
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.surfaceVariant,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                                    shadowElevation = 1.dp,
+                                    modifier = Modifier.size((36 * uiScale).dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            painter = painterResource(id = R.drawable.sharp_search_24),
+                                            contentDescription = "Search",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size((18 * uiScale).dp)
+                                        )
+                                    }
+                                }
+                            } else {
+                                val focusRequester = remember { FocusRequester() }
+                                LaunchedEffect(Unit) {
+                                    focusRequester.requestFocus()
+                                }
+                                PosSearchBar(
+                                    query = effectiveSearchQuery,
+                                    onQueryChange = {
+                                        localSearchQuery = it
+                                        onSearchQueryChange(it)
+                                        if (it.isEmpty()) {
+                                            isSearchExpanded = false
+                                        }
+                                    },
+                                    onClose = {
+                                        localSearchQuery = ""
+                                        onSearchQueryChange("")
+                                        isSearchExpanded = false
+                                    },
+                                    placeholderText = "Search...",
+                                    uiScale = uiScale,
+                                    fontSize = (12 * uiScale).sp,
+                                    modifier = Modifier
+                                        .width((160 * uiScale).dp)
+                                        .focusRequester(focusRequester)
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.width((8 * uiScale).dp))
+
+                        // Scrollable Horizontal Category Chips Row
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .horizontalScroll(categoryScrollState1)
+                                .pointerInput(Unit) {
+                                    awaitPointerEventScope {
+                                        while (true) {
+                                            val event = awaitPointerEvent()
+                                            if (event.type == PointerEventType.Scroll) {
+                                                val changes = event.changes
+                                                for (change in changes) {
+                                                    val scrollDelta = change.scrollDelta
+                                                    val delta = if (scrollDelta.y != 0f) scrollDelta.y else scrollDelta.x
+                                                    if (delta != 0f) {
+                                                        categoryCoroutineScope1.launch {
+                                                            categoryScrollState1.scrollBy(delta * 45f)
+                                                        }
+                                                        change.consume()
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                },
+                            horizontalArrangement = Arrangement.spacedBy((6 * uiScale).dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                        categoriesList.forEach { catName ->
                             val isSelected = selectedCategoryShortcut == catName
                             FilterChip(
                                 selected = isSelected,
-                                onClick = { selectedCategoryShortcut = catName },
+                                onClick = {
+                                    selectedCategoryShortcut = catName
+                                    if (isSearchExpanded) {
+                                        localSearchQuery = ""
+                                        onSearchQueryChange("")
+                                        isSearchExpanded = false
+                                    }
+                                },
                                 label = {
                                     Text(
                                         text = if (catName == "All") "All Items" else catName,
@@ -8852,20 +9922,79 @@ fun PosCheckoutTab(
                             )
                         }
                     }
+                    }
 
-                    val groupedMenu = filteredProducts.groupBy { it.category }.toList()
+                    val groupedMenu = remember(filteredProducts, categories) {
+                        filteredProducts.groupBy { it.category }
+                            .entries
+                            .sortedWith(
+                                compareBy<Map.Entry<String, List<Product>>> { entry ->
+                                    categoryOrderMap[entry.key.trim().lowercase(Locale.US)] ?: 9999
+                                }.thenBy { entry -> entry.key.lowercase(Locale.US) }
+                            )
+                            .map { Pair(it.key, it.value) }
+                    }
 
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
-                        verticalArrangement = Arrangement.spacedBy((6 * uiScale).dp)
-                    ) {
-                        items(groupedMenu) { (categoryName, items) ->
-                            val isDark = when (selectedMode) {
-                                PosModeOption.DARK -> true
-                                PosModeOption.LIGHT -> false
-                                PosModeOption.SYSTEM -> isSystemInDarkTheme()
+                    if (groupedMenu.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy((8 * uiScale).dp),
+                                modifier = Modifier.padding(16.dp)
+                            ) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.sharp_search_24),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                                    modifier = Modifier.size((32 * uiScale).dp)
+                                )
+                                Text(
+                                    text = if (effectiveSearchQuery.isNotBlank()) "No products matching \"$effectiveSearchQuery\"" else "No products found in this category",
+                                    fontSize = (13.5 * uiScale).sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center
+                                )
+                                Button(
+                                    onClick = {
+                                        selectedCategoryShortcut = "All"
+                                        localSearchQuery = ""
+                                        onSearchQueryChange("")
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
+                                ) {
+                                    Text("Show All Items", fontSize = (12 * uiScale).sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                }
+                            }
+                        }
+                    } else {
+                        val isDarkMenu = when (selectedMode) {
+                            PosModeOption.DARK -> true
+                            PosModeOption.LIGHT -> false
+                            PosModeOption.SYSTEM -> isSystemInDarkTheme()
+                        }
+                        val portraitTileShape = remember { RoundedCornerShape(16.dp) }
+                        val currentPrimaryAccent = MaterialTheme.colorScheme.primary
+
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f),
+                            verticalArrangement = Arrangement.spacedBy((6 * uiScale).dp)
+                        ) {
+                        items(groupedMenu, key = { it.first }, contentType = { "menu_category_group" }) { (categoryName, items) ->
+                            val tileBgColor = remember(categoryName, isDarkMenu, enablePastelTileAccents, currentPrimaryAccent) {
+                                if (enablePastelTileAccents) {
+                                    getCategoryTilePastelColor(categoryName, currentPrimaryAccent, isDarkMenu)
+                                } else {
+                                    if (isDarkMenu) Color(0xFF2A343A) else Color.White
+                                }
                             }
 
                             Card(
@@ -8894,26 +10023,19 @@ fun PosCheckoutTab(
                                             modifier = Modifier.fillMaxWidth().padding(bottom = (4 * uiScale).dp)
                                         ) {
                                             for (product in row) {
-                                                val tileShape = RoundedCornerShape(16.dp)
-                                                val currentPrimaryAccent = MaterialTheme.colorScheme.primary
-                                                val tileBgColor = if (enablePastelTileAccents) {
-                                                    getCategoryTilePastelColor(categoryName, currentPrimaryAccent, isDark)
-                                                } else {
-                                                    if (isDark) Color(0xFF2A343A) else Color.White
-                                                }
                                                 Box(
                                                     modifier = Modifier
                                                         .weight(1f)
                                                         .height((92 * uiScale).dp)
-                                                        .clip(tileShape)
+                                                        .clip(portraitTileShape)
                                                         .background(
                                                             tileBgColor,
-                                                            tileShape
+                                                            portraitTileShape
                                                         )
                                                         .border(
                                                             1.dp,
                                                             MaterialTheme.colorScheme.outlineVariant,
-                                                            tileShape
+                                                            portraitTileShape
                                                         )
                                                         .clickable {
                                                             onAddToCart(product)
@@ -8934,7 +10056,7 @@ fun PosCheckoutTab(
                                                             overflow = TextOverflow.Ellipsis,
                                                             textAlign = TextAlign.Center,
                                                             lineHeight = (16 * uiScale).sp,
-                                                            color = if (isDark) Color.White else MaterialTheme.colorScheme.onSurface
+                                                            color = if (isDarkMenu) Color.White else MaterialTheme.colorScheme.onSurface
                                                         )
                                                         Spacer(modifier = Modifier.height((2 * uiScale).dp))
                                                         val priceText = if (product.hotPrice > 0 && product.icedPrice > 0) {
@@ -8945,7 +10067,7 @@ fun PosCheckoutTab(
                                                         Text(
                                                             text = priceText,
                                                             fontSize = (11.5 * uiScale).sp,
-                                                            color = if (isDark) Color(0xFFD0DCDD) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            color = if (isDarkMenu) Color(0xFFD0DCDD) else MaterialTheme.colorScheme.onSurfaceVariant,
                                                             fontWeight = FontWeight.Normal,
                                                             maxLines = 1
                                                         )
@@ -8961,6 +10083,7 @@ fun PosCheckoutTab(
                     }
                 }
             }
+        }
         } else {
             Row(modifier = Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy((6 * uiScale).dp)) {
                 Card(
@@ -8992,152 +10115,241 @@ fun PosCheckoutTab(
                                 color = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.weight(1f)
                             )
-                            PosSearchBar(
-                                query = searchQuery,
-                                onQueryChange = { searchQuery = it },
-                                placeholderText = "Search menu items...",
-                                uiScale = uiScale,
-                                modifier = Modifier.weight(1f)
-                            )
                         }
 
-                        // Category Shortcut Chips Row
-                        LazyRow(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = (2 * uiScale).dp),
-                            horizontalArrangement = Arrangement.spacedBy((4 * uiScale).dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            items(categoriesList) { catName ->
-                                val isSelected = selectedCategoryShortcut == catName
-                                FilterChip(
-                                    selected = isSelected,
-                                    onClick = { selectedCategoryShortcut = catName },
-                                    label = {
-                                        Text(
-                                            text = if (catName == "All") "All Items" else catName,
-                                            fontSize = (13.5 * uiScale).sp,
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                                        )
-                                    },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                        selectedLabelColor = Color.White,
-                                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                        labelColor = MaterialTheme.colorScheme.onSurface
-                                    ),
-                                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
-                                )
-                            }
-                        }
+                        Spacer(modifier = Modifier.height((6 * uiScale).dp))
 
-                        Spacer(modifier = Modifier.height((4 * uiScale).dp))
-
-                        val groupedMenu = filteredProducts.groupBy { it.category }.toList()
-
-                        LazyColumn(
+                        // Category Pills Left Sidebar + Product Grid Layout
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(1f),
-                            verticalArrangement = Arrangement.spacedBy((6 * uiScale).dp)
+                            horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp)
                         ) {
-                            items(groupedMenu) { (categoryName, items) ->
-                                val isDark = when (selectedMode) {
+                            val categoryScrollState2 = rememberScrollState()
+
+                            // Left Vertical Category Sidebar
+                            Column(
+                                modifier = Modifier
+                                    .width((160 * uiScale).dp)
+                                    .fillMaxHeight()
+                            ) {
+                                PosSearchBar(
+                                    query = effectiveSearchQuery,
+                                    onQueryChange = {
+                                        localSearchQuery = it
+                                        onSearchQueryChange(it)
+                                    },
+                                    placeholderText = "Search...",
+                                    uiScale = uiScale,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+
+                                Spacer(modifier = Modifier.height((8 * uiScale).dp))
+
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .weight(1f)
+                                        .verticalScroll(categoryScrollState2)
+                                        .padding(end = (2 * uiScale).dp),
+                                    verticalArrangement = Arrangement.spacedBy((7 * uiScale).dp)
+                                ) {
+                                    categoriesList.forEach { catName ->
+                                    val isSelected = selectedCategoryShortcut == catName
+                                    val pillShape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
+                                    val pillBg = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
+                                    val pillBorderColor = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+
+                                    Box(
+                                        contentAlignment = Alignment.CenterStart,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height((34 * uiScale).dp)
+                                            .clip(pillShape)
+                                            .background(pillBg, pillShape)
+                                            .border(1.dp, pillBorderColor, pillShape)
+                                            .clickable { selectedCategoryShortcut = catName }
+                                            .padding(horizontal = (12 * uiScale).dp)
+                                    ) {
+                                        Text(
+                                            text = if (catName == "All") "All Items" else catName,
+                                            fontSize = (12.5 * uiScale).sp,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Vertical Divider
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .width(1.dp)
+                                    .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                            )
+
+                            // Right Product Grid Area
+                            val groupedMenu = remember(filteredProducts, categories) {
+                                filteredProducts.groupBy { it.category }
+                                    .entries
+                                    .sortedWith(
+                                        compareBy<Map.Entry<String, List<Product>>> { entry ->
+                                            categoryOrderMap[entry.key.trim().lowercase(Locale.US)] ?: 9999
+                                        }.thenBy { entry -> entry.key.lowercase(Locale.US) }
+                                    )
+                                    .map { Pair(it.key, it.value) }
+                            }
+
+                            if (groupedMenu.isEmpty()) {
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight(),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy((8 * uiScale).dp),
+                                        modifier = Modifier.padding(16.dp)
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(id = R.drawable.sharp_search_24),
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                                            modifier = Modifier.size((32 * uiScale).dp)
+                                        )
+                                        Text(
+                                            text = if (effectiveSearchQuery.isNotBlank()) "No products matching \"$effectiveSearchQuery\"" else "No products found in this category",
+                                            fontSize = (13.5 * uiScale).sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            textAlign = TextAlign.Center
+                                        )
+                                        Button(
+                                            onClick = {
+                                                selectedCategoryShortcut = "All"
+                                                localSearchQuery = ""
+                                                onSearchQueryChange("")
+                                            },
+                                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
+                                        ) {
+                                            Text("Show All Items", fontSize = (12 * uiScale).sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                        }
+                                    }
+                                }
+                            } else {
+                                val isDarkMenuLandscape = when (selectedMode) {
                                     PosModeOption.DARK -> true
                                     PosModeOption.LIGHT -> false
                                     PosModeOption.SYSTEM -> isSystemInDarkTheme()
                                 }
+                                val landscapeTileShape = remember { RoundedCornerShape(14.dp) }
+                                val currentPrimaryAccentLandscape = MaterialTheme.colorScheme.primary
 
-                                Card(
-                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
-                                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                                LazyColumn(
                                     modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
+                                        .weight(1f)
+                                        .fillMaxHeight(),
+                                    verticalArrangement = Arrangement.spacedBy((6 * uiScale).dp)
                                 ) {
-                                    Column(modifier = Modifier.padding((8 * uiScale).dp)) {
-                                        Text(
-                                            text = categoryName,
-                                            fontSize = (14 * uiScale).sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            modifier = Modifier.padding(start = (8 * uiScale).dp, top = (4 * uiScale).dp, bottom = (4 * uiScale).dp)
-                                        )
-                                        Spacer(modifier = Modifier.height((4 * uiScale).dp))
+                                items(groupedMenu, key = { it.first }, contentType = { "menu_category_group" }) { (categoryName, items) ->
+                                    val tileBgColor = remember(categoryName, isDarkMenuLandscape, enablePastelTileAccents, currentPrimaryAccentLandscape) {
+                                        if (enablePastelTileAccents) {
+                                            getCategoryTilePastelColor(categoryName, currentPrimaryAccentLandscape, isDarkMenuLandscape)
+                                        } else {
+                                            if (isDarkMenuLandscape) Color(0xFF2A343A) else Color.White
+                                        }
+                                    }
 
-                                        val rows = items.chunked(categoryColumns)
-                                        for (row in rows) {
-                                            Row(
-                                                horizontalArrangement = Arrangement.spacedBy((4 * uiScale).dp),
-                                                modifier = Modifier.fillMaxWidth().padding(bottom = (4 * uiScale).dp)
-                                            ) {
-                                                for (product in row) {
-                                                    val tileShape = RoundedCornerShape(14.dp)
-                                                    val currentPrimaryAccent = MaterialTheme.colorScheme.primary
-                                                    val tileBgColor = if (enablePastelTileAccents) {
-                                                        getCategoryTilePastelColor(categoryName, currentPrimaryAccent, isDark)
-                                                    } else {
-                                                        if (isDark) Color(0xFF2A343A) else Color.White
-                                                    }
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .weight(1f)
-                                                            .height((82 * uiScale).dp)
-                                                            .clip(tileShape)
-                                                            .background(
-                                                                tileBgColor,
-                                                                tileShape
-                                                            )
-                                                            .border(
-                                                                1.dp,
-                                                                MaterialTheme.colorScheme.outlineVariant,
-                                                                tileShape
-                                                            )
-                                                            .clickable { onAddToCart(product) }
-                                                            .padding((4 * uiScale).dp),
-                                                        contentAlignment = Alignment.Center
-                                                    ) {
-                                                        Column(
-                                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                                            verticalArrangement = Arrangement.Center,
-                                                            modifier = Modifier.fillMaxSize()
+                                    Card(
+                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
+                                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
+                                    ) {
+                                        Column(modifier = Modifier.padding((8 * uiScale).dp)) {
+                                            Text(
+                                                text = categoryName,
+                                                fontSize = (14 * uiScale).sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier.padding(start = (8 * uiScale).dp, top = (4 * uiScale).dp, bottom = (4 * uiScale).dp)
+                                            )
+                                            Spacer(modifier = Modifier.height((4 * uiScale).dp))
+
+                                            val rows = items.chunked(categoryColumns)
+                                            for (row in rows) {
+                                                Row(
+                                                    horizontalArrangement = Arrangement.spacedBy((4 * uiScale).dp),
+                                                    modifier = Modifier.fillMaxWidth().padding(bottom = (4 * uiScale).dp)
+                                                ) {
+                                                    for (product in row) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .weight(1f)
+                                                                .height((82 * uiScale).dp)
+                                                                .clip(landscapeTileShape)
+                                                                .background(
+                                                                    tileBgColor,
+                                                                    landscapeTileShape
+                                                                )
+                                                                .border(
+                                                                    1.dp,
+                                                                    MaterialTheme.colorScheme.outlineVariant,
+                                                                    landscapeTileShape
+                                                                )
+                                                                .clickable { onAddToCart(product) }
+                                                                .padding((4 * uiScale).dp),
+                                                            contentAlignment = Alignment.Center
                                                         ) {
-                                                            Text(
-                                                                text = product.name,
-                                                                fontWeight = FontWeight.Medium,
-                                                                fontSize = (13.5 * uiScale).sp,
-                                                                maxLines = 2,
-                                                                overflow = TextOverflow.Ellipsis,
-                                                                textAlign = TextAlign.Center,
-                                                                lineHeight = (15 * uiScale).sp,
-                                                                color = if (isDark) Color.White else MaterialTheme.colorScheme.onSurface
-                                                            )
-                                                            Spacer(modifier = Modifier.height((2 * uiScale).dp))
-                                                            if (product.hotPrice > 0 && product.icedPrice > 0) {
+                                                            Column(
+                                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                                verticalArrangement = Arrangement.Center,
+                                                                modifier = Modifier.fillMaxSize()
+                                                            ) {
                                                                 Text(
-                                                                    text = "H:₱${product.hotPrice.toInt()} | I:₱${product.icedPrice.toInt()}",
-                                                                    fontSize = (11 * uiScale).sp,
-                                                                    color = if (isDark) Color(0xFFD0DCDD) else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                                    fontWeight = FontWeight.Normal,
-                                                                    maxLines = 1
+                                                                    text = product.name,
+                                                                    fontWeight = FontWeight.Medium,
+                                                                    fontSize = (13.5 * uiScale).sp,
+                                                                    maxLines = 2,
+                                                                    overflow = TextOverflow.Ellipsis,
+                                                                    textAlign = TextAlign.Center,
+                                                                    lineHeight = (15 * uiScale).sp,
+                                                                    color = if (isDarkMenuLandscape) Color.White else MaterialTheme.colorScheme.onSurface
                                                                 )
-                                                            } else {
-                                                                val singlePrice = if (product.hotPrice > 0) product.hotPrice else product.icedPrice
-                                                                Text(
-                                                                    text = "₱${singlePrice.toInt()}",
-                                                                    fontSize = (11.5 * uiScale).sp,
-                                                                    color = if (isDark) Color(0xFFD0DCDD) else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                                    fontWeight = FontWeight.Normal,
-                                                                    maxLines = 1
-                                                                )
+                                                                Spacer(modifier = Modifier.height((2 * uiScale).dp))
+                                                                if (product.hotPrice > 0 && product.icedPrice > 0) {
+                                                                    Text(
+                                                                        text = "H:₱${product.hotPrice.toInt()} | I:₱${product.icedPrice.toInt()}",
+                                                                        fontSize = (11 * uiScale).sp,
+                                                                        color = if (isDarkMenuLandscape) Color(0xFFD0DCDD) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                                        fontWeight = FontWeight.Normal,
+                                                                        maxLines = 1
+                                                                    )
+                                                                } else {
+                                                                    val singlePrice = if (product.hotPrice > 0) product.hotPrice else product.icedPrice
+                                                                    Text(
+                                                                        text = "₱${singlePrice.toInt()}",
+                                                                        fontSize = (11.5 * uiScale).sp,
+                                                                        color = if (isDarkMenuLandscape) Color(0xFFD0DCDD) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                                        fontWeight = FontWeight.Normal,
+                                                                        maxLines = 1
+                                                                    )
+                                                                }
                                                             }
                                                         }
                                                     }
+                                                    repeat(categoryColumns - row.size) { Spacer(modifier = Modifier.weight(1f)) }
                                                 }
-                                                repeat(categoryColumns - row.size) { Spacer(modifier = Modifier.weight(1f)) }
                                             }
                                         }
                                     }
@@ -9146,6 +10358,7 @@ fun PosCheckoutTab(
                         }
                     }
                 }
+            }
 
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -9189,7 +10402,7 @@ fun PosCheckoutTab(
 
                             Box(modifier = Modifier.fillMaxWidth().weight(1f).padding(vertical = (2 * uiScale).dp)) {
                                 LazyColumn(modifier = Modifier.fillMaxSize()) {
-                                    items(cartItems) { item ->
+                                    items(cartItems, key = { "${it.id}_${it.variant}" }, contentType = { "checkout_cart_item" }) { item ->
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -9384,6 +10597,21 @@ fun parseHistoryOrderItems(summary: String): List<PendingOrderItemDetail> {
     return items
 }
 
+private val CACHED_ORDER_DATE_FORMATS = ThreadLocal.withInitial {
+    listOf(
+        SimpleDateFormat("yyyy-MM-dd hh:mm a", Locale.US),
+        SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US),
+        SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US),
+        SimpleDateFormat("yyyy/MM/dd HH:mm:ss", Locale.US),
+        SimpleDateFormat("yyyy/MM/dd hh:mm a", Locale.US),
+        SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") },
+        SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US)
+    )
+}
+private val CACHED_ORDER_TIME_FORMAT = ThreadLocal.withInitial {
+    SimpleDateFormat("hh:mm a", Locale.US)
+}
+
 fun formatOrderTimeAndElapsed(timestampStr: String, now: Long = System.currentTimeMillis()): Pair<String, String> {
     if (timestampStr.isBlank()) return Pair("", "")
 
@@ -9392,16 +10620,7 @@ fun formatOrderTimeAndElapsed(timestampStr: String, now: Long = System.currentTi
     var parsedDate: Date? = if (epochMillis != null && epochMillis > 0) Date(epochMillis) else null
 
     if (parsedDate == null) {
-        val dateFormats = listOf(
-            SimpleDateFormat("yyyy-MM-dd hh:mm a", Locale.US),
-            SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US),
-            SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US),
-            SimpleDateFormat("yyyy/MM/dd HH:mm:ss", Locale.US),
-            SimpleDateFormat("yyyy/MM/dd hh:mm a", Locale.US),
-            SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") },
-            SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US)
-        )
-
+        val dateFormats = CACHED_ORDER_DATE_FORMATS.get() ?: emptyList()
         val cleanTs = timestampStr.trim()
         for (format in dateFormats) {
             try {
@@ -9418,7 +10637,7 @@ fun formatOrderTimeAndElapsed(timestampStr: String, now: Long = System.currentTi
         return Pair(timestampStr, "")
     }
 
-    val timeFormat = SimpleDateFormat("hh:mm a", Locale.US)
+    val timeFormat = CACHED_ORDER_TIME_FORMAT.get() ?: SimpleDateFormat("hh:mm a", Locale.US)
     val formattedTime = timeFormat.format(parsedDate)
 
     val diffMs = (now - parsedDate.time).coerceAtLeast(0)
@@ -9455,12 +10674,19 @@ fun PendingTabsView(
 ) {
     val context = LocalContext.current
     val ctx = context
-    var pendingOrders by remember { mutableStateOf(dbHelper.getPendingOrders()) }
-    val productList = remember(refreshTrigger) { dbHelper.getAllProducts() }
+    var pendingOrders by remember { mutableStateOf<List<PendingOrder>>(emptyList()) }
+    var productList by remember { mutableStateOf<List<Product>>(emptyList()) }
     var currentTimeMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
     LaunchedEffect(refreshTrigger) {
-        pendingOrders = dbHelper.getPendingOrders()
+        withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val orders = dbHelper.getPendingOrders()
+            val prods = dbHelper.getAllProducts()
+            withContext(kotlinx.coroutines.Dispatchers.Main) {
+                pendingOrders = orders
+                productList = prods
+            }
+        }
     }
 
     LaunchedEffect(Unit) {
@@ -9504,7 +10730,7 @@ fun PendingTabsView(
                     }
                 }
             } else {
-                items(pendingOrders, key = { it.id }) { order ->
+                items(pendingOrders, key = { it.id }, contentType = { "pending_order_card" }) { order ->
                     val orderItems = remember(order) { parsePendingOrderItems(order, productList) }
                     val (formattedTime, elapsedTime) = remember(order.timestamp, currentTimeMillis) { formatOrderTimeAndElapsed(order.timestamp, currentTimeMillis) }
 
@@ -9816,10 +11042,18 @@ fun OrderHistoryView(
     val ctx = context
     val coroutineScope = rememberCoroutineScope()
     val prefsManager = remember { AppPreferencesManager(context) }
-    var historyItems by remember { mutableStateOf(dbHelper.getOrderHistory()) }
-    LaunchedEffect(refreshTrigger) { historyItems = dbHelper.getOrderHistory() }
+    var historyItems by remember { mutableStateOf<List<OrderHistoryItem>>(emptyList()) }
+    LaunchedEffect(refreshTrigger) {
+        withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val orders = dbHelper.getOrderHistory()
+            withContext(kotlinx.coroutines.Dispatchers.Main) {
+                historyItems = orders
+            }
+        }
+    }
 
     var pendingVoidItem by remember { mutableStateOf<OrderHistoryItem?>(null) }
+    var pendingUnvoidItem by remember { mutableStateOf<OrderHistoryItem?>(null) }
     var isClearHistoryPending by rememberSaveable { mutableStateOf(false) }
 
     var adminPasswordInput by rememberSaveable { mutableStateOf("") }
@@ -9833,10 +11067,12 @@ fun OrderHistoryView(
         }
     }
 
+    val todayDefault = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) }
     var selectedHistoryFilter by rememberSaveable { mutableStateOf("Daily (Today)") }
-    var selectedCustomDate by rememberSaveable {
-        mutableStateOf(SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()))
-    }
+    var selectedCustomDate by rememberSaveable { mutableStateOf(todayDefault) }
+    var selectedCustomEndDate by rememberSaveable { mutableStateOf(todayDefault) }
+    var isCustomDateRange by rememberSaveable { mutableStateOf(false) }
+    var showDateRangeDialog by remember { mutableStateOf(false) }
     var filterDropdownExpanded by remember { mutableStateOf(false) }
 
     val filterOptions = listOf(
@@ -9851,11 +11087,17 @@ fun OrderHistoryView(
 
     val monthPrefix = remember { SimpleDateFormat("yyyy-MM", Locale.US).format(Date()) }
 
-    val filteredItems = remember(historyItems, selectedHistoryFilter, selectedCustomDate) {
+    val filteredItems = remember(historyItems, selectedHistoryFilter, selectedCustomDate, selectedCustomEndDate, isCustomDateRange) {
         val raw = when {
             selectedHistoryFilter.startsWith("Daily") || selectedHistoryFilter == "Today" -> dbHelper.filterOrdersByDateRange(historyItems, "Today")
             selectedHistoryFilter.startsWith("Specific Date") -> {
-                if (selectedCustomDate.isNotBlank()) {
+                if (isCustomDateRange) {
+                    val start = selectedCustomDate.ifBlank { todayDefault }
+                    val end = selectedCustomEndDate.ifBlank { start }
+                    val minDate = if (start <= end) start else end
+                    val maxDate = if (start <= end) end else start
+                    dbHelper.filterOrdersByDateRange(historyItems, "Custom", minDate, maxDate)
+                } else if (selectedCustomDate.isNotBlank()) {
                     historyItems.filter { it.timestamp.startsWith(selectedCustomDate) }
                 } else {
                     dbHelper.filterOrdersByDateRange(historyItems, "Today")
@@ -9930,10 +11172,24 @@ fun OrderHistoryView(
         }.toList().sortedByDescending { it.first }
     }
 
-    val filterTitle = remember(selectedHistoryFilter, selectedCustomDate, monthPrefix) {
+    val filterTitle = remember(selectedHistoryFilter, selectedCustomDate, selectedCustomEndDate, isCustomDateRange, monthPrefix) {
         when {
             selectedHistoryFilter.startsWith("Daily") -> "Today’s Sales Overview"
-            selectedHistoryFilter.startsWith("Specific Date") -> "Sales Overview for $selectedCustomDate"
+            selectedHistoryFilter.startsWith("Specific Date") -> {
+                if (isCustomDateRange && selectedCustomDate.isNotBlank() && selectedCustomEndDate.isNotBlank()) {
+                    val minDate = if (selectedCustomDate <= selectedCustomEndDate) selectedCustomDate else selectedCustomEndDate
+                    val maxDate = if (selectedCustomDate <= selectedCustomEndDate) selectedCustomEndDate else selectedCustomDate
+                    if (minDate == maxDate) {
+                        "Sales Overview for $minDate"
+                    } else {
+                        "Sales Overview from $minDate to $maxDate"
+                    }
+                } else {
+                    "Sales Overview for $selectedCustomDate"
+                }
+            }
+            selectedHistoryFilter == "Last 7 Days" -> "Last 7 Days Sales Overview"
+            selectedHistoryFilter == "Last 30 Days" -> "Last 30 Days Sales Overview"
             selectedHistoryFilter == "Monthly" -> "Monthly Sales Overview ($monthPrefix)"
             selectedHistoryFilter == "1 Year" -> "Yearly Sales Overview"
             else -> "All-Time Sales Overview"
@@ -9950,128 +11206,135 @@ fun OrderHistoryView(
         ) {
 
             item(key = "oh_filters_row") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    ExposedDropdownMenuBox(
-                        expanded = filterDropdownExpanded,
-                        onExpandedChange = { filterDropdownExpanded = !filterDropdownExpanded },
-                        modifier = if (isCompact) Modifier.weight(1f) else Modifier.width((230 * uiScale).dp)
+                val filterPillHeight = (48 * uiScale).dp
+                CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides androidx.compose.ui.unit.Dp.Unspecified) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        val dropdownInteractionSource = remember { MutableInteractionSource() }
-                        BasicTextField(
-                            value = selectedHistoryFilter,
-                            onValueChange = {},
-                            readOnly = true,
-                            singleLine = true,
-                            textStyle = TextStyle(
-                                fontSize = (12.5 * uiScale).sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            ),
-                            interactionSource = dropdownInteractionSource,
-                            modifier = Modifier
-                                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable, enabled = true)
-                                .height((46 * uiScale).dp)
-                                .fillMaxWidth()
-                        ) { innerTextField ->
-                            OutlinedTextFieldDefaults.DecorationBox(
-                                value = selectedHistoryFilter,
-                                innerTextField = innerTextField,
-                                enabled = true,
-                                singleLine = true,
-                                visualTransformation = VisualTransformation.None,
-                                interactionSource = dropdownInteractionSource,
-                                placeholder = { Text("Sales Filter", fontSize = (12 * uiScale).sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = filterDropdownExpanded) },
-                                contentPadding = PaddingValues(
-                                    start = (14 * uiScale).dp,
-                                    end = (4 * uiScale).dp,
-                                    top = (2 * uiScale).dp,
-                                    bottom = (2 * uiScale).dp
-                                ),
-                                container = {
-                                    OutlinedTextFieldDefaults.Container(
-                                        enabled = true,
-                                        isError = false,
-                                        interactionSource = dropdownInteractionSource,
-                                        colors = OutlinedTextFieldDefaults.colors(
-                                            focusedBorderColor = MaterialTheme.colorScheme.primary,
-                                            unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-                                            focusedContainerColor = MaterialTheme.colorScheme.surface,
-                                            unfocusedContainerColor = MaterialTheme.colorScheme.surface
-                                        ),
-                                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
-                                    )
-                                }
-                            )
-                        }
-
-                        ExposedDropdownMenu(
+                        ExposedDropdownMenuBox(
                             expanded = filterDropdownExpanded,
-                            onDismissRequest = { filterDropdownExpanded = false }
+                            onExpandedChange = { filterDropdownExpanded = !filterDropdownExpanded },
+                            modifier = if (isCompact) Modifier.weight(1f) else Modifier.width((230 * uiScale).dp)
                         ) {
-                            filterOptions.forEach { opt ->
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            text = opt,
-                                            fontSize = (12.5 * uiScale).sp,
-                                            fontWeight = if (selectedHistoryFilter == opt) FontWeight.Bold else FontWeight.Medium,
-                                            color = MaterialTheme.colorScheme.onSurface
+                            val dropdownInteractionSource = remember { MutableInteractionSource() }
+                            BasicTextField(
+                                value = selectedHistoryFilter,
+                                onValueChange = {},
+                                readOnly = true,
+                                singleLine = true,
+                                textStyle = TextStyle(
+                                    fontSize = (12.5 * uiScale).sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                ),
+                                interactionSource = dropdownInteractionSource,
+                                modifier = Modifier
+                                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable, enabled = true)
+                                    .height(filterPillHeight)
+                                    .fillMaxWidth()
+                            ) { innerTextField ->
+                                OutlinedTextFieldDefaults.DecorationBox(
+                                    value = selectedHistoryFilter,
+                                    innerTextField = innerTextField,
+                                    enabled = true,
+                                    singleLine = true,
+                                    visualTransformation = VisualTransformation.None,
+                                    interactionSource = dropdownInteractionSource,
+                                    placeholder = { Text("Sales Filter", fontSize = (12 * uiScale).sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = filterDropdownExpanded) },
+                                    contentPadding = PaddingValues(
+                                        start = (14 * uiScale).dp,
+                                        end = (4 * uiScale).dp,
+                                        top = (2 * uiScale).dp,
+                                        bottom = (2 * uiScale).dp
+                                    ),
+                                    container = {
+                                        OutlinedTextFieldDefaults.Container(
+                                            enabled = true,
+                                            isError = false,
+                                            interactionSource = dropdownInteractionSource,
+                                            colors = OutlinedTextFieldDefaults.colors(
+                                                focusedBorderColor = MaterialTheme.colorScheme.primary,
+                                                unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+                                                focusedContainerColor = MaterialTheme.colorScheme.surface,
+                                                unfocusedContainerColor = MaterialTheme.colorScheme.surface
+                                            ),
+                                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
                                         )
-                                    },
-                                    onClick = {
-                                        selectedHistoryFilter = opt
-                                        filterDropdownExpanded = false
-                                        if (opt.startsWith("Specific Date")) {
-                                            showDatePicker(context, selectedCustomDate) { pickedDate ->
-                                                selectedCustomDate = pickedDate
-                                            }
-                                        }
                                     }
                                 )
                             }
-                        }
-                    }
 
-                    Surface(
-                        onClick = {
-                            showDatePicker(context, selectedCustomDate) { pickedDate ->
-                                selectedCustomDate = pickedDate
-                                selectedHistoryFilter = "Specific Date"
+                            ExposedDropdownMenu(
+                                expanded = filterDropdownExpanded,
+                                onDismissRequest = { filterDropdownExpanded = false }
+                            ) {
+                                filterOptions.forEach { opt ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = opt,
+                                                fontSize = (12.5 * uiScale).sp,
+                                                fontWeight = if (selectedHistoryFilter == opt) FontWeight.Bold else FontWeight.Medium,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                        },
+                                        onClick = {
+                                            selectedHistoryFilter = opt
+                                            filterDropdownExpanded = false
+                                            if (opt.startsWith("Specific Date")) {
+                                                showDateRangeDialog = true
+                                            }
+                                        }
+                                    )
+                                }
                             }
-                        },
-                        modifier = Modifier
-                            .height((46 * uiScale).dp)
-                            .clip(com.example.infusion_pos.shared.theme.OneUiTokens.PillShape)
-                            .border(
-                                width = 1.dp,
-                                color = if (selectedHistoryFilter.startsWith("Specific Date")) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                                shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
-                            ),
-                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
-                        color = MaterialTheme.colorScheme.surface
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = (12 * uiScale).dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy((6 * uiScale).dp)
+                        }
+
+                        val isDateFilterSelected = selectedHistoryFilter.startsWith("Specific Date")
+                        val datePillLabel = remember(selectedCustomDate, selectedCustomEndDate, isCustomDateRange) {
+                            if (isCustomDateRange && selectedCustomDate.isNotBlank() && selectedCustomEndDate.isNotBlank()) {
+                                val minDate = if (selectedCustomDate <= selectedCustomEndDate) selectedCustomDate else selectedCustomEndDate
+                                val maxDate = if (selectedCustomDate <= selectedCustomEndDate) selectedCustomEndDate else selectedCustomDate
+                                if (minDate == maxDate) minDate else "$minDate → $maxDate"
+                            } else {
+                                selectedCustomDate.ifBlank { "Select Date" }
+                            }
+                        }
+                        Surface(
+                            onClick = { showDateRangeDialog = true },
+                            modifier = Modifier.height(filterPillHeight),
+                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(
+                                width = if (isDateFilterSelected) 1.5.dp else 1.dp,
+                                color = if (isDateFilterSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+                            )
                         ) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.calendar_month),
-                                contentDescription = "Pick Specific Date",
-                                tint = if (selectedHistoryFilter.startsWith("Specific Date")) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size((16 * uiScale).dp)
-                            )
-                            Text(
-                                text = if (selectedCustomDate.isNotBlank()) selectedCustomDate else "Select Date",
-                                fontSize = (12 * uiScale).sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (selectedHistoryFilter.startsWith("Specific Date")) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .padding(horizontal = (16 * uiScale).dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp)
+                            ) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.calendar_month),
+                                    contentDescription = "Pick Specific Date or Range",
+                                    tint = if (isDateFilterSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size((16 * uiScale).dp)
+                                )
+                                Text(
+                                    text = datePillLabel,
+                                    fontSize = (12.5 * uiScale).sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    color = if (isDateFilterSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                )
+                            }
                         }
                     }
                 }
@@ -10245,7 +11508,7 @@ fun OrderHistoryView(
                             }
                         }
 
-                        items(groupRecords, key = { it.id }) { record ->
+                        items(groupRecords, key = { it.id }, contentType = { "order_history_record" }) { record ->
                             val historyOrderItems = remember(record.itemsSummary) { parseHistoryOrderItems(record.itemsSummary) }
 
                             Card(
@@ -10597,6 +11860,21 @@ fun OrderHistoryView(
                                                     ) {
                                                         Text("Void", fontSize = (10.5 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold)
                                                     }
+                                                } else {
+                                                    OutlinedButton(
+                                                        onClick = {
+                                                            pendingUnvoidItem = record
+                                                            adminPasswordInput = ""
+                                                            adminPasswordError = null
+                                                            SoundManager(ctx).vibrateDevice()
+                                                        },
+                                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+                                                        shape = RoundedCornerShape(4.dp),
+                                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                                        modifier = Modifier.height(28.dp)
+                                                    ) {
+                                                        Text("Unvoid", fontSize = (10.5 * uiScale).sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                                                    }
                                                 }
                                             }
                                         }
@@ -10697,6 +11975,89 @@ fun OrderHistoryView(
         )
     }
 
+    pendingUnvoidItem?.let { item ->
+        AlertDialog(
+            onDismissRequest = {
+                pendingUnvoidItem = null
+                adminPasswordInput = ""
+                adminPasswordError = null
+            },
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+            modifier = Modifier.widthIn(min = (280 * uiScale).dp, max = (400 * uiScale).dp).wrapContentHeight().clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape),
+            title = {
+                Text("Admin Password Required", fontSize = (15 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy((8 * uiScale).dp)) {
+                    Text(
+                        text = "Are you sure you want to restore / unvoid Order #${item.id} (${item.customerName} — ₱${String.format(Locale.US, "%.2f", item.total)}) back to active sales?",
+                        fontSize = (13 * uiScale).sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = adminPasswordInput,
+                        onValueChange = {
+                            adminPasswordInput = it
+                            if (adminPasswordError != null) adminPasswordError = null
+                        },
+                        label = { Text("Admin Password") },
+                        leadingIcon = {
+                            Icon(
+                                painter = painterResource(id = R.drawable.lock),
+                                contentDescription = "Lock",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size((18 * uiScale).dp)
+                            )
+                        },
+                        singleLine = true,
+                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (adminPasswordError != null) {
+                        Text(
+                            text = adminPasswordError!!,
+                            fontSize = (11.5 * uiScale).sp,
+                            color = PaletteRed,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (dbHelper.validateAdminPassword(adminPasswordInput)) {
+                            dbHelper.unvoidOrderTransaction(item.id)
+                            historyItems = dbHelper.getOrderHistory()
+                            pendingUnvoidItem = null
+                            adminPasswordInput = ""
+                            adminPasswordError = null
+                            onShowNotification("Order #${item.id} unvoided & restored to active sales!")
+                        } else {
+                            adminPasswordError = "❌ Incorrect Administrator password"
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
+                ) {
+                    Text("Validate & Restore Order", color = Color.White, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    pendingUnvoidItem = null
+                    adminPasswordInput = ""
+                    adminPasswordError = null
+                }) {
+                    Text("Cancel", color = MaterialTheme.colorScheme.onSurface)
+                }
+            }
+        )
+    }
+
     if (isClearHistoryPending) {
         AlertDialog(
             onDismissRequest = {
@@ -10785,6 +12146,378 @@ fun OrderHistoryView(
             }
         )
     }
+
+    if (showDateRangeDialog) {
+        val sdf = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US) }
+        var tempIsRange by remember(showDateRangeDialog) { mutableStateOf(isCustomDateRange) }
+        var tempStartDate by remember(showDateRangeDialog) {
+            mutableStateOf(selectedCustomDate.ifBlank { todayDefault })
+        }
+        var tempEndDate by remember(showDateRangeDialog) {
+            mutableStateOf(selectedCustomEndDate.ifBlank { selectedCustomDate.ifBlank { todayDefault } })
+        }
+
+        val rangeDurationDays = remember(tempStartDate, tempEndDate) {
+            try {
+                val d1 = sdf.parse(tempStartDate)
+                val d2 = sdf.parse(tempEndDate)
+                if (d1 != null && d2 != null) {
+                    val diff = kotlin.math.abs(d2.time - d1.time)
+                    java.util.concurrent.TimeUnit.MILLISECONDS.toDays(diff) + 1L
+                } else 1L
+            } catch (_: Exception) {
+                1L
+            }
+        }
+
+        AlertDialog(
+            onDismissRequest = { showDateRangeDialog = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+            modifier = Modifier
+                .widthIn(min = (300 * uiScale).dp, max = (440 * uiScale).dp)
+                .wrapContentHeight()
+                .clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape),
+            title = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp)
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.calendar_month),
+                        contentDescription = "Calendar",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size((20 * uiScale).dp)
+                    )
+                    Text(
+                        text = "Specific Date / Custom Range",
+                        fontSize = (15.5 * uiScale).sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            },
+            text = {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy((12 * uiScale).dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    // Mode selector chips: Single Date vs Custom Date Range
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        FilterChip(
+                            selected = !tempIsRange,
+                            onClick = {
+                                tempIsRange = false
+                                tempEndDate = tempStartDate
+                            },
+                            label = {
+                                Text(
+                                    text = "Single Date",
+                                    fontSize = (12 * uiScale).sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            },
+                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                selectedLabelColor = Color.White,
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                labelColor = MaterialTheme.colorScheme.onSurface
+                            ),
+                            border = null
+                        )
+
+                        FilterChip(
+                            selected = tempIsRange,
+                            onClick = {
+                                tempIsRange = true
+                                if (tempEndDate.isBlank()) tempEndDate = tempStartDate
+                            },
+                            label = {
+                                Text(
+                                    text = "Custom Range (From - To)",
+                                    fontSize = (12 * uiScale).sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            },
+                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                selectedLabelColor = Color.White,
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                labelColor = MaterialTheme.colorScheme.onSurface
+                            ),
+                            border = null
+                        )
+                    }
+
+                    if (!tempIsRange) {
+                        Surface(
+                            onClick = {
+                                showDatePicker(context, tempStartDate) { picked ->
+                                    tempStartDate = picked
+                                    tempEndDate = picked
+                                }
+                            },
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = (14 * uiScale).dp, vertical = (12 * uiScale).dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column {
+                                    Text(
+                                        text = "Selected Date",
+                                        fontSize = (11 * uiScale).sp,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = tempStartDate,
+                                        fontSize = (14 * uiScale).sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                                Icon(
+                                    painter = painterResource(id = R.drawable.calendar_month),
+                                    contentDescription = "Choose Date",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size((20 * uiScale).dp)
+                                )
+                            }
+                        }
+                    } else {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            // From (Start Date)
+                            Surface(
+                                onClick = {
+                                    showDatePicker(context, tempStartDate) { picked ->
+                                        tempStartDate = picked
+                                        if (tempEndDate < picked) {
+                                            tempEndDate = picked
+                                        }
+                                    }
+                                },
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = (12 * uiScale).dp, vertical = (10 * uiScale).dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column {
+                                        Text(
+                                            text = "From",
+                                            fontSize = (11 * uiScale).sp,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = tempStartDate,
+                                            fontSize = (13 * uiScale).sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1
+                                        )
+                                    }
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.calendar_month),
+                                        contentDescription = "Pick From Date",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size((18 * uiScale).dp)
+                                    )
+                                }
+                            }
+
+                            // To (End Date)
+                            Surface(
+                                onClick = {
+                                    showDatePicker(context, tempEndDate) { picked ->
+                                        tempEndDate = picked
+                                        if (picked < tempStartDate) {
+                                            tempStartDate = picked
+                                        }
+                                    }
+                                },
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = (12 * uiScale).dp, vertical = (10 * uiScale).dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column {
+                                        Text(
+                                            text = "To",
+                                            fontSize = (11 * uiScale).sp,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = tempEndDate,
+                                            fontSize = (13 * uiScale).sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1
+                                        )
+                                    }
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.calendar_month),
+                                        contentDescription = "Pick To Date",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size((18 * uiScale).dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        val minTemp = if (tempStartDate <= tempEndDate) tempStartDate else tempEndDate
+                        val maxTemp = if (tempStartDate <= tempEndDate) tempEndDate else tempStartDate
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "Duration: $rangeDurationDays ${if (rangeDurationDays == 1L) "day" else "days"} ($minTemp to $maxTemp)",
+                                fontSize = (11.5 * uiScale).sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(horizontal = (10 * uiScale).dp, vertical = (6 * uiScale).dp)
+                            )
+                        }
+                    }
+
+                    // Quick duration presets
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy((6 * uiScale).dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                    ) {
+                        val yesterdayStr = remember {
+                            Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -1) }.let { sdf.format(it.time) }
+                        }
+                        val last7StartStr = remember {
+                            Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -6) }.let { sdf.format(it.time) }
+                        }
+                        val last30StartStr = remember {
+                            Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -29) }.let { sdf.format(it.time) }
+                        }
+                        val monthStartStr = remember {
+                            Calendar.getInstance().apply { set(Calendar.DAY_OF_MONTH, 1) }.let { sdf.format(it.time) }
+                        }
+
+                        OutlinedButton(
+                            onClick = {
+                                tempIsRange = false
+                                tempStartDate = todayDefault
+                                tempEndDate = todayDefault
+                            },
+                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                            contentPadding = PaddingValues(horizontal = (10 * uiScale).dp, vertical = 2.dp),
+                            modifier = Modifier.height((30 * uiScale).dp)
+                        ) { Text("Today", fontSize = (11 * uiScale).sp, fontWeight = FontWeight.Bold) }
+
+                        OutlinedButton(
+                            onClick = {
+                                tempIsRange = false
+                                tempStartDate = yesterdayStr
+                                tempEndDate = yesterdayStr
+                            },
+                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                            contentPadding = PaddingValues(horizontal = (10 * uiScale).dp, vertical = 2.dp),
+                            modifier = Modifier.height((30 * uiScale).dp)
+                        ) { Text("Yesterday", fontSize = (11 * uiScale).sp, fontWeight = FontWeight.Bold) }
+
+                        OutlinedButton(
+                            onClick = {
+                                tempIsRange = true
+                                tempStartDate = last7StartStr
+                                tempEndDate = todayDefault
+                            },
+                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                            contentPadding = PaddingValues(horizontal = (10 * uiScale).dp, vertical = 2.dp),
+                            modifier = Modifier.height((30 * uiScale).dp)
+                        ) { Text("Last 7 Days", fontSize = (11 * uiScale).sp, fontWeight = FontWeight.Bold) }
+
+                        OutlinedButton(
+                            onClick = {
+                                tempIsRange = true
+                                tempStartDate = last30StartStr
+                                tempEndDate = todayDefault
+                            },
+                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                            contentPadding = PaddingValues(horizontal = (10 * uiScale).dp, vertical = 2.dp),
+                            modifier = Modifier.height((30 * uiScale).dp)
+                        ) { Text("Last 30 Days", fontSize = (11 * uiScale).sp, fontWeight = FontWeight.Bold) }
+
+                        OutlinedButton(
+                            onClick = {
+                                tempIsRange = true
+                                tempStartDate = monthStartStr
+                                tempEndDate = todayDefault
+                            },
+                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                            contentPadding = PaddingValues(horizontal = (10 * uiScale).dp, vertical = 2.dp),
+                            modifier = Modifier.height((30 * uiScale).dp)
+                        ) { Text("This Month", fontSize = (11 * uiScale).sp, fontWeight = FontWeight.Bold) }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val start = tempStartDate.ifBlank { todayDefault }
+                        val end = tempEndDate.ifBlank { start }
+                        val minDate = if (start <= end) start else end
+                        val maxDate = if (start <= end) end else start
+                        selectedCustomDate = minDate
+                        selectedCustomEndDate = maxDate
+                        isCustomDateRange = tempIsRange && minDate != maxDate
+                        selectedHistoryFilter = "Specific Date"
+                        showDateRangeDialog = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
+                ) {
+                    Text("Apply", color = Color.White, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDateRangeDialog = false }) {
+                    Text("Cancel", color = MaterialTheme.colorScheme.onSurface)
+                }
+            }
+        )
+    }
     }
 }
 
@@ -10837,17 +12570,27 @@ fun SettingsTab(
 ) {
     val context = LocalContext.current
     val ctx = context
+    val coroutineScope = rememberCoroutineScope()
     val prefsManager = remember(context) { AppPreferencesManager(context) }
-    var categories by remember { mutableStateOf(dbHelper.getCategories()) }
-    var products by remember { mutableStateOf(dbHelper.getAllProducts()) }
-    var usersList by remember { mutableStateOf(dbHelper.getAllUsers()) }
+    var categories by remember { mutableStateOf<List<CategoryItem>>(emptyList()) }
+    var products by remember { mutableStateOf<List<Product>>(emptyList()) }
+    var usersList by remember { mutableStateOf<List<User>>(emptyList()) }
 
     LaunchedEffect(refreshTrigger) {
-        categories = dbHelper.getCategories()
-        products = dbHelper.getAllProducts()
-        usersList = dbHelper.getAllUsers()
+        withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val cats = dbHelper.getCategories()
+            val prods = dbHelper.getAllProducts()
+            val users = dbHelper.getAllUsers()
+            withContext(kotlinx.coroutines.Dispatchers.Main) {
+                categories = cats
+                products = prods
+                usersList = users
+            }
+        }
     }
     var editingUser by remember { mutableStateOf<User?>(null) }
+    var syncResultDialogData by remember { mutableStateOf<CloudSyncResultSummary?>(null) }
+    var isManualSyncing by remember { mutableStateOf(false) }
 
     var newUsername by rememberSaveable { mutableStateOf("") }
     var newPassword by rememberSaveable { mutableStateOf("") }
@@ -10906,7 +12649,9 @@ fun SettingsTab(
 
     var isProductManagementExpanded by rememberSaveable { mutableStateOf(false) }
     var isSpecificExportExpanded by rememberSaveable { mutableStateOf(false) }
+    var mainSettingsSearchQuery by rememberSaveable { mutableStateOf("") }
     var productSettingsSearchQuery by rememberSaveable { mutableStateOf("") }
+    var productSettingsCategoryFilter by rememberSaveable { mutableStateOf("All") }
 
     var draggedCategoryId by remember { mutableStateOf<Int?>(null) }
     var totalDragYDp by remember { mutableFloatStateOf(0f) }
@@ -10930,42 +12675,64 @@ fun SettingsTab(
     var exportStartDate by rememberSaveable { mutableStateOf("") }
     var exportEndDate by rememberSaveable { mutableStateOf("") }
 
+    var updateStatusText by rememberSaveable { mutableStateOf<String?>(null) }
+    var isCheckingUpdate by rememberSaveable { mutableStateOf(false) }
+    var isDownloadingUpdate by rememberSaveable { mutableStateOf(false) }
+    var updateDownloadProgress by rememberSaveable { mutableFloatStateOf(0f) }
+    var updateDownloadDetails by rememberSaveable { mutableStateOf<String?>(null) }
+
+    val launchApkInstallerFile: (java.io.File) -> Unit = remember(context) {
+        { apkFile ->
+            try {
+                if (!apkFile.exists() || apkFile.length() <= 0L) {
+                    throw IllegalStateException("Update package file is invalid or empty.")
+                }
+                if (!context.packageManager.canRequestPackageInstalls()) {
+                    try {
+                        val permissionIntent = Intent(
+                            android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                            Uri.parse("package:${context.packageName}")
+                        )
+                        context.startActivity(permissionIntent)
+                    } catch (_: Exception) {
+                        try {
+                            val fallbackIntent = Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS)
+                            context.startActivity(fallbackIntent)
+                        } catch (_: Exception) {}
+                    }
+                    Toast.makeText(context, "⚠️ Please allow 'Install unknown apps' permission then retry.", Toast.LENGTH_LONG).show()
+                } else {
+                    val installUri = FileProvider.getUriForFile(
+                        context,
+                        "${context.packageName}.fileprovider",
+                        apkFile
+                    )
+                    val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                        setDataAndType(installUri, "application/vnd.android.package-archive")
+                        flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK
+                    }
+                    context.startActivity(installIntent)
+                    onShowNotification("Launching package installer for update...")
+                }
+            } catch (e: Exception) {
+                e.printStackTrace()
+                Toast.makeText(context, "❌ Could not open package installer: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
     val pickApkLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri ->
         uri?.let { apkUri ->
             try {
-                if (!context.packageManager.canRequestPackageInstalls()) {
-                    val permissionIntent = Intent(
-                        android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                        Uri.parse("package:${context.packageName}")
-                    )
-                    context.startActivity(permissionIntent)
-                    Toast.makeText(context, "⚠️ Please allow 'Install unknown apps' permission then retry.", Toast.LENGTH_LONG).show()
-                    return@rememberLauncherForActivityResult
-                }
-
-                val installIntent = Intent(Intent.ACTION_VIEW)
-                val installUri = try {
-                    val cacheFile = java.io.File(context.cacheDir, "update.apk")
-                    context.contentResolver.openInputStream(apkUri)?.use { input ->
-                        java.io.FileOutputStream(cacheFile).use { output ->
-                            input.copyTo(output)
-                        }
+                val cacheFile = java.io.File(context.cacheDir, "update.apk")
+                context.contentResolver.openInputStream(apkUri)?.use { input ->
+                    java.io.FileOutputStream(cacheFile).use { output ->
+                        input.copyTo(output)
                     }
-                    FileProvider.getUriForFile(
-                        context,
-                        "${context.packageName}.fileprovider",
-                        cacheFile
-                    )
-                } catch (_: Exception) {
-                    apkUri
                 }
-
-                installIntent.setDataAndType(installUri, "application/vnd.android.package-archive")
-                installIntent.flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK
-                context.startActivity(installIntent)
-                onShowNotification("Launching package installer for update...")
+                launchApkInstallerFile(cacheFile)
             } catch (e: Exception) {
                 e.printStackTrace()
                 Toast.makeText(context, "❌ Could not open package installer: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
@@ -10990,8 +12757,59 @@ fun SettingsTab(
     var printerPaperWidth by rememberSaveable(settingsSubScreen) { mutableStateOf(prefsManager.getPrinterPaperWidth()) }
     var printerAutoFallback by rememberSaveable(settingsSubScreen) { mutableStateOf(prefsManager.isPrinterAutoFallbackEnabled()) }
 
+    var receiptStoreName by rememberSaveable(settingsSubScreen) { mutableStateOf(prefsManager.getReceiptStoreName()) }
+    var receiptStoreAddress by rememberSaveable(settingsSubScreen) { mutableStateOf(prefsManager.getReceiptStoreAddress()) }
+    var receiptFooterNote by rememberSaveable(settingsSubScreen) { mutableStateOf(prefsManager.getReceiptFooterNote()) }
+    var receiptQrEnabled by rememberSaveable(settingsSubScreen) { mutableStateOf(prefsManager.isReceiptQrEnabled()) }
+    var receiptQrData by rememberSaveable(settingsSubScreen) { mutableStateOf(prefsManager.getReceiptQrData()) }
+
     var isPrintingTestReceipt by remember { mutableStateOf(false) }
     var pairedBluetoothDevices by remember { mutableStateOf(com.example.infusion_pos.printer.DualReceiptPrinterService.getPairedBluetoothDevices(context)) }
+
+    val bluetoothPermissionLauncher = rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()
+    ) { permissions ->
+        val granted = permissions.values.all { it }
+        if (granted) {
+            pairedBluetoothDevices = com.example.infusion_pos.printer.DualReceiptPrinterService.getPairedBluetoothDevices(context)
+            onShowNotification("✅ Bluetooth permission granted. Found ${pairedBluetoothDevices.size} paired device(s).")
+        } else {
+            onShowNotification("⚠️ Bluetooth permission is required to detect thermal printers.")
+        }
+    }
+
+    val requestBluetoothPermissionsIfNeeded: () -> Unit = {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            val hasConnect = androidx.core.content.ContextCompat.checkSelfPermission(
+                context,
+                android.Manifest.permission.BLUETOOTH_CONNECT
+            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+            val hasScan = androidx.core.content.ContextCompat.checkSelfPermission(
+                context,
+                android.Manifest.permission.BLUETOOTH_SCAN
+            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+            if (!hasConnect || !hasScan) {
+                bluetoothPermissionLauncher.launch(
+                    arrayOf(
+                        android.Manifest.permission.BLUETOOTH_CONNECT,
+                        android.Manifest.permission.BLUETOOTH_SCAN
+                    )
+                )
+            } else {
+                pairedBluetoothDevices = com.example.infusion_pos.printer.DualReceiptPrinterService.getPairedBluetoothDevices(context)
+            }
+        } else {
+            pairedBluetoothDevices = com.example.infusion_pos.printer.DualReceiptPrinterService.getPairedBluetoothDevices(context)
+        }
+    }
+
+    LaunchedEffect(settingsSubScreen, printerConnectionType) {
+        if (settingsSubScreen == "PRINTER" && printerConnectionType == "BLUETOOTH") {
+            requestBluetoothPermissionsIfNeeded()
+        }
+    }
 
     var wifiConfigMode by rememberSaveable(settingsSubScreen) { mutableStateOf("SCAN") }
     var isScanningWifiPrinters by remember { mutableStateOf(false) }
@@ -11090,19 +12908,25 @@ fun SettingsTab(
         contract = ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     ) { destinationUri ->
         destinationUri?.let { uri ->
-            try {
-                context.contentResolver.openOutputStream(uri)?.use { out ->
-                    when (pendingExportType) {
-                        "PRODUCTS" -> dbHelper.exportProductsToExcel(out)
-                        "INVENTORY" -> dbHelper.exportInventoryToExcel(out)
-                        "SALES" -> dbHelper.exportOrderHistoryToExcel(out, exportDateRangeOption, exportStartDate, exportEndDate)
-                        else -> dbHelper.exportDatabaseToExcel(out, exportDateRangeOption, exportStartDate, exportEndDate)
+            coroutineScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                try {
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        when (pendingExportType) {
+                            "PRODUCTS" -> dbHelper.exportProductsToExcel(out)
+                            "INVENTORY" -> dbHelper.exportInventoryToExcel(out)
+                            "SALES" -> dbHelper.exportOrderHistoryToExcel(out, exportDateRangeOption, exportStartDate, exportEndDate)
+                            else -> dbHelper.exportDatabaseToExcel(out, exportDateRangeOption, exportStartDate, exportEndDate)
+                        }
+                    }
+                    withContext(kotlinx.coroutines.Dispatchers.Main) {
+                        Toast.makeText(context, "✅ Excel export saved!", Toast.LENGTH_SHORT).show()
+                    }
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                    withContext(kotlinx.coroutines.Dispatchers.Main) {
+                        Toast.makeText(context, "❌ Excel export failed: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
                     }
                 }
-                Toast.makeText(context, "✅ Excel export saved!", Toast.LENGTH_SHORT).show()
-            } catch (e: Exception) {
-                e.printStackTrace()
-                Toast.makeText(context, "❌ Excel export failed: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -11111,19 +12935,25 @@ fun SettingsTab(
         contract = ActivityResultContracts.CreateDocument("application/pdf")
     ) { destinationUri ->
         destinationUri?.let { uri ->
-            try {
-                context.contentResolver.openOutputStream(uri)?.use { out ->
-                    when (pendingExportType) {
-                        "PRODUCTS" -> dbHelper.exportProductsToPdf(out)
-                        "INVENTORY" -> dbHelper.exportInventoryToPdf(out)
-                        "SALES" -> dbHelper.exportOrderHistoryToPdf(out, exportDateRangeOption, exportStartDate, exportEndDate)
-                        else -> dbHelper.exportDatabaseToPdf(out, exportDateRangeOption, exportStartDate, exportEndDate)
+            coroutineScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                try {
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        when (pendingExportType) {
+                            "PRODUCTS" -> dbHelper.exportProductsToPdf(out)
+                            "INVENTORY" -> dbHelper.exportInventoryToPdf(out)
+                            "SALES" -> dbHelper.exportOrderHistoryToPdf(out, exportDateRangeOption, exportStartDate, exportEndDate)
+                            else -> dbHelper.exportDatabaseToPdf(out, exportDateRangeOption, exportStartDate, exportEndDate)
+                        }
+                    }
+                    withContext(kotlinx.coroutines.Dispatchers.Main) {
+                        Toast.makeText(context, "✅ PDF report saved!", Toast.LENGTH_SHORT).show()
+                    }
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                    withContext(kotlinx.coroutines.Dispatchers.Main) {
+                        Toast.makeText(context, "❌ PDF export failed: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
                     }
                 }
-                Toast.makeText(context, "✅ PDF export saved!", Toast.LENGTH_SHORT).show()
-            } catch (e: Exception) {
-                e.printStackTrace()
-                Toast.makeText(context, "❌ PDF export failed: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -11137,27 +12967,7 @@ fun SettingsTab(
                 .padding((16 * uiScale).dp),
             verticalArrangement = Arrangement.spacedBy((16 * uiScale).dp)
         ) {
-            // Header
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = (4 * uiScale).dp)
-            ) {
-                Text(
-                    text = "Receipt Thermal Printer",
-                    fontSize = (22 * uiScale).sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Spacer(modifier = Modifier.height((4 * uiScale).dp))
-                Text(
-                    text = "Configure Wi-Fi / LAN (Port 9100) or Bluetooth SPP thermal receipt printer.",
-                    fontSize = (13 * uiScale).sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            // Card 1: Connection Type Selector & Dynamic Connection Settings Consolidated
+            // Card 1: Connection Type Selector & Readiness Status Pill
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
@@ -11166,12 +12976,58 @@ fun SettingsTab(
                 modifier = Modifier.fillMaxWidth().clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
             ) {
                 Column(modifier = Modifier.padding((16 * uiScale).dp), verticalArrangement = Arrangement.spacedBy((12 * uiScale).dp)) {
-                    Text(
-                        text = "Primary Connection Mode",
-                        fontSize = (15 * uiScale).sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = (8 * uiScale).dp)) {
+                            Text(
+                                text = "Primary Connection Mode",
+                                fontSize = (15 * uiScale).sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(modifier = Modifier.height((2 * uiScale).dp))
+                            Text(
+                                text = "Configure Wi-Fi / LAN (Port 9100) or Bluetooth SPP thermal receipt printer.",
+                                fontSize = (12.5 * uiScale).sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+
+                        val isReady = if (printerConnectionType == "WIFI") printerIpAddress.isNotBlank() else printerBluetoothMac.isNotBlank()
+                        val statusText = if (printerConnectionType == "WIFI") {
+                            if (printerIpAddress.isNotBlank()) "${printerIpAddress}:${printerPortInput}" else "No Printer Selected"
+                        } else {
+                            if (printerBluetoothMac.isNotBlank()) printerBluetoothName.ifBlank { printerBluetoothMac } else "No Printer Selected"
+                        }
+
+                        Surface(
+                            color = if (isReady) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy((4 * uiScale).dp),
+                                modifier = Modifier.padding(horizontal = (10 * uiScale).dp, vertical = (4 * uiScale).dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size((6 * uiScale).dp)
+                                        .background(if (isReady) MaterialTheme.colorScheme.primary else PaletteAmber, CircleShape)
+                                )
+                                Text(
+                                    text = statusText,
+                                    fontSize = (11 * uiScale).sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isReady) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
 
                     Row(
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -11211,7 +13067,7 @@ fun SettingsTab(
                             selected = printerConnectionType == "BLUETOOTH",
                             onClick = {
                                 printerConnectionType = "BLUETOOTH"
-                                pairedBluetoothDevices = com.example.infusion_pos.printer.DualReceiptPrinterService.getPairedBluetoothDevices(context)
+                                requestBluetoothPermissionsIfNeeded()
                             },
                             leadingIcon = {
                                 Icon(
@@ -11357,7 +13213,7 @@ fun SettingsTab(
                                 label = { Text("Printer IP Address", fontSize = (13 * uiScale).sp) },
                                 placeholder = { Text("e.g. 192.168.1.100", fontSize = (13 * uiScale).sp) },
                                 singleLine = true,
-                                shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                                shape = RoundedCornerShape(16.dp),
                                 textStyle = TextStyle(fontSize = (14.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface),
                                 modifier = Modifier.fillMaxWidth()
                             )
@@ -11369,7 +13225,7 @@ fun SettingsTab(
                                 placeholder = { Text("9100", fontSize = (13 * uiScale).sp) },
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                                shape = RoundedCornerShape(16.dp),
                                 textStyle = TextStyle(fontSize = (14.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface),
                                 modifier = Modifier.fillMaxWidth()
                             )
@@ -11390,26 +13246,150 @@ fun SettingsTab(
 
                             TextButton(
                                 onClick = {
-                                    pairedBluetoothDevices = com.example.infusion_pos.printer.DualReceiptPrinterService.getPairedBluetoothDevices(context)
-                                    onShowNotification("Found ${pairedBluetoothDevices.size} paired Bluetooth devices.")
+                                    requestBluetoothPermissionsIfNeeded()
+                                    val hasPermission = com.example.infusion_pos.printer.DualReceiptPrinterService.hasBluetoothPermission(context)
+                                    val isEnabled = com.example.infusion_pos.printer.DualReceiptPrinterService.isBluetoothEnabled(context)
+                                    if (!hasPermission) {
+                                        onShowNotification("⚠️ Bluetooth permission required.")
+                                    } else if (!isEnabled) {
+                                        onShowNotification("⚠️ Bluetooth is turned off.")
+                                    } else {
+                                        onShowNotification("Found ${pairedBluetoothDevices.size} paired Bluetooth device(s).")
+                                    }
                                 }
                             ) {
                                 Text("Refresh List", fontSize = (13 * uiScale).sp, fontWeight = FontWeight.Bold)
                             }
                         }
 
-                        if (pairedBluetoothDevices.isEmpty()) {
+                        val hasBtPermission = com.example.infusion_pos.printer.DualReceiptPrinterService.hasBluetoothPermission(context)
+                        val isBtEnabled = com.example.infusion_pos.printer.DualReceiptPrinterService.isBluetoothEnabled(context)
+
+                        if (!hasBtPermission) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f),
+                                shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+                                modifier = Modifier.fillMaxWidth().padding(vertical = (4 * uiScale).dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding((12 * uiScale).dp),
+                                    verticalArrangement = Arrangement.spacedBy((8 * uiScale).dp)
+                                ) {
+                                    Text(
+                                        text = "🔒 Bluetooth permission is required to detect paired thermal printers on Android 12+.",
+                                        fontSize = (12.5 * uiScale).sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onErrorContainer
+                                    )
+                                    Button(
+                                        onClick = { requestBluetoothPermissionsIfNeeded() },
+                                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
+                                    ) {
+                                        Text("Grant Bluetooth Permission", fontSize = (12.5 * uiScale).sp, color = Color.White)
+                                    }
+                                }
+                            }
+                        } else if (!isBtEnabled) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.5f),
+                                shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+                                modifier = Modifier.fillMaxWidth().padding(vertical = (4 * uiScale).dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding((12 * uiScale).dp),
+                                    verticalArrangement = Arrangement.spacedBy((8 * uiScale).dp)
+                                ) {
+                                    Text(
+                                        text = "📶 Bluetooth is currently turned OFF on your device.",
+                                        fontSize = (12.5 * uiScale).sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onTertiaryContainer
+                                    )
+                                    Button(
+                                        onClick = {
+                                            try {
+                                                val enableBtIntent = Intent(android.bluetooth.BluetoothAdapter.ACTION_REQUEST_ENABLE)
+                                                context.startActivity(enableBtIntent)
+                                            } catch (_: Exception) {
+                                                try {
+                                                    context.startActivity(Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS))
+                                                } catch (e: Exception) {
+                                                    e.printStackTrace()
+                                                }
+                                            }
+                                        },
+                                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary),
+                                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
+                                    ) {
+                                        Text("Turn On Bluetooth", fontSize = (12.5 * uiScale).sp, color = Color.White)
+                                    }
+                                }
+                            }
+                        } else if (pairedBluetoothDevices.isEmpty()) {
                             Surface(
                                 color = MaterialTheme.colorScheme.surfaceVariant,
                                 shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                                modifier = Modifier.fillMaxWidth().padding(vertical = (4 * uiScale).dp)
                             ) {
-                                Text(
-                                    text = "No paired Bluetooth devices found. Please pair your Bluetooth thermal printer in Android Bluetooth Settings first.",
-                                    fontSize = (12.5 * uiScale).sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(12.dp)
-                                )
+                                Column(
+                                    modifier = Modifier.padding((12 * uiScale).dp),
+                                    verticalArrangement = Arrangement.spacedBy((8 * uiScale).dp)
+                                ) {
+                                    Text(
+                                        text = "No paired Bluetooth devices found. Please pair your Bluetooth thermal printer in Android Bluetooth Settings first.",
+                                        fontSize = (12.5 * uiScale).sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+
+                                    Row(horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp)) {
+                                        Button(
+                                            onClick = {
+                                                try {
+                                                    val intent = Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)
+                                                    context.startActivity(intent)
+                                                } catch (e: Exception) {
+                                                    onShowNotification("Could not open Bluetooth settings")
+                                                }
+                                            },
+                                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                                            contentPadding = PaddingValues(horizontal = (12 * uiScale).dp, vertical = (4 * uiScale).dp),
+                                            modifier = Modifier.height((32 * uiScale).dp)
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(id = R.drawable.bluetooth),
+                                                contentDescription = "Bluetooth",
+                                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                modifier = Modifier.size((14 * uiScale).dp)
+                                            )
+                                            Spacer(modifier = Modifier.width((4 * uiScale).dp))
+                                            Text(
+                                                text = "Open Bluetooth Settings",
+                                                fontSize = (12 * uiScale).sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                                            )
+                                        }
+
+                                        OutlinedButton(
+                                            onClick = {
+                                                pairedBluetoothDevices = com.example.infusion_pos.printer.DualReceiptPrinterService.getPairedBluetoothDevices(context)
+                                                onShowNotification("Found ${pairedBluetoothDevices.size} paired Bluetooth devices.")
+                                            },
+                                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                                            contentPadding = PaddingValues(horizontal = (12 * uiScale).dp, vertical = (4 * uiScale).dp),
+                                            modifier = Modifier.height((32 * uiScale).dp)
+                                        ) {
+                                            Text(
+                                                text = "Refresh List",
+                                                fontSize = (12 * uiScale).sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         } else {
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -11454,7 +13434,7 @@ fun SettingsTab(
                 }
             }
 
-            // Card 2: Receipt Paper Format & Behavior (Consolidated Paper Width & Auto-Fallback Toggle)
+            // Card 2: Receipt Paper Format & Behavior
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
@@ -11470,7 +13450,7 @@ fun SettingsTab(
                         color = MaterialTheme.colorScheme.onSurface
                     )
 
-                    // Paper Width Row
+                    // Paper Width Segmented Pill Row
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -11481,19 +13461,45 @@ fun SettingsTab(
                             Text("58mm (32 chars) vs 80mm (48 chars)", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
 
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            FilterChip(
-                                selected = printerPaperWidth == "58mm",
-                                onClick = { printerPaperWidth = "58mm" },
-                                label = { Text("58mm", fontSize = (13 * uiScale).sp, fontWeight = FontWeight.Bold) },
-                                shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
-                            )
-                            FilterChip(
-                                selected = printerPaperWidth == "80mm",
-                                onClick = { printerPaperWidth = "80mm" },
-                                label = { Text("80mm", fontSize = (13 * uiScale).sp, fontWeight = FontWeight.Bold) },
-                                shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
-                            )
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(3.dp),
+                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                val is58 = printerPaperWidth == "58mm"
+                                Surface(
+                                    onClick = { printerPaperWidth = "58mm" },
+                                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                                    color = if (is58) MaterialTheme.colorScheme.primary else Color.Transparent
+                                ) {
+                                    Text(
+                                        text = "58mm",
+                                        fontSize = (12.5 * uiScale).sp,
+                                        fontWeight = if (is58) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (is58) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = (12 * uiScale).dp, vertical = (6 * uiScale).dp)
+                                    )
+                                }
+
+                                val is80 = printerPaperWidth == "80mm"
+                                Surface(
+                                    onClick = { printerPaperWidth = "80mm" },
+                                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                                    color = if (is80) MaterialTheme.colorScheme.primary else Color.Transparent
+                                ) {
+                                    Text(
+                                        text = "80mm",
+                                        fontSize = (12.5 * uiScale).sp,
+                                        fontWeight = if (is80) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (is80) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = (12 * uiScale).dp, vertical = (6 * uiScale).dp)
+                                    )
+                                }
+                            }
                         }
                     }
 
@@ -11518,6 +13524,243 @@ fun SettingsTab(
                 }
             }
 
+            // Card 3: Receipt Layout & Branding
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                modifier = Modifier.fillMaxWidth().clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
+            ) {
+                Column(modifier = Modifier.padding((16 * uiScale).dp), verticalArrangement = Arrangement.spacedBy((12 * uiScale).dp)) {
+                    Text(
+                        text = "Receipt Layout & Branding",
+                        fontSize = (15 * uiScale).sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+
+                    OutlinedTextField(
+                        value = receiptStoreName,
+                        onValueChange = { receiptStoreName = it },
+                        label = { Text("Store Name on Receipt", fontSize = (12.5 * uiScale).sp) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        textStyle = TextStyle(fontSize = (13 * uiScale).sp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    OutlinedTextField(
+                        value = receiptStoreAddress,
+                        onValueChange = { receiptStoreAddress = it },
+                        label = { Text("Store Address / Sub-header", fontSize = (12.5 * uiScale).sp) },
+                        singleLine = false,
+                        minLines = 1,
+                        maxLines = 2,
+                        shape = RoundedCornerShape(16.dp),
+                        textStyle = TextStyle(fontSize = (13 * uiScale).sp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    OutlinedTextField(
+                        value = receiptFooterNote,
+                        onValueChange = { receiptFooterNote = it },
+                        label = { Text("Receipt Footer Note", fontSize = (12.5 * uiScale).sp) },
+                        singleLine = false,
+                        minLines = 2,
+                        maxLines = 3,
+                        shape = RoundedCornerShape(16.dp),
+                        textStyle = TextStyle(fontSize = (13 * uiScale).sp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Print QR Code on Receipt", fontSize = (14 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text("Include scannable QR code for Facebook Page, Website or Feedback", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(
+                            checked = receiptQrEnabled,
+                            onCheckedChange = { receiptQrEnabled = it }
+                        )
+                    }
+
+                    if (receiptQrEnabled) {
+                        OutlinedTextField(
+                            value = receiptQrData,
+                            onValueChange = { receiptQrData = it },
+                            label = { Text("QR Code URL / Page Link", fontSize = (12.5 * uiScale).sp) },
+                            singleLine = true,
+                            shape = RoundedCornerShape(16.dp),
+                            textStyle = TextStyle(fontSize = (13 * uiScale).sp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            }
+
+            // Card 4: Live Thermal Receipt Mini-Preview Card
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                modifier = Modifier.fillMaxWidth().clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
+            ) {
+                Column(
+                    modifier = Modifier.padding((16 * uiScale).dp),
+                    verticalArrangement = Arrangement.spacedBy((10 * uiScale).dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Live Thermal Receipt Preview",
+                            fontSize = (14.5 * uiScale).sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
+                        ) {
+                            Text(
+                                text = if (printerPaperWidth == "58mm") "58mm (32 CPL)" else "80mm (48 CPL)",
+                                fontSize = (11 * uiScale).sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.padding(horizontal = (8 * uiScale).dp, vertical = (3 * uiScale).dp)
+                            )
+                        }
+                    }
+
+                    val maxCpl = if (printerPaperWidth == "58mm") 32 else 48
+                    val dividerLine = "-".repeat(maxCpl)
+
+                    Surface(
+                        color = Color(0xFFF9F9F6),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, Color(0xFFE0E0D0)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding((14 * uiScale).dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy((3 * uiScale).dp)
+                        ) {
+                            Text(
+                                text = receiptStoreName.ifBlank { "Infusion Café" }.take(maxCpl),
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = (13 * uiScale).sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.Black,
+                                textAlign = TextAlign.Center
+                            )
+
+                            if (receiptStoreAddress.isNotBlank()) {
+                                receiptStoreAddress.split("\n").forEach { line ->
+                                    if (line.isNotBlank()) {
+                                        Text(
+                                            text = line.trim().take(maxCpl),
+                                            fontFamily = FontFamily.Monospace,
+                                            fontSize = (11 * uiScale).sp,
+                                            color = Color.DarkGray,
+                                            textAlign = TextAlign.Center
+                                        )
+                                    }
+                                }
+                            }
+
+                            Text(
+                                text = dividerLine,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = (10 * uiScale).sp,
+                                color = Color.Gray,
+                                textAlign = TextAlign.Center
+                            )
+
+                            // Sample Items
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("1x Cafe Latte", fontFamily = FontFamily.Monospace, fontSize = (11 * uiScale).sp, color = Color.Black)
+                                Text("₱120.00", fontFamily = FontFamily.Monospace, fontSize = (11 * uiScale).sp, color = Color.Black)
+                            }
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("1x Croissant", fontFamily = FontFamily.Monospace, fontSize = (11 * uiScale).sp, color = Color.Black)
+                                Text("₱75.00", fontFamily = FontFamily.Monospace, fontSize = (11 * uiScale).sp, color = Color.Black)
+                            }
+
+                            Text(
+                                text = dividerLine,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = (10 * uiScale).sp,
+                                color = Color.Gray,
+                                textAlign = TextAlign.Center
+                            )
+
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("TOTAL:", fontFamily = FontFamily.Monospace, fontSize = (12 * uiScale).sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                                Text("₱195.00", fontFamily = FontFamily.Monospace, fontSize = (12 * uiScale).sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                            }
+
+                            Text(
+                                text = dividerLine,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = (10 * uiScale).sp,
+                                color = Color.Gray,
+                                textAlign = TextAlign.Center
+                            )
+
+                            if (receiptFooterNote.isNotBlank()) {
+                                receiptFooterNote.split("\n").forEach { line ->
+                                    if (line.isNotBlank()) {
+                                        Text(
+                                            text = line.trim().take(maxCpl),
+                                            fontFamily = FontFamily.Monospace,
+                                            fontSize = (11 * uiScale).sp,
+                                            color = Color.DarkGray,
+                                            textAlign = TextAlign.Center
+                                        )
+                                    }
+                                }
+                            }
+
+                            if (receiptQrEnabled && receiptQrData.isNotBlank()) {
+                                Spacer(modifier = Modifier.height((4 * uiScale).dp))
+                                Surface(
+                                    color = Color.LightGray.copy(alpha = 0.4f),
+                                    shape = RoundedCornerShape(4.dp),
+                                    modifier = Modifier.size((48 * uiScale).dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text("[QR]", fontFamily = FontFamily.Monospace, fontSize = (10 * uiScale).sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                                    }
+                                }
+                                Text(
+                                    text = receiptQrData.take(maxCpl),
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = (9.5 * uiScale).sp,
+                                    color = Color.Gray,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             // Action Footer Row
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -11537,6 +13780,13 @@ fun SettingsTab(
                             bluetoothName = printerBluetoothName,
                             paperWidth = printerPaperWidth,
                             autoFallbackEnabled = printerAutoFallback
+                        )
+                        prefsManager.saveReceiptCustomizationConfig(
+                            storeName = receiptStoreName,
+                            storeAddress = receiptStoreAddress,
+                            footerNote = receiptFooterNote,
+                            qrEnabled = receiptQrEnabled,
+                            qrData = receiptQrData
                         )
 
                         printerScope.launch {
@@ -11578,7 +13828,14 @@ fun SettingsTab(
                             paperWidth = printerPaperWidth,
                             autoFallbackEnabled = printerAutoFallback
                         )
-                        onShowNotification("✅ Thermal printer settings saved!")
+                        prefsManager.saveReceiptCustomizationConfig(
+                            storeName = receiptStoreName,
+                            storeAddress = receiptStoreAddress,
+                            footerNote = receiptFooterNote,
+                            qrEnabled = receiptQrEnabled,
+                            qrData = receiptQrData
+                        )
+                        onShowNotification("✅ Thermal printer & receipt customization settings saved!")
                         settingsSubScreen = "CONNECTIONS"
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
@@ -11617,14 +13874,14 @@ fun SettingsTab(
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                         SettingsIconBadge(
                             painter = painterResource(id = R.drawable.lists),
-                            contentDescription = "Category Management",
+                            contentDescription = "Categories & Order",
                             iconColor = MaterialTheme.colorScheme.primary,
                             uiScale = uiScale
                         )
                         Spacer(modifier = Modifier.width((16 * uiScale).dp))
                         Column {
                             Text(
-                                text = "Category Management",
+                                text = "Categories & Order",
                                 fontSize = (15.5 * uiScale).sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface
@@ -11669,14 +13926,14 @@ fun SettingsTab(
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                         SettingsIconBadge(
                             painter = painterResource(id = R.drawable.product_management),
-                            contentDescription = "Product Management",
+                            contentDescription = "Items & Pricing",
                             iconColor = Color(0xFFFB8C00),
                             uiScale = uiScale
                         )
                         Spacer(modifier = Modifier.width((16 * uiScale).dp))
                         Column {
                             Text(
-                                text = "Product Management",
+                                text = "Items & Pricing",
                                 fontSize = (15.5 * uiScale).sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface
@@ -12078,37 +14335,204 @@ fun SettingsTab(
             )
         }
     } else if (settingsSubScreen == "PRODUCTS") {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(start = (16 * uiScale).dp, end = (16 * uiScale).dp, top = (4 * uiScale).dp, bottom = (16 * uiScale).dp)
-        ) {
-            PosSearchBar(
-                query = productSettingsSearchQuery,
-                onQueryChange = { productSettingsSearchQuery = it },
-                placeholderText = "Search products or categories...",
-                uiScale = uiScale,
-                modifier = Modifier.fillMaxWidth()
-            )
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val isPortraitProduct = maxWidth < 800.dp
+            var isProductSearchExpanded by remember { mutableStateOf(false) }
+            val productSettingsCategoryScrollState = rememberScrollState()
+
+            LaunchedEffect(productSettingsCategoryScrollState.isScrollInProgress) {
+                if (productSettingsCategoryScrollState.isScrollInProgress && isProductSearchExpanded) {
+                    productSettingsSearchQuery = ""
+                    isProductSearchExpanded = false
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(start = (16 * uiScale).dp, end = (16 * uiScale).dp, top = (4 * uiScale).dp, bottom = (16 * uiScale).dp)
+            ) {
+                val availableCategoryNames = remember(categories, products) {
+                    val list = mutableListOf("All")
+                    val configuredCats = categories.map { it.name }
+                    val extraCats = products.map { it.category }.distinct()
+                    (configuredCats + extraCats).forEach { cat ->
+                        if (cat.isNotBlank() && !list.contains(cat)) {
+                            list.add(cat)
+                        }
+                    }
+                    list
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = (8 * uiScale).dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (isPortraitProduct) {
+                        Box(
+                            modifier = Modifier
+                                .height((36 * uiScale).dp)
+                                .animateContentSize()
+                        ) {
+                            if (!isProductSearchExpanded && productSettingsSearchQuery.isEmpty()) {
+                                Surface(
+                                    onClick = { isProductSearchExpanded = true },
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.surfaceVariant,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                                    shadowElevation = 1.dp,
+                                    modifier = Modifier.size((36 * uiScale).dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            painter = painterResource(id = R.drawable.sharp_search_24),
+                                            contentDescription = "Search",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size((18 * uiScale).dp)
+                                        )
+                                    }
+                                }
+                            } else {
+                                val focusRequester = remember { FocusRequester() }
+                                LaunchedEffect(Unit) {
+                                    focusRequester.requestFocus()
+                                }
+                                PosSearchBar(
+                                    query = productSettingsSearchQuery,
+                                    onQueryChange = {
+                                        productSettingsSearchQuery = it
+                                        if (it.isEmpty()) {
+                                            isProductSearchExpanded = false
+                                        }
+                                    },
+                                    onClose = {
+                                        productSettingsSearchQuery = ""
+                                        isProductSearchExpanded = false
+                                    },
+                                    placeholderText = "Search...",
+                                    uiScale = uiScale,
+                                    fontSize = (12 * uiScale).sp,
+                                    modifier = Modifier
+                                        .width((160 * uiScale).dp)
+                                        .focusRequester(focusRequester)
+                                )
+                            }
+                        }
+                    } else {
+                        PosSearchBar(
+                            query = productSettingsSearchQuery,
+                            onQueryChange = { productSettingsSearchQuery = it },
+                            placeholderText = "Search...",
+                            uiScale = uiScale,
+                            modifier = Modifier.width((220 * uiScale).dp)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width((8 * uiScale).dp))
+
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .horizontalScroll(productSettingsCategoryScrollState),
+                        horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        availableCategoryNames.forEach { catName ->
+                            val count = if (catName == "All") {
+                                products.size
+                            } else {
+                                products.count { it.category.equals(catName, ignoreCase = true) }
+                            }
+                            val isSel = (productSettingsCategoryFilter == catName)
+                            val labelText = if (catName == "All") "All ($count)" else "$catName ($count)"
+
+                            Surface(
+                                onClick = {
+                                    productSettingsCategoryFilter = catName
+                                    if (isPortraitProduct && isProductSearchExpanded) {
+                                        productSettingsSearchQuery = ""
+                                        isProductSearchExpanded = false
+                                    }
+                                },
+                                shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                                color = if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                                border = BorderStroke(1.dp, if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .height((38 * uiScale).dp)
+                                        .padding(horizontal = (14 * uiScale).dp)
+                                ) {
+                                    Text(
+                                        text = labelText,
+                                        fontSize = (13 * uiScale).sp,
+                                        fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (isSel) Color.White else MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
 
             Spacer(modifier = Modifier.height((10 * uiScale).dp))
 
-            val filteredSettingsProducts = remember(products, productSettingsSearchQuery) {
-                if (productSettingsSearchQuery.isBlank()) {
-                    products
-                } else {
-                    products.filter { p ->
-                        p.name.contains(productSettingsSearchQuery, ignoreCase = true) ||
-                        p.category.contains(productSettingsSearchQuery, ignoreCase = true)
-                    }
+            val filteredSettingsProducts = remember(products, productSettingsSearchQuery, productSettingsCategoryFilter) {
+                products.filter { p ->
+                    val matchesCat = (productSettingsCategoryFilter == "All" || p.category.equals(productSettingsCategoryFilter, ignoreCase = true))
+                    val matchesQuery = productSettingsSearchQuery.isBlank() ||
+                            p.name.contains(productSettingsSearchQuery, ignoreCase = true) ||
+                            p.category.contains(productSettingsSearchQuery, ignoreCase = true)
+                    matchesCat && matchesQuery
                 }
             }
+
+            if (filteredSettingsProducts.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy((6 * uiScale).dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.inventory),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                            modifier = Modifier.size((40 * uiScale).dp)
+                        )
+                        Text(
+                            text = if (productSettingsCategoryFilter != "All") "No products in '$productSettingsCategoryFilter'" else "No matching products found",
+                            fontSize = (14 * uiScale).sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (productSettingsCategoryFilter != "All" || productSettingsSearchQuery.isNotBlank()) {
+                            TextButton(onClick = {
+                                productSettingsCategoryFilter = "All"
+                                productSettingsSearchQuery = ""
+                            }) {
+                                Text("Clear Filters", fontSize = (13 * uiScale).sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            } else {
 
             LazyColumn(
                 modifier = Modifier.fillMaxSize().weight(1f),
                 verticalArrangement = Arrangement.spacedBy((6 * uiScale).dp)
             ) {
-                items(filteredSettingsProducts) { prod ->
+                items(filteredSettingsProducts, key = { it.id }, contentType = { "settings_product_row" }) { prod ->
                     Card(
                         shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
@@ -12153,6 +14577,7 @@ fun SettingsTab(
                         }
                     }
                 }
+            }
             }
         }
 
@@ -12262,6 +14687,8 @@ fun SettingsTab(
                                 addProductError = "Please enter a product name."
                             } else if (hp <= 0.0 && ip <= 0.0) {
                                 addProductError = "Please enter a valid Hot or Iced price."
+                            } else if (products.any { it.name.trim().equals(nameInput.trim(), ignoreCase = true) }) {
+                                addProductError = "Product '${nameInput.trim()}' already exists."
                             } else {
                                 val addedProd = nameInput.trim()
                                 val categoryToUse = if (selectedCat.isNotBlank()) selectedCat else (categories.firstOrNull()?.name ?: "Classic Coffee")
@@ -12396,6 +14823,7 @@ fun SettingsTab(
                     }
                 }
             )
+        }
         }
     } else if (settingsSubScreen == "CONNECTIONS") {
         Column(
@@ -14110,7 +16538,7 @@ fun SettingsTab(
                 .padding((16 * uiScale).dp),
             verticalArrangement = Arrangement.spacedBy((16 * uiScale).dp)
         ) {
-            // Focus Block 1: Application Information
+            // Focus Block 1: Application Information & Software Update Entry
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
@@ -14118,7 +16546,7 @@ fun SettingsTab(
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding((16 * uiScale).dp), verticalArrangement = Arrangement.spacedBy((10 * uiScale).dp)) {
+                Column(modifier = Modifier.padding((16 * uiScale).dp), verticalArrangement = Arrangement.spacedBy((12 * uiScale).dp)) {
                     Text("Application Information", fontSize = (16 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                     Text("• Application Name: Infusion Café POS", fontSize = (13 * uiScale).sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
 
@@ -14140,38 +16568,62 @@ fun SettingsTab(
                                 softWrap = false
                             )
                         }
+                    }
 
-                        Button(
-                            onClick = {
-                                try {
-                                    pickApkLauncher.launch("application/vnd.android.package-archive")
-                                } catch (_: Exception) {
-                                    pickApkLauncher.launch("*/*")
-                                }
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
-                            contentPadding = PaddingValues(horizontal = (12 * uiScale).dp, vertical = (6 * uiScale).dp),
-                            modifier = Modifier.height((42 * uiScale).dp)
+                    // Software Update Subpage Trigger Row
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
+                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { settingsSubScreen = "SOFTWARE_UPDATE" }
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = (14 * uiScale).dp, vertical = (12 * uiScale).dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy((6 * uiScale).dp)
+                                horizontalArrangement = Arrangement.spacedBy((10 * uiScale).dp)
                             ) {
-                                Icon(
-                                    painter = painterResource(id = R.drawable.folder_open),
-                                    contentDescription = "Update",
-                                    tint = Color.White,
-                                    modifier = Modifier.size((16 * uiScale).dp)
-                                )
-                                Text(
-                                    text = "Browse & Install Update",
-                                    fontSize = (11.5 * uiScale).sp,
-                                    color = Color.White,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1
-                                )
+                                Surface(
+                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
+                                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
+                                ) {
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.cloud_sync),
+                                        contentDescription = "Cloud Update",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier
+                                            .padding((8 * uiScale).dp)
+                                            .size((20 * uiScale).dp)
+                                    )
+                                }
+                                Column {
+                                    Text(
+                                        text = "Check Cloud Update",
+                                        fontSize = (13.5 * uiScale).sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = "Open update subpage to check & download online releases",
+                                        fontSize = (11 * uiScale).sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
+
+                            Icon(
+                                painter = painterResource(id = R.drawable.expand),
+                                contentDescription = "Open Subpage",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size((22 * uiScale).dp)
+                            )
                         }
                     }
                 }
@@ -14241,25 +16693,517 @@ fun SettingsTab(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(top = (4 * uiScale).dp)
             )
+        }
+    } else if (settingsSubScreen == "SOFTWARE_UPDATE") {
+        fun runCloudUpdateCheck() {
+            if (!isCheckingUpdate && !isDownloadingUpdate) {
+                isCheckingUpdate = true
+                updateStatusText = "Checking..."
+                coroutineScope.launch {
+                    try {
+                        val currentVersionCode = try {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                                context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode
+                            } else {
+                                @Suppress("DEPRECATION")
+                                context.packageManager.getPackageInfo(context.packageName, 0).versionCode.toLong()
+                            }
+                        } catch (_: Exception) {
+                            12L
+                        }
+
+                        val updateUrlStr = prefsManager.getUpdateUrl()
+                        val cacheBustedUrl = if (updateUrlStr.contains("?")) "$updateUrlStr&t=${System.currentTimeMillis()}" else "$updateUrlStr?t=${System.currentTimeMillis()}"
+                        val (remoteVersionCode, remoteVersionName, apkUrl) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            val url = java.net.URL(cacheBustedUrl)
+                            val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
+                                connectTimeout = 10000
+                                readTimeout = 10000
+                                requestMethod = "GET"
+                                setRequestProperty("Accept", "application/json")
+                                setRequestProperty("Cache-Control", "no-cache, no-store, must-revalidate")
+                                setRequestProperty("Pragma", "no-cache")
+                            }
+                            val code = conn.responseCode
+                            if (code != 200) {
+                                throw Exception("Server returned HTTP $code")
+                            }
+                            val jsonStr = conn.inputStream.bufferedReader().use { it.readText() }
+                            val jsonObj = org.json.JSONObject(jsonStr)
+                            Triple(
+                                jsonObj.optLong("versionCode", jsonObj.optLong("version_code", 0L)),
+                                jsonObj.optString("versionName", jsonObj.optString("version_name", "")),
+                                jsonObj.optString("apkUrl", jsonObj.optString("apk_url", ""))
+                            )
+                        }
+
+                        if (remoteVersionCode > currentVersionCode) {
+                            if (apkUrl.isBlank()) {
+                                throw Exception("No APK URL provided in version.json")
+                            }
+                            if (!apkUrl.lowercase(java.util.Locale.ROOT).startsWith("https://")) {
+                                throw SecurityException("Insecure HTTP update URL rejected. Update downloads must use HTTPS.")
+                            }
+                            isCheckingUpdate = false
+                            isDownloadingUpdate = true
+                            updateDownloadProgress = 0f
+                            updateDownloadDetails = null
+                            updateStatusText = "Downloading update..."
+
+                            val apkFileName = "Infusion_POS_v${remoteVersionName.ifBlank { "6.0.6" }}.apk"
+                            val publicDownloadsDir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
+                            val externalFilesDir = context.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS) ?: context.externalCacheDir ?: context.cacheDir
+                            val primaryApkFile = try {
+                                if (!publicDownloadsDir.exists()) publicDownloadsDir.mkdirs()
+                                java.io.File(publicDownloadsDir, apkFileName)
+                            } catch (_: Exception) {
+                                java.io.File(externalFilesDir, apkFileName)
+                            }
+                            val cacheFile = java.io.File(context.cacheDir, "update.apk")
+                            val secondaryApkFile = java.io.File(externalFilesDir, apkFileName)
+
+                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                var currentUrl = apkUrl
+                                var conn: java.net.HttpURLConnection? = null
+                                var redirects = 0
+                                while (redirects < 5) {
+                                    val c = (java.net.URL(currentUrl).openConnection() as java.net.HttpURLConnection).apply {
+                                        connectTimeout = 15000
+                                        readTimeout = 60000
+                                        instanceFollowRedirects = true
+                                        setRequestProperty("User-Agent", "Mozilla/5.0 (Android; Mobile)")
+                                        setRequestProperty("Accept-Encoding", "identity")
+                                    }
+                                    val status = c.responseCode
+                                    if (status == 301 || status == 302 || status == 303 || status == 307 || status == 308) {
+                                        val loc = c.getHeaderField("Location")
+                                        if (!loc.isNullOrBlank()) {
+                                            currentUrl = loc
+                                            redirects++
+                                            c.disconnect()
+                                            continue
+                                        }
+                                    }
+                                    if (status != 200) {
+                                        throw Exception("Server returned HTTP $status while downloading APK")
+                                    }
+                                    conn = c
+                                    break
+                                }
+                                val apkConn = conn ?: throw Exception("Failed to open connection to APK URL")
+                                val contentLength = apkConn.contentLengthLong
+
+                                apkConn.inputStream.use { input ->
+                                    val fosPrimary = try { java.io.FileOutputStream(primaryApkFile) } catch (_: Exception) { null }
+                                    val fosSecondary = try { java.io.FileOutputStream(secondaryApkFile) } catch (_: Exception) { null }
+                                    val fosCache = java.io.FileOutputStream(cacheFile)
+
+                                    try {
+                                        val buffer = ByteArray(8192)
+                                        var totalRead = 0L
+                                        var bytesRead: Int
+                                        var lastUIUpdateMs = 0L
+
+                                        while (input.read(buffer).also { bytesRead = it } != -1) {
+                                            fosPrimary?.write(buffer, 0, bytesRead)
+                                            fosSecondary?.write(buffer, 0, bytesRead)
+                                            fosCache.write(buffer, 0, bytesRead)
+                                            totalRead += bytesRead
+
+                                            val now = System.currentTimeMillis()
+                                            if (now - lastUIUpdateMs > 100 || (contentLength > 0L && totalRead == contentLength)) {
+                                                lastUIUpdateMs = now
+                                                if (contentLength > 0L) {
+                                                    val progress = (totalRead.toFloat() / contentLength.toFloat()).coerceIn(0f, 1f)
+                                                    val percent = (progress * 100).toInt()
+                                                    val downloadedMb = String.format(java.util.Locale.US, "%.1f", totalRead / (1024f * 1024f))
+                                                    val totalMb = String.format(java.util.Locale.US, "%.1f", contentLength / (1024f * 1024f))
+                                                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                                        updateDownloadProgress = progress
+                                                        updateDownloadDetails = "$downloadedMb MB / $totalMb MB ($percent%)"
+                                                        updateStatusText = "Downloading update ($percent%)..."
+                                                    }
+                                                } else {
+                                                    val downloadedMb = String.format(java.util.Locale.US, "%.1f", totalRead / (1024f * 1024f))
+                                                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                                        updateDownloadDetails = "$downloadedMb MB downloaded"
+                                                        updateStatusText = "Downloading update ($downloadedMb MB)..."
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    } finally {
+                                        fosPrimary?.close()
+                                        fosSecondary?.close()
+                                        fosCache.close()
+                                    }
+                                }
+                            }
+
+                            val finalInstallerFile = when {
+                                primaryApkFile.exists() && primaryApkFile.length() > 0L -> primaryApkFile
+                                secondaryApkFile.exists() && secondaryApkFile.length() > 0L -> secondaryApkFile
+                                cacheFile.exists() && cacheFile.length() > 0L -> cacheFile
+                                else -> throw IllegalStateException("Downloaded APK file is empty or corrupted.")
+                            }
+
+                            isDownloadingUpdate = false
+                            updateStatusText = "Up to date"
+                            onShowNotification("✅ APK downloaded & saved to Downloads: $apkFileName")
+                            launchApkInstallerFile(finalInstallerFile)
+                        } else {
+                            isCheckingUpdate = false
+                            updateStatusText = "Up to date"
+                        }
+                    } catch (e: Exception) {
+                        isCheckingUpdate = false
+                        isDownloadingUpdate = false
+                        updateStatusText = "Error: ${e.message ?: "Failed to check update"}. Fallback to local file picker."
+                    }
+                }
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding((16 * uiScale).dp),
+            verticalArrangement = Arrangement.spacedBy((14 * uiScale).dp)
+        ) {
+            // Main Unified Software Update Hero Card
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding((20 * uiScale).dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy((14 * uiScale).dp)
+                ) {
+                    // App Icon Avatar Badge
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
+                        shape = CircleShape,
+                        modifier = Modifier.size((64 * uiScale).dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            if (isCheckingUpdate || isDownloadingUpdate) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size((28 * uiScale).dp),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    strokeWidth = 3.dp
+                                )
+                            } else {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.cloud_sync),
+                                    contentDescription = "Software Update",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size((30 * uiScale).dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy((4 * uiScale).dp)
+                    ) {
+                        Text(
+                            text = "Infusion Café POS",
+                            fontSize = (18 * uiScale).sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
+                        ) {
+                            Text(
+                                text = "Installed Version: v$versionName",
+                                fontSize = (11.5 * uiScale).sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = (12 * uiScale).dp, vertical = (4 * uiScale).dp)
+                            )
+                        }
+                    }
+
+                    val statusText = when {
+                        isCheckingUpdate -> "Checking for updates..."
+                        isDownloadingUpdate -> "Downloading update package..."
+                        updateStatusText?.startsWith("Error", ignoreCase = true) == true -> "Update Check Failed"
+                        else -> "✓ Your Software is Up to Date"
+                    }
+                    val statusSub = when {
+                        isCheckingUpdate -> "Connecting to secure update repository..."
+                        isDownloadingUpdate -> updateDownloadDetails ?: "Downloading package..."
+                        updateStatusText?.startsWith("Error", ignoreCase = true) == true -> updateStatusText ?: "Error checking updates"
+                        else -> "You are running the latest official build of Infusion Café POS."
+                    }
+                    val statusBg = when {
+                        isCheckingUpdate || isDownloadingUpdate -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+                        updateStatusText?.startsWith("Error", ignoreCase = true) == true -> PaletteRed.copy(alpha = 0.12f)
+                        else -> PaletteGreen.copy(alpha = 0.12f)
+                    }
+                    val statusContentColor = when {
+                        isCheckingUpdate || isDownloadingUpdate -> MaterialTheme.colorScheme.primary
+                        updateStatusText?.startsWith("Error", ignoreCase = true) == true -> PaletteRed
+                        else -> PaletteGreen
+                    }
+
+                    Surface(
+                        color = statusBg,
+                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = (16 * uiScale).dp, vertical = (12 * uiScale).dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy((4 * uiScale).dp)
+                        ) {
+                            Text(
+                                text = statusText,
+                                fontSize = (14.5 * uiScale).sp,
+                                fontWeight = FontWeight.Bold,
+                                color = statusContentColor,
+                                textAlign = TextAlign.Center
+                            )
+                            Text(
+                                text = statusSub,
+                                fontSize = (12 * uiScale).sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
+                            )
+
+                            if (isDownloadingUpdate) {
+                                Spacer(modifier = Modifier.height((6 * uiScale).dp))
+                                LinearProgressIndicator(
+                                    progress = { updateDownloadProgress.coerceIn(0f, 1f) },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height((8 * uiScale).dp)
+                                        .clip(com.example.infusion_pos.shared.theme.OneUiTokens.PillShape),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    trackColor = MaterialTheme.colorScheme.surfaceVariant
+                                )
+                            }
+                        }
+                    }
+
+                    // Primary Action Controls Inside Hero Card
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy((8 * uiScale).dp)
+                    ) {
+                        Button(
+                            onClick = { runCloudUpdateCheck() },
+                            enabled = !isCheckingUpdate && !isDownloadingUpdate,
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height((46 * uiScale).dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp)
+                            ) {
+                                if (isCheckingUpdate || isDownloadingUpdate) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size((16 * uiScale).dp),
+                                        color = Color.White,
+                                        strokeWidth = 2.dp
+                                    )
+                                } else {
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.cloud_sync),
+                                        contentDescription = "Check Updates",
+                                        tint = Color.White,
+                                        modifier = Modifier.size((18 * uiScale).dp)
+                                    )
+                                }
+                                Text(
+                                    text = when {
+                                        isCheckingUpdate -> "Checking Cloud Repository..."
+                                        isDownloadingUpdate -> "Downloading Update..."
+                                        else -> "Check Cloud Update"
+                                    },
+                                    fontSize = (13.5 * uiScale).sp,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+
+                        TextButton(
+                            onClick = {
+                                try {
+                                    pickApkLauncher.launch("application/vnd.android.package-archive")
+                                } catch (_: Exception) {
+                                    pickApkLauncher.launch("*/*")
+                                }
+                            },
+                            modifier = Modifier.align(Alignment.CenterHorizontally)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy((6 * uiScale).dp)
+                            ) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.folder_open),
+                                    contentDescription = "Browse Local APK",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size((16 * uiScale).dp)
+                                )
+                                Text(
+                                    text = "Browse Local APK Package",
+                                    fontSize = (12.5 * uiScale).sp,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Clean Minimalist Release Highlights Card
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding((16 * uiScale).dp),
+                    verticalArrangement = Arrangement.spacedBy((10 * uiScale).dp)
+                ) {
+                    Text(
+                        text = "Release Highlights (v$versionName)",
+                        fontSize = (14.5 * uiScale).sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+
+                    val changelogItems = listOf(
+                        "Enhanced One UI 6 design tokens & touch target accessibility",
+                        "Performance & memory optimizations for low-spec phones & tablets",
+                        "Real-time Firestore cloud synchronization & offline resilience",
+                        "Instant queue number tracking & VAT-exempt group meal calculation"
+                    )
+
+                    changelogItems.forEach { item ->
+                        Row(
+                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.spacedBy((10 * uiScale).dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
+                                shape = CircleShape,
+                                modifier = Modifier
+                                    .padding(top = (6 * uiScale).dp)
+                                    .size((6 * uiScale).dp)
+                            ) {}
+                            Text(
+                                text = item,
+                                fontSize = (12.5 * uiScale).sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                lineHeight = (17 * uiScale).sp
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Minimalist System Info Grid Card
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding((16 * uiScale).dp),
+                    verticalArrangement = Arrangement.spacedBy((8 * uiScale).dp)
+                ) {
+                    Text(
+                        text = "Update Specifications",
+                        fontSize = (14.5 * uiScale).sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp)
+                    ) {
+                        listOf(
+                            "Channel" to "Production Stable",
+                            "Package" to "com.example.infusion_pos",
+                            "Arch" to "ARM64 Universal"
+                        ).forEach { (label, value) ->
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                                shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = (10 * uiScale).dp, vertical = (8 * uiScale).dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(label, fontSize = (10 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Medium)
+                                    Spacer(modifier = Modifier.height((2 * uiScale).dp))
+                                    Text(value, fontSize = (11 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
 
             Button(
-                onClick = { settingsSubScreen = "MAIN" },
+                onClick = { settingsSubScreen = "ABOUT" },
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                 shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height((48 * uiScale).dp)
-                    .shadow(elevation = (2 * uiScale).dp, shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape)
+                    .height((46 * uiScale).dp)
             ) {
-                Text("Done", color = Color.White, fontSize = (15 * uiScale).sp, fontWeight = FontWeight.Bold)
+                Text("Return to About", color = Color.White, fontSize = (14 * uiScale).sp, fontWeight = FontWeight.Bold)
             }
         }
     } else if (settingsSubScreen == "RECYCLE_BIN") {
-        var deletedProducts by remember { mutableStateOf(dbHelper.getDeletedProducts()) }
-        var deletedCategories by remember { mutableStateOf(dbHelper.getDeletedCategories()) }
-        var deletedMaterials by remember { mutableStateOf(dbHelper.getDeletedRawMaterials()) }
-        var deletedOrders by remember { mutableStateOf(dbHelper.getDeletedOrders()) }
+        var deletedProducts by remember { mutableStateOf<List<Product>>(emptyList()) }
+        var deletedCategories by remember { mutableStateOf<List<CategoryItem>>(emptyList()) }
+        var deletedMaterials by remember { mutableStateOf<List<RawMaterialItem>>(emptyList()) }
+        var deletedOrders by remember { mutableStateOf<List<OrderHistoryItem>>(emptyList()) }
         var selectedBinTab by rememberSaveable { mutableStateOf("Products") }
+
+        LaunchedEffect(Unit) {
+            withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val prods = dbHelper.getDeletedProducts()
+                val cats = dbHelper.getDeletedCategories()
+                val mats = dbHelper.getDeletedRawMaterials()
+                val orders = dbHelper.getDeletedOrders()
+                withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    deletedProducts = prods
+                    deletedCategories = cats
+                    deletedMaterials = mats
+                    deletedOrders = orders
+                }
+            }
+        }
 
         Column(
             modifier = Modifier
@@ -14379,7 +17323,7 @@ fun SettingsTab(
                                 }
                             }
                         } else {
-                            items(deletedProducts) { prod ->
+                            items(deletedProducts, key = { it.id }, contentType = { "deleted_product" }) { prod ->
                                 Card(
                                     shape = OneUiTokens.FocusBlockShape,
                                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -14441,7 +17385,7 @@ fun SettingsTab(
                                 }
                             }
                         } else {
-                            items(deletedCategories) { cat ->
+                            items(deletedCategories, key = { it.id }, contentType = { "deleted_category" }) { cat ->
                                 Card(
                                     shape = OneUiTokens.FocusBlockShape,
                                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -14499,7 +17443,7 @@ fun SettingsTab(
                                 }
                             }
                         } else {
-                            items(deletedMaterials) { mat ->
+                            items(deletedMaterials, key = { it.id }, contentType = { "deleted_material" }) { mat ->
                                 Card(
                                     shape = OneUiTokens.FocusBlockShape,
                                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -14561,7 +17505,7 @@ fun SettingsTab(
                                 }
                             }
                         } else {
-                            items(deletedOrders) { order ->
+                            items(deletedOrders, key = { it.id }, contentType = { "deleted_order" }) { order ->
                                 Card(
                                     shape = OneUiTokens.FocusBlockShape,
                                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -15253,11 +18197,55 @@ fun SettingsTab(
 
                     OutlinedButton(
                         onClick = {
-                            dbHelper.syncAllSetupToCloud(context) { count ->
-                                onShowNotification("Pushed menu setup & $count sales transactions directly to Firebase Firestore!")
+                            if (isManualSyncing) return@OutlinedButton
+                            isManualSyncing = true
+                            coroutineScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                                try {
+                                    val storeIdVal = prefsManager.getStoreId().ifBlank { "STORE_MAIN_01" }
+                                    val termIdVal = prefsManager.getTerminalId().ifBlank { "TERMINAL_01" }
+                                    val prods = dbHelper.getAllProducts()
+                                    val cats = dbHelper.getCategories()
+                                    val mats = dbHelper.getRawMaterials()
+                                    val orders = dbHelper.getOrderHistory()
+                                    val bom = dbHelper.getRecipeBOM()
+
+                                    dbHelper.syncAllSetupToCloud(context) { syncedOrdersCount ->
+                                        val timestamp = SimpleDateFormat("yyyy-MM-dd hh:mm:ss a", Locale.US).format(Date())
+                                        syncResultDialogData = CloudSyncResultSummary(
+                                            timestamp = timestamp,
+                                            storeId = storeIdVal,
+                                            terminalId = termIdVal,
+                                            productsCount = prods.size,
+                                            categoriesCount = cats.size,
+                                            inventoryCount = mats.size,
+                                            ordersCount = if (syncedOrdersCount > 0) syncedOrdersCount else orders.size,
+                                            bomCount = bom.size,
+                                            isSuccess = true,
+                                            message = "2-Way Realtime Sync Complete"
+                                        )
+                                        isManualSyncing = false
+                                    }
+                                    com.example.infusion_pos.sync.SyncScheduler.scheduleImmediateSync(context)
+                                } catch (e: Exception) {
+                                    e.printStackTrace()
+                                    val timestamp = SimpleDateFormat("yyyy-MM-dd hh:mm:ss a", Locale.US).format(Date())
+                                    syncResultDialogData = CloudSyncResultSummary(
+                                        timestamp = timestamp,
+                                        storeId = prefsManager.getStoreId(),
+                                        terminalId = prefsManager.getTerminalId(),
+                                        productsCount = 0,
+                                        categoriesCount = 0,
+                                        inventoryCount = 0,
+                                        ordersCount = 0,
+                                        bomCount = 0,
+                                        isSuccess = false,
+                                        message = "Sync Error: ${e.localizedMessage}"
+                                    )
+                                    isManualSyncing = false
+                                }
                             }
-                            com.example.infusion_pos.sync.SyncScheduler.scheduleImmediateSync(context)
                         },
+                        enabled = !isManualSyncing,
                         modifier = Modifier.fillMaxWidth().height((44 * uiScale).dp),
                         shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
@@ -15266,13 +18254,22 @@ fun SettingsTab(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy((6 * uiScale).dp)
                         ) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.cloud_sync),
-                                contentDescription = "Sync Now",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size((18 * uiScale).dp)
-                            )
-                            Text("Sync Now with Cloud", fontSize = (12.5 * uiScale).sp, fontWeight = FontWeight.Bold)
+                            if (isManualSyncing) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size((18 * uiScale).dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Text("Syncing with Cloud...", fontSize = (12.5 * uiScale).sp, fontWeight = FontWeight.Bold)
+                            } else {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.cloud_sync),
+                                    contentDescription = "Sync Now",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size((18 * uiScale).dp)
+                                )
+                                Text("Sync Now with Cloud", fontSize = (12.5 * uiScale).sp, fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
                 }
@@ -15310,6 +18307,166 @@ fun SettingsTab(
                 Text("Save Configuration", color = Color.White, fontSize = (15 * uiScale).sp, fontWeight = FontWeight.Bold)
             }
         }
+
+        syncResultDialogData?.let { summary ->
+            AlertDialog(
+                onDismissRequest = { syncResultDialogData = null },
+                containerColor = MaterialTheme.colorScheme.surface,
+                shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+                modifier = Modifier
+                    .widthIn(max = (420 * uiScale).dp)
+                    .fillMaxWidth(0.92f)
+                    .clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape),
+                title = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy((10 * uiScale).dp)
+                    ) {
+                        Surface(
+                            color = if (summary.isSuccess) MaterialTheme.colorScheme.primaryContainer else PaletteRed.copy(alpha = 0.15f),
+                            shape = CircleShape,
+                            modifier = Modifier.size((40 * uiScale).dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    painter = painterResource(id = if (summary.isSuccess) R.drawable.cloud_sync else R.drawable.delete),
+                                    contentDescription = null,
+                                    tint = if (summary.isSuccess) MaterialTheme.colorScheme.primary else PaletteRed,
+                                    modifier = Modifier.size((22 * uiScale).dp)
+                                )
+                            }
+                        }
+                        Column {
+                            Text(
+                                text = if (summary.isSuccess) "Cloud Sync Summary" else "Cloud Sync Failed",
+                                fontSize = (16.5 * uiScale).sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = summary.timestamp,
+                                fontSize = (11.5 * uiScale).sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                },
+                text = {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy((10 * uiScale).dp)
+                    ) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding((12 * uiScale).dp),
+                                verticalArrangement = Arrangement.spacedBy((4 * uiScale).dp)
+                            ) {
+                                Text(
+                                    text = "Branch Code: ${summary.storeId} • Terminal: ${summary.terminalId}",
+                                    fontSize = (11.5 * uiScale).sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    text = "Status: ${summary.message}",
+                                    fontSize = (11.5 * uiScale).sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+
+                        Text(
+                            text = "Synchronized & Uploaded Data:",
+                            fontSize = (13 * uiScale).sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = (4 * uiScale).dp),
+                            verticalArrangement = Arrangement.spacedBy((6 * uiScale).dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(horizontalArrangement = Arrangement.spacedBy((6 * uiScale).dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text("✓", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, fontSize = (12 * uiScale).sp)
+                                    Text("Menu Products:", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface)
+                                }
+                                Text("${summary.productsCount} items", fontSize = (12.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(horizontalArrangement = Arrangement.spacedBy((6 * uiScale).dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text("✓", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, fontSize = (12 * uiScale).sp)
+                                    Text("Menu Categories:", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface)
+                                }
+                                Text("${summary.categoriesCount} categories", fontSize = (12.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(horizontalArrangement = Arrangement.spacedBy((6 * uiScale).dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text("✓", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, fontSize = (12 * uiScale).sp)
+                                    Text("Inventory Stock Levels:", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface)
+                                }
+                                Text("${summary.inventoryCount} items", fontSize = (12.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(horizontalArrangement = Arrangement.spacedBy((6 * uiScale).dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text("✓", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, fontSize = (12 * uiScale).sp)
+                                    Text("Sales Transactions:", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface)
+                                }
+                                Text("${summary.ordersCount} orders", fontSize = (12.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(horizontalArrangement = Arrangement.spacedBy((6 * uiScale).dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text("✓", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, fontSize = (12 * uiScale).sp)
+                                    Text("Recipe BOM Mappings:", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface)
+                                }
+                                Text("${summary.bomCount} items", fontSize = (12.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = { syncResultDialogData = null },
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape
+                    ) {
+                        Text("Done", color = Color.White, fontWeight = FontWeight.Bold, fontSize = (13 * uiScale).sp)
+                    }
+                }
+            )
+        }
     } else {
         Column(
             modifier = Modifier
@@ -15318,8 +18475,181 @@ fun SettingsTab(
                 .padding(start = (16 * uiScale).dp, end = (16 * uiScale).dp, top = (4 * uiScale).dp, bottom = (16 * uiScale).dp),
             verticalArrangement = Arrangement.spacedBy((12 * uiScale).dp)
         ) {
-            // 1. User Management (for Admins)
-            if (currentUser.role == "Admin") {
+            PosSearchBar(
+                query = mainSettingsSearchQuery,
+                onQueryChange = { mainSettingsSearchQuery = it },
+                placeholderText = "Search settings...",
+                uiScale = uiScale,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = (2 * uiScale).dp)
+            )
+
+            val trimmedQuery = mainSettingsSearchQuery.trim()
+
+            if (trimmedQuery.isNotBlank()) {
+                val soundChoice = prefsManager.getSelectedSoundChoice()
+                val soundDisplayName = when (soundChoice) {
+                    "cash_register" -> "Cash Register"
+                    "soft_chime" -> "Soft Chime"
+                    "pop" -> "Pop"
+                    "silent" -> "Silent"
+                    "system_default" -> "System Default"
+                    "custom" -> "Custom Audio"
+                    else -> "Cash Register"
+                }
+                val soundEnabled = prefsManager.getSoundEffectsEnabled()
+                val vibEnabled = prefsManager.isVibrationEnabled()
+                val soundState = if (soundEnabled || vibEnabled) "Sound & Vibration ON" else "Sound & Vibration OFF"
+
+                val isCloudOn = prefsManager.isCloudSyncEnabled()
+                val printerLabel = if (prefsManager.getPrinterConnectionType() == "BLUETOOTH") "Bluetooth Printer" else "Wi-Fi Printer"
+                val cloudLabel = if (isCloudOn) "Cloud Sync ON" else "Cloud Sync OFF"
+
+                val modeText = if (selectedMode == com.example.infusion_pos.ui.theme.PosModeOption.DARK || (selectedMode == com.example.infusion_pos.ui.theme.PosModeOption.SYSTEM && isSystemInDarkTheme())) "Dark" else "Light"
+                val accentText = selectedAccent.name.lowercase(Locale.US).split("_").joinToString(" ") { c -> c.replaceFirstChar { it.uppercase() } }
+                val scaleText = when {
+                    uiScale <= 0.85f -> "Small"
+                    uiScale >= 1.15f -> "Large"
+                    else -> "Medium"
+                }
+
+                val allSearchItems = listOf(
+                    MainSettingCardItem("USERS", "User Management", "${usersList.size} active users", "user management staff accounts admin passwords role users add staff", R.drawable.user_management, Color(0xFF00897B), adminOnly = true) { onSettingsSubScreenChange("USERS") },
+                    MainSettingCardItem("CONNECTIONS", "Connections", "$printerLabel • $cloudLabel", "connections wifi bluetooth thermal printer ip address network cloud sync online", R.drawable.wifi, Color(0xFF1E88E5)) { onSettingsSubScreenChange("CONNECTIONS") },
+                    MainSettingCardItem("EXPORT", "Reports", "Database backup & reports", "reports export database excel pdf sales summary history backup date range", R.drawable.file_export, Color(0xFF5E35B1)) { onSettingsSubScreenChange("EXPORT") },
+                    MainSettingCardItem("PRODUCT_HUB", "Product Management", "${products.size} menu items & categories", "product management categories order items pricing menu products add product add category", R.drawable.product_management, Color(0xFFFB8C00)) { onSettingsSubScreenChange("PRODUCT_HUB") },
+                    MainSettingCardItem("CATEGORIES", "Categories & Order", "${categories.size} categories configured • Drag to reorder", "categories order category management drag reorder sort order menu", R.drawable.lists, Color(0xFF00897B)) { onSettingsSubScreenChange("CATEGORIES") },
+                    MainSettingCardItem("PRODUCTS", "Items & Pricing", "${products.size} menu products • Hot/Iced prices", "items pricing product management hot price iced price menu add product", R.drawable.product_management, Color(0xFFFB8C00)) { onSettingsSubScreenChange("PRODUCTS") },
+                    MainSettingCardItem("NOTIFICATION_SOUND", "Sound and Vibrations", "$soundDisplayName • $soundState", "sound vibrations chime audio ringtone volume haptic feedback cash register register chime", R.drawable.volume_up, Color(0xFF2E7D32)) { onSettingsSubScreenChange("NOTIFICATION_SOUND") },
+                    MainSettingCardItem("APPEARANCE", "Appearance", "$modeText • $accentText • $scaleText", "appearance theme dark mode light mode ocean blue accent color font scale ui scale text size", R.drawable.appearance, Color(0xFFE91E63)) { onSettingsSubScreenChange("APPEARANCE") },
+                    MainSettingCardItem("RECYCLE_BIN", "Recycle Bin", "Deleted items & categories", "recycle bin deleted trash restore purge deleted categories deleted products", R.drawable.delete, PaletteAmber) { onSettingsSubScreenChange("RECYCLE_BIN") },
+                    MainSettingCardItem("ABOUT", "About", "Version $versionName", "about version software update updates infusion pos license credits app version", R.drawable.about, Color(0xFF546E7A)) { onSettingsSubScreenChange("ABOUT") }
+                )
+
+                val filteredSearchItems = allSearchItems.filter { item ->
+                    (!item.adminOnly || currentUser.role == "Admin") &&
+                    (item.title.contains(trimmedQuery, ignoreCase = true) ||
+                     item.subtitle.contains(trimmedQuery, ignoreCase = true) ||
+                     item.keywords.contains(trimmedQuery, ignoreCase = true))
+                }
+
+                if (filteredSearchItems.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = (32 * uiScale).dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy((6 * uiScale).dp)
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.sharp_search_24),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                                modifier = Modifier.size((40 * uiScale).dp)
+                            )
+                            Text(
+                                text = "No setting found matching '$mainSettingsSearchQuery'",
+                                fontSize = (14 * uiScale).sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            TextButton(onClick = { mainSettingsSearchQuery = "" }) {
+                                Text("Clear Search", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, fontSize = (13 * uiScale).sp)
+                            }
+                        }
+                    }
+                } else {
+                    filteredSearchItems.forEach { item ->
+                        Card(
+                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
+                                .clickable { item.onClick() }
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding((14 * uiScale).dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                    SettingsIconBadge(
+                                        painter = painterResource(id = item.iconResId),
+                                        contentDescription = item.title,
+                                        iconColor = item.iconColor,
+                                        uiScale = uiScale
+                                    )
+                                    Spacer(modifier = Modifier.width((16 * uiScale).dp))
+                                    Column {
+                                        Text(item.title, fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                        Spacer(modifier = Modifier.height((2 * uiScale).dp))
+                                        Text(item.subtitle, fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                                Icon(
+                                    painter = painterResource(id = R.drawable.expand),
+                                    contentDescription = "Open",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size((18 * uiScale).dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                // 1. User Management (for Admins)
+                if (currentUser.role == "Admin") {
+                    Card(
+                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
+                            .clickable { settingsSubScreen = "USERS" }
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding((14 * uiScale).dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                SettingsIconBadge(
+                                    painter = painterResource(id = R.drawable.user_management),
+                                    contentDescription = "User Management",
+                                    iconColor = Color(0xFF00897B),
+                                    uiScale = uiScale
+                                )
+                                Spacer(modifier = Modifier.width((16 * uiScale).dp))
+                                Column {
+                                    Text("User Management", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                    Spacer(modifier = Modifier.height((2 * uiScale).dp))
+                                    Text("${usersList.size} active users", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                            Icon(
+                                painter = painterResource(id = R.drawable.expand),
+                                contentDescription = "Open",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size((18 * uiScale).dp)
+                            )
+                        }
+                    }
+                }
+
+                // Connections (Thermal Printer & Cloud Sync Hub)
                 Card(
                     shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -15328,7 +18658,7 @@ fun SettingsTab(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
-                        .clickable { settingsSubScreen = "USERS" }
+                        .clickable { settingsSubScreen = "CONNECTIONS" }
                 ) {
                     Row(
                         modifier = Modifier
@@ -15339,16 +18669,285 @@ fun SettingsTab(
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                             SettingsIconBadge(
-                                painter = painterResource(id = R.drawable.user_management),
-                                contentDescription = "User Management",
-                                iconColor = Color(0xFF00897B),
+                                painter = painterResource(id = R.drawable.wifi),
+                                contentDescription = "Connections",
+                                iconColor = Color(0xFF1E88E5),
                                 uiScale = uiScale
                             )
                             Spacer(modifier = Modifier.width((16 * uiScale).dp))
                             Column {
-                                Text("User Management", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                Text("Connections", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                                 Spacer(modifier = Modifier.height((2 * uiScale).dp))
-                                Text("${usersList.size} active users", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                val isCloudOn = prefsManager.isCloudSyncEnabled()
+                                val printerLabel = if (prefsManager.getPrinterConnectionType() == "BLUETOOTH") "Bluetooth Printer" else "Wi-Fi Printer"
+                                val cloudLabel = if (isCloudOn) "Cloud Sync ON" else "Cloud Sync OFF"
+                                Text("$printerLabel • $cloudLabel", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        Icon(
+                            painter = painterResource(id = R.drawable.expand),
+                            contentDescription = "Open",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size((18 * uiScale).dp)
+                        )
+                    }
+                }
+
+                // 2. Reports
+                Card(
+                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
+                        .clickable { settingsSubScreen = "EXPORT" }
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding((14 * uiScale).dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            SettingsIconBadge(
+                                painter = painterResource(id = R.drawable.file_export),
+                                contentDescription = "Reports",
+                                iconColor = Color(0xFF5E35B1),
+                                uiScale = uiScale
+                            )
+                            Spacer(modifier = Modifier.width((16 * uiScale).dp))
+                            Column {
+                                Text("Reports", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                Spacer(modifier = Modifier.height((2 * uiScale).dp))
+                                Text("Database backup & reports", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        Icon(
+                            painter = painterResource(id = R.drawable.expand),
+                            contentDescription = "Open",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size((18 * uiScale).dp)
+                        )
+                    }
+                }
+
+                // 4. Product Management
+                Card(
+                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
+                        .clickable { settingsSubScreen = "PRODUCT_HUB" }
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding((14 * uiScale).dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            SettingsIconBadge(
+                                painter = painterResource(id = R.drawable.product_management),
+                                contentDescription = "Product Management",
+                                iconColor = Color(0xFFFB8C00),
+                                uiScale = uiScale
+                            )
+                            Spacer(modifier = Modifier.width((16 * uiScale).dp))
+                            Column {
+                                Text("Product Management", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                Spacer(modifier = Modifier.height((2 * uiScale).dp))
+                                Text("${products.size} menu items & categories", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        Icon(
+                            painter = painterResource(id = R.drawable.expand),
+                            contentDescription = "Open",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size((18 * uiScale).dp)
+                        )
+                    }
+                }
+
+                // Sound and Vibrations
+                Card(
+                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
+                        .clickable { onSettingsSubScreenChange("NOTIFICATION_SOUND") }
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding((14 * uiScale).dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            SettingsIconBadge(
+                                painter = painterResource(id = R.drawable.volume_up),
+                                contentDescription = "Sound and Vibrations",
+                                iconColor = Color(0xFF2E7D32),
+                                uiScale = uiScale
+                            )
+                            Spacer(modifier = Modifier.width((16 * uiScale).dp))
+                            Column {
+                                Text("Sound and Vibrations", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                Spacer(modifier = Modifier.height((2 * uiScale).dp))
+                                val soundChoice = prefsManager.getSelectedSoundChoice()
+                                val soundDisplayName = when (soundChoice) {
+                                    "cash_register" -> "Cash Register"
+                                    "soft_chime" -> "Soft Chime"
+                                    "pop" -> "Pop"
+                                    "silent" -> "Silent"
+                                    "system_default" -> "System Default"
+                                    "custom" -> "Custom Audio"
+                                    else -> "Cash Register"
+                                }
+                                val soundEnabled = prefsManager.getSoundEffectsEnabled()
+                                val vibEnabled = prefsManager.isVibrationEnabled()
+                                val soundState = if (soundEnabled || vibEnabled) "Sound & Vibration ON" else "Sound & Vibration OFF"
+                                Text("$soundDisplayName • $soundState", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        Icon(
+                            painter = painterResource(id = R.drawable.expand),
+                            contentDescription = "Open",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size((18 * uiScale).dp)
+                        )
+                    }
+                }
+
+                // 5. Appearance
+                Card(
+                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
+                        .clickable { settingsSubScreen = "APPEARANCE" }
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding((14 * uiScale).dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            SettingsIconBadge(
+                                painter = painterResource(id = R.drawable.appearance),
+                                contentDescription = "Appearance",
+                                iconColor = Color(0xFFE91E63),
+                                uiScale = uiScale
+                            )
+                            Spacer(modifier = Modifier.width((16 * uiScale).dp))
+                            Column {
+                                Text("Appearance", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                Spacer(modifier = Modifier.height((2 * uiScale).dp))
+                                val modeText = if (selectedMode == com.example.infusion_pos.ui.theme.PosModeOption.DARK || (selectedMode == com.example.infusion_pos.ui.theme.PosModeOption.SYSTEM && isSystemInDarkTheme())) "Dark" else "Light"
+                                val accentText = selectedAccent.name.lowercase(Locale.US).split("_").joinToString(" ") { c -> c.replaceFirstChar { it.uppercase() } }
+                                val scaleText = when {
+                                    uiScale <= 0.85f -> "Small"
+                                    uiScale >= 1.15f -> "Large"
+                                    else -> "Medium"
+                                }
+                                Text("$modeText • $accentText • $scaleText", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        Icon(
+                            painter = painterResource(id = R.drawable.expand),
+                            contentDescription = "Open",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size((18 * uiScale).dp)
+                        )
+                    }
+                }
+
+                // Recycle Bin
+                Card(
+                    shape = OneUiTokens.FocusBlockShape,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(OneUiTokens.FocusBlockShape)
+                        .clickable { settingsSubScreen = "RECYCLE_BIN" }
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding((14 * uiScale).dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            SettingsIconBadge(
+                                painter = painterResource(id = R.drawable.delete),
+                                contentDescription = "Recycle Bin",
+                                iconColor = PaletteAmber,
+                                uiScale = uiScale
+                            )
+                            Spacer(modifier = Modifier.width((16 * uiScale).dp))
+                            Column {
+                                Text("Recycle Bin", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                Spacer(modifier = Modifier.height((2 * uiScale).dp))
+                                Text("Deleted items & categories", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        Icon(
+                            painter = painterResource(id = R.drawable.expand),
+                            contentDescription = "Open",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size((18 * uiScale).dp)
+                        )
+                    }
+                }
+
+                // 6. About
+                Card(
+                    shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
+                        .clickable { settingsSubScreen = "ABOUT" }
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding((14 * uiScale).dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            SettingsIconBadge(
+                                painter = painterResource(id = R.drawable.about),
+                                contentDescription = "About",
+                                iconColor = Color(0xFF546E7A),
+                                uiScale = uiScale
+                            )
+                            Spacer(modifier = Modifier.width((16 * uiScale).dp))
+                            Column {
+                                Text("About", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                Spacer(modifier = Modifier.height((2 * uiScale).dp))
+                                Text("Version $versionName", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                         Icon(
@@ -15360,318 +18959,7 @@ fun SettingsTab(
                     }
                 }
             }
-
-            // Connections (Thermal Printer & Cloud Sync Hub)
-            Card(
-                shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
-                    .clickable { settingsSubScreen = "CONNECTIONS" }
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding((14 * uiScale).dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                        SettingsIconBadge(
-                            painter = painterResource(id = R.drawable.wifi),
-                            contentDescription = "Connections",
-                            iconColor = Color(0xFF1E88E5),
-                            uiScale = uiScale
-                        )
-                        Spacer(modifier = Modifier.width((16 * uiScale).dp))
-                        Column {
-                            Text("Connections", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                            Spacer(modifier = Modifier.height((2 * uiScale).dp))
-                            val isCloudOn = prefsManager.isCloudSyncEnabled()
-                            val printerLabel = if (prefsManager.getPrinterConnectionType() == "BLUETOOTH") "Bluetooth Printer" else "Wi-Fi Printer"
-                            val cloudLabel = if (isCloudOn) "Cloud Sync ON" else "Cloud Sync OFF"
-                            Text("$printerLabel • $cloudLabel", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                    Icon(
-                        painter = painterResource(id = R.drawable.expand),
-                        contentDescription = "Open",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size((18 * uiScale).dp)
-                    )
-                }
-            }
-
-            // 2. Reports
-            Card(
-                shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
-                    .clickable { settingsSubScreen = "EXPORT" }
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding((14 * uiScale).dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                        SettingsIconBadge(
-                            painter = painterResource(id = R.drawable.file_export),
-                            contentDescription = "Reports",
-                            iconColor = Color(0xFF5E35B1),
-                            uiScale = uiScale
-                        )
-                        Spacer(modifier = Modifier.width((16 * uiScale).dp))
-                        Column {
-                            Text("Reports", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                            Spacer(modifier = Modifier.height((2 * uiScale).dp))
-                            Text("Database backup & reports", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                    Icon(
-                        painter = painterResource(id = R.drawable.expand),
-                        contentDescription = "Open",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size((18 * uiScale).dp)
-                    )
-                }
-            }
-
-            // 4. Product Management
-            Card(
-                shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
-                    .clickable { settingsSubScreen = "PRODUCT_HUB" }
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding((14 * uiScale).dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                        SettingsIconBadge(
-                            painter = painterResource(id = R.drawable.product_management),
-                            contentDescription = "Product Management",
-                            iconColor = Color(0xFFFB8C00),
-                            uiScale = uiScale
-                        )
-                        Spacer(modifier = Modifier.width((16 * uiScale).dp))
-                        Column {
-                            Text("Product Management", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                            Spacer(modifier = Modifier.height((2 * uiScale).dp))
-                            Text("${products.size} menu items & categories", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                    Icon(
-                        painter = painterResource(id = R.drawable.expand),
-                        contentDescription = "Open",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size((18 * uiScale).dp)
-                    )
-                }
-            }
-
-            // Sound and Vibrations
-            Card(
-                shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
-                    .clickable { onSettingsSubScreenChange("NOTIFICATION_SOUND") }
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding((14 * uiScale).dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                        SettingsIconBadge(
-                            painter = painterResource(id = R.drawable.volume_up),
-                            contentDescription = "Sound and Vibrations",
-                            iconColor = Color(0xFF2E7D32),
-                            uiScale = uiScale
-                        )
-                        Spacer(modifier = Modifier.width((16 * uiScale).dp))
-                        Column {
-                            Text("Sound and Vibrations", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                            Spacer(modifier = Modifier.height((2 * uiScale).dp))
-                            val soundChoice = prefsManager.getSelectedSoundChoice()
-                            val soundDisplayName = when (soundChoice) {
-                                "cash_register" -> "Cash Register"
-                                "soft_chime" -> "Soft Chime"
-                                "pop" -> "Pop"
-                                "silent" -> "Silent"
-                                "system_default" -> "System Default"
-                                "custom" -> "Custom Audio"
-                                else -> "Cash Register"
-                            }
-                            val soundEnabled = prefsManager.getSoundEffectsEnabled()
-                            val vibEnabled = prefsManager.isVibrationEnabled()
-                            val soundState = if (soundEnabled || vibEnabled) "Sound & Vibration ON" else "Sound & Vibration OFF"
-                            Text("$soundDisplayName • $soundState", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                    Icon(
-                        painter = painterResource(id = R.drawable.expand),
-                        contentDescription = "Open",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size((18 * uiScale).dp)
-                    )
-                }
-            }
-
-            // 5. Appearance
-            Card(
-                shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
-                    .clickable { settingsSubScreen = "APPEARANCE" }
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding((14 * uiScale).dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                        SettingsIconBadge(
-                            painter = painterResource(id = R.drawable.appearance),
-                            contentDescription = "Appearance",
-                            iconColor = Color(0xFFE91E63),
-                            uiScale = uiScale
-                        )
-                        Spacer(modifier = Modifier.width((16 * uiScale).dp))
-                        Column {
-                            Text("Appearance", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                            Spacer(modifier = Modifier.height((2 * uiScale).dp))
-                            val modeText = if (selectedMode == com.example.infusion_pos.ui.theme.PosModeOption.DARK || (selectedMode == com.example.infusion_pos.ui.theme.PosModeOption.SYSTEM && isSystemInDarkTheme())) "Dark" else "Light"
-                            val accentText = selectedAccent.name.lowercase(Locale.US).split("_").joinToString(" ") { c -> c.replaceFirstChar { it.uppercase() } }
-                            val scaleText = when {
-                                uiScale <= 0.85f -> "Small"
-                                uiScale >= 1.15f -> "Large"
-                                else -> "Medium"
-                            }
-                            Text("$modeText • $accentText • $scaleText", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                    Icon(
-                        painter = painterResource(id = R.drawable.expand),
-                        contentDescription = "Open",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size((18 * uiScale).dp)
-                    )
-                }
-            }
-
-            // Recycle Bin
-            Card(
-                shape = OneUiTokens.FocusBlockShape,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(OneUiTokens.FocusBlockShape)
-                    .clickable { settingsSubScreen = "RECYCLE_BIN" }
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding((14 * uiScale).dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                        SettingsIconBadge(
-                            painter = painterResource(id = R.drawable.delete),
-                            contentDescription = "Recycle Bin",
-                            iconColor = PaletteAmber,
-                            uiScale = uiScale
-                        )
-                        Spacer(modifier = Modifier.width((16 * uiScale).dp))
-                        Column {
-                            Text("Recycle Bin", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                            Spacer(modifier = Modifier.height((2 * uiScale).dp))
-                            Text("Deleted items & categories", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                    Icon(
-                        painter = painterResource(id = R.drawable.expand),
-                        contentDescription = "Open",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size((18 * uiScale).dp)
-                    )
-                }
-            }
-
-            // 6. About
-            Card(
-                shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
-                    .clickable { settingsSubScreen = "ABOUT" }
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding((14 * uiScale).dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                        SettingsIconBadge(
-                            painter = painterResource(id = R.drawable.about),
-                            contentDescription = "About",
-                            iconColor = Color(0xFF546E7A),
-                            uiScale = uiScale
-                        )
-                        Spacer(modifier = Modifier.width((16 * uiScale).dp))
-                        Column {
-                            Text("About", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                            Spacer(modifier = Modifier.height((2 * uiScale).dp))
-                            Text("Version $versionName", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                    Icon(
-                        painter = painterResource(id = R.drawable.expand),
-                        contentDescription = "Open",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size((18 * uiScale).dp)
-                    )
-                }
-            }
         }
-    }
 
     pendingDeleteUser?.let { user ->
         AlertDialog(
@@ -15720,4 +19008,5 @@ fun SettingsTab(
             }
         )
     }
+}
 }

@@ -28,6 +28,12 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.res.painterResource
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -96,21 +102,31 @@ fun PosSearchBar(
     onQueryChange: (String) -> Unit,
     placeholderText: String,
     uiScale: Float,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    searchBarHeight: androidx.compose.ui.unit.Dp = (36 * uiScale).dp,
+    fontSize: androidx.compose.ui.unit.TextUnit = (12.5 * uiScale).sp,
+    onClose: (() -> Unit)? = null
 ) {
-    val searchBarHeight = (48 * uiScale).dp
     val interactionSource = remember { MutableInteractionSource() }
     val shape = OneUiTokens.PillShape
+    var hasHadFocus by remember { mutableStateOf(false) }
 
     BasicTextField(
         value = query,
         onValueChange = onQueryChange,
         modifier = modifier
             .height(searchBarHeight)
-            .shadow(elevation = (2 * uiScale).dp, shape = shape),
+            .shadow(elevation = (1 * uiScale).dp, shape = shape)
+            .onFocusChanged { focusState ->
+                if (focusState.isFocused) {
+                    hasHadFocus = true
+                } else if (hasHadFocus && query.isEmpty()) {
+                    onClose?.invoke()
+                }
+            },
         singleLine = true,
         textStyle = TextStyle(
-            fontSize = (15 * uiScale).sp,
+            fontSize = fontSize,
             color = MaterialTheme.colorScheme.onSurface
         ),
         interactionSource = interactionSource,
@@ -126,7 +142,7 @@ fun PosSearchBar(
             placeholder = {
                 Text(
                     text = placeholderText,
-                    fontSize = (15 * uiScale).sp,
+                    fontSize = fontSize,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -134,30 +150,37 @@ fun PosSearchBar(
             },
             leadingIcon = {
                 Icon(
-                    imageVector = Icons.Default.Search,
+                    painter = painterResource("drawable/sharp_search_24.xml"),
                     contentDescription = "Search",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size((20 * uiScale).dp)
+                    modifier = Modifier.size((16 * uiScale).dp)
                 )
             },
             trailingIcon = {
-                if (query.isNotEmpty()) {
+                if (query.isNotEmpty() || onClose != null) {
                     IconButton(
-                        onClick = { onQueryChange("") },
-                        modifier = Modifier.size((28 * uiScale).dp)
+                        onClick = {
+                            if (query.isNotEmpty()) {
+                                onQueryChange("")
+                            }
+                            onClose?.invoke()
+                        },
+                        modifier = Modifier.size((24 * uiScale).dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Clear,
-                            contentDescription = "Clear search",
+                            painter = painterResource("drawable/ic_clear_24.xml"),
+                            contentDescription = if (query.isNotEmpty()) "Clear search" else "Close search",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size((18 * uiScale).dp)
+                            modifier = Modifier.size((16 * uiScale).dp)
                         )
                     }
                 }
             },
             contentPadding = PaddingValues(
-                horizontal = (16 * uiScale).dp,
-                vertical = (8 * uiScale).dp
+                start = (10 * uiScale).dp,
+                end = (8 * uiScale).dp,
+                top = 0.dp,
+                bottom = 0.dp
             ),
             container = {
                 OutlinedTextFieldDefaults.Container(

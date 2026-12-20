@@ -73,7 +73,7 @@ object SalesWidgetDataProvider {
             val dbHelper = DatabaseHelper(context)
             val db = dbHelper.readableDatabase
             val cursor = db.rawQuery(
-                "SELECT total, payment_method FROM order_history WHERE is_voided = 0 AND (timestamp LIKE ? OR timestamp LIKE ?)",
+                "SELECT total, payment_method FROM order_history WHERE (is_voided = 0 OR is_voided IS NULL) AND (is_deleted = 0 OR is_deleted IS NULL) AND (timestamp LIKE ? OR timestamp LIKE ?)",
                 arrayOf("$todayDateStr%", "%$todayDateStr%")
             )
             cursor.use {
@@ -150,17 +150,60 @@ fun ResponsiveOneUiWidgetContent(data: SalesSummaryWidgetData) {
  * Samsung One UI Color Palette Definition
  */
 private object OneUiColorPalette {
-    val outerSurface = ColorProvider(day = Color(0xFFFFFFFF), night = Color(0xFF1F2228))
-    val pillSurface = ColorProvider(day = Color(0xFFF1F3F5), night = Color(0xFF2C3038))
-    val badgeSurface = ColorProvider(day = Color(0xFFE2E6EA), night = Color(0xFF353A44))
-    val iconPastelBg = ColorProvider(day = Color(0xFFE6F7F0), night = Color(0xFF14382A))
+    fun getOuterSurface(context: Context) = run {
+        val prefs = AppPreferencesManager(context)
+        val mode = prefs.getWidgetThemeMode()
+        val opacity = prefs.getWidgetOpacity().coerceIn(0.0f, 1.0f)
 
-    val primaryText = ColorProvider(day = Color(0xFF1A1C1E), night = Color(0xFFF3F4F6))
-    val secondaryText = ColorProvider(day = Color(0xFF5F6368), night = Color(0xFF9CA3AF))
+        val lightColor = Color(0xFFFFFFFF).copy(alpha = opacity)
+        val darkColor = Color(0xFF1E2025).copy(alpha = opacity)
 
-    val emeraldGreen = ColorProvider(day = Color(0xFF10B981), night = Color(0xFF34D399))
-    val primaryButtonBg = ColorProvider(day = Color(0xFF10B981), night = Color(0xFF10B981))
-    val primaryButtonText = ColorProvider(day = Color.White, night = Color(0xFF042F1A))
+        when (mode) {
+            "LIGHT" -> ColorProvider(day = lightColor, night = lightColor)
+            "DARK" -> ColorProvider(day = darkColor, night = darkColor)
+            else -> ColorProvider(day = lightColor, night = darkColor)
+        }
+    }
+
+    fun getPrimaryText(context: Context) = run {
+        val prefs = AppPreferencesManager(context)
+        val mode = prefs.getWidgetThemeMode()
+
+        val lightText = Color(0xFF1A1C1E)
+        val darkText = Color(0xFFF5F7FA)
+
+        when (mode) {
+            "LIGHT" -> ColorProvider(day = lightText, night = lightText)
+            "DARK" -> ColorProvider(day = darkText, night = darkText)
+            else -> ColorProvider(day = lightText, night = darkText)
+        }
+    }
+
+    fun getSecondaryText(context: Context) = run {
+        val prefs = AppPreferencesManager(context)
+        val mode = prefs.getWidgetThemeMode()
+
+        val lightText = Color(0xFF6C727F)
+        val darkText = Color(0xFF9CA3AF)
+
+        when (mode) {
+            "LIGHT" -> ColorProvider(day = lightText, night = lightText)
+            "DARK" -> ColorProvider(day = darkText, night = darkText)
+            else -> ColorProvider(day = lightText, night = darkText)
+        }
+    }
+
+    val outerSurface = androidx.glance.color.ColorProvider(day = Color(0xFFFFFFFF), night = Color(0xFF1E2025))
+    val pillSurface = androidx.glance.color.ColorProvider(day = Color(0xFFF1F3F5), night = Color(0xFF2C3038))
+    val badgeSurface = androidx.glance.color.ColorProvider(day = Color(0xFFE2E6EA), night = Color(0xFF353A44))
+    val iconPastelBg = androidx.glance.color.ColorProvider(day = Color(0xFFE6F7F0), night = Color(0xFF14382A))
+
+    val primaryText = androidx.glance.color.ColorProvider(day = Color(0xFF1A1C1E), night = Color(0xFFF5F7FA))
+    val secondaryText = androidx.glance.color.ColorProvider(day = Color(0xFF6C727F), night = Color(0xFF9CA3AF))
+
+    val emeraldGreen = androidx.glance.color.ColorProvider(day = Color(0xFF10B981), night = Color(0xFF34D399))
+    val primaryButtonBg = androidx.glance.color.ColorProvider(day = Color(0xFF10B981), night = Color(0xFF10B981))
+    val primaryButtonText = androidx.glance.color.ColorProvider(day = Color.White, night = Color(0xFF042F1A))
 }
 
 /**
@@ -254,20 +297,44 @@ fun OneUiVerticalWidget1x2(data: SalesSummaryWidgetData) {
             horizontalAlignment = Alignment.Horizontal.CenterHorizontally,
             verticalAlignment = Alignment.Vertical.CenterVertically
         ) {
-            Box(
-                modifier = GlanceModifier
-                    .width(34.dp)
-                    .height(34.dp)
-                    .background(OneUiColorPalette.iconPastelBg)
-                    .cornerRadius(17.dp),
-                contentAlignment = Alignment.Center
+            Row(
+                verticalAlignment = Alignment.Vertical.CenterVertically,
+                horizontalAlignment = Alignment.Horizontal.CenterHorizontally
             ) {
-                Image(
-                    provider = ImageProvider(R.drawable.ic_widget_sales),
-                    contentDescription = "Sales",
-                    modifier = GlanceModifier.width(17.dp).height(17.dp),
-                    colorFilter = ColorFilter.tint(OneUiColorPalette.emeraldGreen)
-                )
+                Box(
+                    modifier = GlanceModifier
+                        .width(32.dp)
+                        .height(32.dp)
+                        .background(OneUiColorPalette.iconPastelBg)
+                        .cornerRadius(16.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Image(
+                        provider = ImageProvider(R.drawable.ic_widget_sales),
+                        contentDescription = "Sales",
+                        modifier = GlanceModifier.width(16.dp).height(16.dp),
+                        colorFilter = ColorFilter.tint(OneUiColorPalette.emeraldGreen)
+                    )
+                }
+
+                Spacer(modifier = GlanceModifier.width(8.dp))
+
+                Box(
+                    modifier = GlanceModifier
+                        .width(26.dp)
+                        .height(26.dp)
+                        .background(OneUiColorPalette.pillSurface)
+                        .cornerRadius(13.dp)
+                        .clickable(actionRunCallback<RefreshSalesWidgetAction>()),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Image(
+                        provider = ImageProvider(R.drawable.ic_widget_refresh),
+                        contentDescription = "Refresh",
+                        modifier = GlanceModifier.width(13.dp).height(13.dp),
+                        colorFilter = ColorFilter.tint(OneUiColorPalette.secondaryText)
+                    )
+                }
             }
 
             Spacer(modifier = GlanceModifier.height(10.dp))
@@ -321,94 +388,50 @@ fun OneUiVerticalWidget1x2(data: SalesSummaryWidgetData) {
  */
 @Composable
 fun OneUiWideBarWidget4x1(data: SalesSummaryWidgetData) {
+    val context = androidx.glance.LocalContext.current
+    val salesText = data.totalSalesFormatted
+    val heroFontSize = when {
+        salesText.length > 12 -> 18.sp
+        salesText.length > 10 -> 21.sp
+        salesText.length > 8 -> 24.sp
+        else -> 28.sp
+    }
+
     Box(
         modifier = GlanceModifier
             .fillMaxSize()
-            .background(OneUiColorPalette.outerSurface)
+            .background(OneUiColorPalette.getOuterSurface(context))
             .cornerRadius(999.dp)
-            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .padding(horizontal = 20.dp, vertical = 10.dp)
             .clickable(actionStartActivity<MainActivity>()),
-        contentAlignment = Alignment.Center
+        contentAlignment = Alignment.CenterStart
     ) {
-        Row(
+        Column(
             modifier = GlanceModifier.fillMaxWidth(),
-            verticalAlignment = Alignment.Vertical.CenterVertically
+            verticalAlignment = Alignment.Vertical.CenterVertically,
+            horizontalAlignment = Alignment.Horizontal.Start
         ) {
-            // Circular Emerald Icon Badge (34.dp)
-            Box(
-                modifier = GlanceModifier
-                    .width(34.dp)
-                    .height(34.dp)
-                    .background(OneUiColorPalette.iconPastelBg)
-                    .cornerRadius(17.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Image(
-                    provider = ImageProvider(R.drawable.ic_widget_sales),
-                    contentDescription = "Sales",
-                    modifier = GlanceModifier.width(17.dp).height(17.dp),
-                    colorFilter = ColorFilter.tint(OneUiColorPalette.emeraldGreen)
-                )
-            }
+            Text(
+                text = "TOTAL SALES",
+                style = TextStyle(
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = OneUiColorPalette.getSecondaryText(context)
+                ),
+                maxLines = 1
+            )
 
-            Spacer(modifier = GlanceModifier.width(12.dp))
+            Spacer(modifier = GlanceModifier.height(2.dp))
 
-            // Middle Column: Category Title + Big Bold Sales Amount
-            Column(
-                modifier = GlanceModifier.defaultWeight(),
-                verticalAlignment = Alignment.Vertical.CenterVertically
-            ) {
-                Text(
-                    text = "TODAY'S SALES",
-                    style = TextStyle(
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = OneUiColorPalette.secondaryText
-                    ),
-                    maxLines = 1
-                )
-                Spacer(modifier = GlanceModifier.height(1.dp))
-                Text(
-                    text = data.totalSalesFormatted,
-                    style = TextStyle(
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = OneUiColorPalette.primaryText
-                    ),
-                    maxLines = 1
-                )
-            }
-
-            Spacer(modifier = GlanceModifier.width(8.dp))
-
-            // Right Slot: Inner Capsule Pill (Orders Count)
-            Box(
-                modifier = GlanceModifier
-                    .background(OneUiColorPalette.pillSurface)
-                    .cornerRadius(999.dp)
-                    .padding(horizontal = 12.dp, vertical = 7.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.Vertical.CenterVertically
-                ) {
-                    Image(
-                        provider = ImageProvider(R.drawable.ic_widget_receipt),
-                        contentDescription = "Orders",
-                        modifier = GlanceModifier.width(13.dp).height(13.dp),
-                        colorFilter = ColorFilter.tint(OneUiColorPalette.emeraldGreen)
-                    )
-                    Spacer(modifier = GlanceModifier.width(5.dp))
-                    Text(
-                        text = "${data.orderCount} orders",
-                        style = TextStyle(
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = OneUiColorPalette.primaryText
-                        ),
-                        maxLines = 1
-                    )
-                }
-            }
+            Text(
+                text = salesText,
+                style = TextStyle(
+                    fontSize = heroFontSize,
+                    fontWeight = FontWeight.Bold,
+                    color = OneUiColorPalette.getPrimaryText(context)
+                ),
+                maxLines = 1
+            )
         }
     }
 }

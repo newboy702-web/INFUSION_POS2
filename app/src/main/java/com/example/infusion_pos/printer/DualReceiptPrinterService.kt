@@ -1,9 +1,14 @@
 package com.example.infusion_pos.printer
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothManager
 import android.content.Context
+import android.content.pm.PackageManager
 import android.net.wifi.WifiManager
+import android.os.Build
+import androidx.core.content.ContextCompat
 import com.example.infusion_pos.AppPreferencesManager
 import com.example.infusion_pos.OrderHistoryItem
 import kotlinx.coroutines.Deferred
@@ -36,17 +41,50 @@ object DualReceiptPrinterService {
         val errorMessage: String? = null
     )
 
+    fun hasBluetoothPermission(context: Context): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.BLUETOOTH_CONNECT
+            ) == PackageManager.PERMISSION_GRANTED
+        } else {
+            true
+        }
+    }
+
+    fun isBluetoothSupported(context: Context): Boolean {
+        val bluetoothManager = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
+        @Suppress("DEPRECATION")
+        val bluetoothAdapter = bluetoothManager?.adapter ?: BluetoothAdapter.getDefaultAdapter()
+        return bluetoothAdapter != null
+    }
+
+    fun isBluetoothEnabled(context: Context): Boolean {
+        return try {
+            val bluetoothManager = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
+            @Suppress("DEPRECATION")
+            val bluetoothAdapter = bluetoothManager?.adapter ?: BluetoothAdapter.getDefaultAdapter()
+            bluetoothAdapter != null && bluetoothAdapter.isEnabled
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     @SuppressLint("MissingPermission")
     fun getPairedBluetoothDevices(context: Context): List<PairedBluetoothDevice> {
         val list = mutableListOf<PairedBluetoothDevice>()
+        if (!hasBluetoothPermission(context)) {
+            return list
+        }
         try {
+            val bluetoothManager = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
             @Suppress("DEPRECATION")
-            val bluetoothAdapter = BluetoothAdapter.getDefaultAdapter()
+            val bluetoothAdapter = bluetoothManager?.adapter ?: BluetoothAdapter.getDefaultAdapter()
             if (bluetoothAdapter != null && bluetoothAdapter.isEnabled) {
                 val bonded = bluetoothAdapter.bondedDevices
                 if (bonded != null) {
                     for (dev in bonded) {
-                        val name = dev.name ?: "Unknown Device"
+                        val name = try { dev.name } catch (_: Exception) { null } ?: "Thermal Printer (${dev.address})"
                         list.add(PairedBluetoothDevice(name, dev.address))
                     }
                 }
@@ -184,7 +222,7 @@ object DualReceiptPrinterService {
             PrinterPaperWidth.WIDTH_58MM
         }
         val terminalId = prefsManager.getTerminalId()
-        val bytes = EscPosBuilder.buildTestReceipt(paperWidth, terminalId)
+        val bytes = EscPosBuilder.buildTestReceipt(context = context, paperWidth = paperWidth, terminalId = terminalId)
         return printReceipt(context, prefsManager, bytes)
     }
 
@@ -199,7 +237,22 @@ object DualReceiptPrinterService {
             PrinterPaperWidth.WIDTH_58MM
         }
         val terminalId = prefsManager.getTerminalId()
-        val bytes = EscPosBuilder.buildOrderReceipt(order, paperWidth, storeName = "Infusion Café", terminalId = terminalId)
+        val storeName = prefsManager.getReceiptStoreName()
+        val storeAddress = prefsManager.getReceiptStoreAddress()
+        val footerNote = prefsManager.getReceiptFooterNote()
+        val qrEnabled = prefsManager.isReceiptQrEnabled()
+        val qrData = if (qrEnabled) prefsManager.getReceiptQrData() else ""
+
+        val bytes = EscPosBuilder.buildOrderReceipt(
+            context = context,
+            order = order,
+            paperWidth = paperWidth,
+            storeName = storeName,
+            storeAddress = storeAddress,
+            footerNote = footerNote,
+            qrData = qrData,
+            terminalId = terminalId
+        )
         return printReceipt(context, prefsManager, bytes)
     }
 

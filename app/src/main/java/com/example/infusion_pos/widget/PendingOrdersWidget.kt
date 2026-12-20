@@ -155,17 +155,60 @@ fun ResponsivePendingOrdersWidgetContent(data: PendingOrdersWidgetData) {
  * Color Palette Definition for Pending Orders Widget
  */
 private object PendingUiColorPalette {
-    val outerSurface = ColorProvider(day = Color(0xFFFFFFFF), night = Color(0xFF1F2228))
-    val pillSurface = ColorProvider(day = Color(0xFFF1F3F5), night = Color(0xFF2C3038))
-    val badgeSurface = ColorProvider(day = Color(0xFFE2E6EA), night = Color(0xFF353A44))
-    val amberIconPastelBg = ColorProvider(day = Color(0xFFFFF4E0), night = Color(0xFF3B270A))
+    fun getOuterSurface(context: Context) = run {
+        val prefs = AppPreferencesManager(context)
+        val mode = prefs.getWidgetThemeMode()
+        val opacity = prefs.getWidgetOpacity().coerceIn(0.0f, 1.0f)
 
-    val primaryText = ColorProvider(day = Color(0xFF1A1C1E), night = Color(0xFFF3F4F6))
-    val secondaryText = ColorProvider(day = Color(0xFF5F6368), night = Color(0xFF9CA3AF))
+        val lightColor = Color(0xFFFFFFFF).copy(alpha = opacity)
+        val darkColor = Color(0xFF1E2025).copy(alpha = opacity)
 
-    val amberOrange = ColorProvider(day = Color(0xFFD97706), night = Color(0xFFFBBF24))
-    val primaryButtonBg = ColorProvider(day = Color(0xFFF59E0B), night = Color(0xFFF59E0B))
-    val primaryButtonText = ColorProvider(day = Color.White, night = Color(0xFF2E1A00))
+        when (mode) {
+            "LIGHT" -> ColorProvider(day = lightColor, night = lightColor)
+            "DARK" -> ColorProvider(day = darkColor, night = darkColor)
+            else -> ColorProvider(day = lightColor, night = darkColor)
+        }
+    }
+
+    fun getPrimaryText(context: Context) = run {
+        val prefs = AppPreferencesManager(context)
+        val mode = prefs.getWidgetThemeMode()
+
+        val lightText = Color(0xFF1A1C1E)
+        val darkText = Color(0xFFF5F7FA)
+
+        when (mode) {
+            "LIGHT" -> ColorProvider(day = lightText, night = lightText)
+            "DARK" -> ColorProvider(day = darkText, night = darkText)
+            else -> ColorProvider(day = lightText, night = darkText)
+        }
+    }
+
+    fun getSecondaryText(context: Context) = run {
+        val prefs = AppPreferencesManager(context)
+        val mode = prefs.getWidgetThemeMode()
+
+        val lightText = Color(0xFF6C727F)
+        val darkText = Color(0xFF9CA3AF)
+
+        when (mode) {
+            "LIGHT" -> ColorProvider(day = lightText, night = lightText)
+            "DARK" -> ColorProvider(day = darkText, night = darkText)
+            else -> ColorProvider(day = lightText, night = darkText)
+        }
+    }
+
+    val outerSurface = androidx.glance.color.ColorProvider(day = Color(0xFFFFFFFF), night = Color(0xFF1E2025))
+    val pillSurface = androidx.glance.color.ColorProvider(day = Color(0xFFF1F3F5), night = Color(0xFF2C3038))
+    val badgeSurface = androidx.glance.color.ColorProvider(day = Color(0xFFE2E6EA), night = Color(0xFF353A44))
+    val amberIconPastelBg = androidx.glance.color.ColorProvider(day = Color(0xFFFFF4E0), night = Color(0xFF3B270A))
+
+    val primaryText = androidx.glance.color.ColorProvider(day = Color(0xFF1A1C1E), night = Color(0xFFF5F7FA))
+    val secondaryText = androidx.glance.color.ColorProvider(day = Color(0xFF6C727F), night = Color(0xFF9CA3AF))
+
+    val amberOrange = androidx.glance.color.ColorProvider(day = Color(0xFFD97706), night = Color(0xFFFBBF24))
+    val primaryButtonBg = androidx.glance.color.ColorProvider(day = Color(0xFFF59E0B), night = Color(0xFFF59E0B))
+    val primaryButtonText = androidx.glance.color.ColorProvider(day = Color.White, night = Color(0xFF2E1A00))
 }
 
 /**
@@ -246,20 +289,44 @@ fun PendingOrdersVerticalWidget1x2(data: PendingOrdersWidgetData) {
             horizontalAlignment = Alignment.Horizontal.CenterHorizontally,
             verticalAlignment = Alignment.Vertical.CenterVertically
         ) {
-            Box(
-                modifier = GlanceModifier
-                    .width(34.dp)
-                    .height(34.dp)
-                    .background(PendingUiColorPalette.amberIconPastelBg)
-                    .cornerRadius(17.dp),
-                contentAlignment = Alignment.Center
+            Row(
+                verticalAlignment = Alignment.Vertical.CenterVertically,
+                horizontalAlignment = Alignment.Horizontal.CenterHorizontally
             ) {
-                Image(
-                    provider = ImageProvider(R.drawable.ic_widget_kitchen),
-                    contentDescription = "Kitchen Queue",
-                    modifier = GlanceModifier.width(17.dp).height(17.dp),
-                    colorFilter = ColorFilter.tint(PendingUiColorPalette.amberOrange)
-                )
+                Box(
+                    modifier = GlanceModifier
+                        .width(32.dp)
+                        .height(32.dp)
+                        .background(PendingUiColorPalette.amberIconPastelBg)
+                        .cornerRadius(16.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Image(
+                        provider = ImageProvider(R.drawable.ic_widget_kitchen),
+                        contentDescription = "Kitchen Queue",
+                        modifier = GlanceModifier.width(16.dp).height(16.dp),
+                        colorFilter = ColorFilter.tint(PendingUiColorPalette.amberOrange)
+                    )
+                }
+
+                Spacer(modifier = GlanceModifier.width(8.dp))
+
+                Box(
+                    modifier = GlanceModifier
+                        .width(26.dp)
+                        .height(26.dp)
+                        .background(PendingUiColorPalette.pillSurface)
+                        .cornerRadius(13.dp)
+                        .clickable(actionRunCallback<RefreshPendingWidgetAction>()),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Image(
+                        provider = ImageProvider(R.drawable.ic_widget_refresh),
+                        contentDescription = "Refresh",
+                        modifier = GlanceModifier.width(13.dp).height(13.dp),
+                        colorFilter = ColorFilter.tint(PendingUiColorPalette.secondaryText)
+                    )
+                }
             }
 
             Spacer(modifier = GlanceModifier.height(10.dp))
@@ -306,94 +373,50 @@ fun PendingOrdersVerticalWidget1x2(data: PendingOrdersWidgetData) {
  */
 @Composable
 fun PendingOrdersWideBarWidget4x1(data: PendingOrdersWidgetData) {
+    val context = androidx.glance.LocalContext.current
+    val pendingText = if (data.pendingCount == 1) "1 Order" else "${data.pendingCount} Orders"
+    val heroFontSize = when {
+        pendingText.length > 12 -> 18.sp
+        pendingText.length > 10 -> 21.sp
+        pendingText.length > 8 -> 24.sp
+        else -> 28.sp
+    }
+
     Box(
         modifier = GlanceModifier
             .fillMaxSize()
-            .background(PendingUiColorPalette.outerSurface)
+            .background(PendingUiColorPalette.getOuterSurface(context))
             .cornerRadius(999.dp)
-            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .padding(horizontal = 20.dp, vertical = 10.dp)
             .clickable(actionStartActivity<MainActivity>()),
-        contentAlignment = Alignment.Center
+        contentAlignment = Alignment.CenterStart
     ) {
-        Row(
+        Column(
             modifier = GlanceModifier.fillMaxWidth(),
-            verticalAlignment = Alignment.Vertical.CenterVertically
+            verticalAlignment = Alignment.Vertical.CenterVertically,
+            horizontalAlignment = Alignment.Horizontal.Start
         ) {
-            // Circular Amber Icon Badge (34.dp)
-            Box(
-                modifier = GlanceModifier
-                    .width(34.dp)
-                    .height(34.dp)
-                    .background(PendingUiColorPalette.amberIconPastelBg)
-                    .cornerRadius(17.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Image(
-                    provider = ImageProvider(R.drawable.ic_widget_kitchen),
-                    contentDescription = "Kitchen",
-                    modifier = GlanceModifier.width(17.dp).height(17.dp),
-                    colorFilter = ColorFilter.tint(PendingUiColorPalette.amberOrange)
-                )
-            }
+            Text(
+                text = "KITCHEN QUEUE",
+                style = TextStyle(
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = PendingUiColorPalette.getSecondaryText(context)
+                ),
+                maxLines = 1
+            )
 
-            Spacer(modifier = GlanceModifier.width(12.dp))
+            Spacer(modifier = GlanceModifier.height(2.dp))
 
-            // Middle Column: Category Title + Big Bold Orders Count
-            Column(
-                modifier = GlanceModifier.defaultWeight(),
-                verticalAlignment = Alignment.Vertical.CenterVertically
-            ) {
-                Text(
-                    text = "KITCHEN QUEUE",
-                    style = TextStyle(
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = PendingUiColorPalette.secondaryText
-                    ),
-                    maxLines = 1
-                )
-                Spacer(modifier = GlanceModifier.height(1.dp))
-                Text(
-                    text = if (data.pendingCount == 1) "1 Order" else "${data.pendingCount} Orders",
-                    style = TextStyle(
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = PendingUiColorPalette.primaryText
-                    ),
-                    maxLines = 1
-                )
-            }
-
-            Spacer(modifier = GlanceModifier.width(8.dp))
-
-            // Right Slot: Inner Capsule Pill (Pending Amount)
-            Box(
-                modifier = GlanceModifier
-                    .background(PendingUiColorPalette.pillSurface)
-                    .cornerRadius(999.dp)
-                    .padding(horizontal = 12.dp, vertical = 7.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.Vertical.CenterVertically
-                ) {
-                    Image(
-                        provider = ImageProvider(R.drawable.ic_widget_receipt),
-                        contentDescription = "Pending Amount",
-                        modifier = GlanceModifier.width(13.dp).height(13.dp),
-                        colorFilter = ColorFilter.tint(PendingUiColorPalette.amberOrange)
-                    )
-                    Spacer(modifier = GlanceModifier.width(5.dp))
-                    Text(
-                        text = data.totalPendingAmountFormatted,
-                        style = TextStyle(
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = PendingUiColorPalette.primaryText
-                        ),
-                        maxLines = 1
-                    )
-                }
-            }
+            Text(
+                text = pendingText,
+                style = TextStyle(
+                    fontSize = heroFontSize,
+                    fontWeight = FontWeight.Bold,
+                    color = PendingUiColorPalette.getPrimaryText(context)
+                ),
+                maxLines = 1
+            )
         }
     }
 }

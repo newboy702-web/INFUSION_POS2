@@ -238,6 +238,9 @@ class AppPreferencesManager(context: Context) {
     fun getServerBaseUrl(): String = prefs.getString("server_base_url", "https://api.infusioncafe.com/") ?: "https://api.infusioncafe.com/"
     fun setServerBaseUrl(url: String) = prefs.edit { putString("server_base_url", url) }
 
+    fun getUpdateUrl(): String = prefs.getString("update_check_url", "https://raw.githubusercontent.com/newboy702-web/INFUSION_POS2/main/public/version.json") ?: "https://raw.githubusercontent.com/newboy702-web/INFUSION_POS2/main/public/version.json"
+    fun setUpdateUrl(url: String) = prefs.edit { putString("update_check_url", url) }
+
     fun getTerminalId(): String = prefs.getString("terminal_id", "TERMINAL_01") ?: "TERMINAL_01"
     fun setTerminalId(id: String) = prefs.edit { putString("terminal_id", id) }
 
@@ -249,6 +252,30 @@ class AppPreferencesManager(context: Context) {
 
     fun getSyncFrequency(): String = prefs.getString("sync_frequency", "15 Minutes") ?: "15 Minutes"
     fun setSyncFrequency(freq: String) = prefs.edit { putString("sync_frequency", freq) }
+
+    // --- Cloud Sync Cooldown (TTL) & Last Sync Timestamp ---
+    fun getLastCloudSyncTimestamp(): Long = prefs.getLong("last_cloud_sync_timestamp", 0L)
+    fun setLastCloudSyncTimestamp(ts: Long) = prefs.edit { putLong("last_cloud_sync_timestamp", ts) }
+
+    fun getSyncCooldownMs(): Long {
+        return when (getSyncFrequency()) {
+            "Realtime", "Instant" -> 0L
+            "5 Minutes" -> 5 * 60 * 1000L
+            "15 Minutes" -> 15 * 60 * 1000L
+            "30 Minutes" -> 30 * 60 * 1000L
+            "1 Hour" -> 60 * 60 * 1000L
+            "Manual Only" -> Long.MAX_VALUE
+            else -> 15 * 60 * 1000L // Default 15 mins TTL
+        }
+    }
+
+    fun isSyncCooldownExpired(): Boolean {
+        val lastSync = getLastCloudSyncTimestamp()
+        if (lastSync <= 0L) return true
+        val cooldownMs = getSyncCooldownMs()
+        if (cooldownMs == Long.MAX_VALUE) return false
+        return (System.currentTimeMillis() - lastSync) >= cooldownMs
+    }
 
     fun saveCloudSyncConfig(
         enabled: Boolean,
@@ -313,6 +340,45 @@ class AppPreferencesManager(context: Context) {
             putBoolean("printer_auto_fallback_enabled", autoFallbackEnabled)
         }
     }
+
+    // --- Receipt Customization Preferences ---
+    fun getReceiptStoreName(): String = prefs.getString("receipt_store_name", "Infusion Café") ?: "Infusion Café"
+    fun setReceiptStoreName(name: String) = prefs.edit { putString("receipt_store_name", name) }
+
+    fun getReceiptStoreAddress(): String = prefs.getString("receipt_store_address", "") ?: ""
+    fun setReceiptStoreAddress(address: String) = prefs.edit { putString("receipt_store_address", address) }
+
+    fun getReceiptFooterNote(): String = prefs.getString("receipt_footer_note", "Thank you for your visit!\nPlease come again.") ?: "Thank you for your visit!\nPlease come again."
+    fun setReceiptFooterNote(note: String) = prefs.edit { putString("receipt_footer_note", note) }
+
+    fun isReceiptQrEnabled(): Boolean = prefs.getBoolean("receipt_qr_enabled", true)
+    fun setReceiptQrEnabled(enabled: Boolean) = prefs.edit { putBoolean("receipt_qr_enabled", enabled) }
+
+    fun getReceiptQrData(): String = prefs.getString("receipt_qr_data", "https://www.facebook.com/share/1Cb89qP1vg/?mibextid=wwXIfr") ?: "https://www.facebook.com/share/1Cb89qP1vg/?mibextid=wwXIfr"
+    fun setReceiptQrData(data: String) = prefs.edit { putString("receipt_qr_data", data) }
+
+    fun saveReceiptCustomizationConfig(
+        storeName: String,
+        storeAddress: String,
+        footerNote: String,
+        qrEnabled: Boolean,
+        qrData: String
+    ) {
+        prefs.edit {
+            putString("receipt_store_name", storeName)
+            putString("receipt_store_address", storeAddress)
+            putString("receipt_footer_note", footerNote)
+            putBoolean("receipt_qr_enabled", qrEnabled)
+            putString("receipt_qr_data", qrData)
+        }
+    }
+
+    // --- Home Screen Widget Theme & Transparency Preferences ---
+    fun getWidgetThemeMode(): String = prefs.getString("widget_theme_mode", "SYSTEM") ?: "SYSTEM"
+    fun setWidgetThemeMode(mode: String) = prefs.edit { putString("widget_theme_mode", mode) }
+
+    fun getWidgetOpacity(): Float = prefs.getFloat("widget_opacity", 1.0f)
+    fun setWidgetOpacity(opacity: Float) = prefs.edit { putFloat("widget_opacity", opacity) }
 
     // --- Sound Notification Preferences ---
     fun getSelectedSoundChoice(): String = prefs.getString("selected_sound_choice", "cash_register") ?: "cash_register"

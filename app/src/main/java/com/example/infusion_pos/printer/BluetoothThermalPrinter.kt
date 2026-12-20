@@ -29,13 +29,55 @@ class BluetoothThermalPrinter(
             if (!adapter.isEnabled) return@withContext false
 
             val device: BluetoothDevice = adapter.getRemoteDevice(macAddress)
-            adapter.cancelDiscovery()
+            try {
+                adapter.cancelDiscovery()
+            } catch (_: Exception) {}
 
-            val socket = device.createRfcommSocketToServiceRecord(SPP_UUID)
-            socket.connect()
-            bluetoothSocket = socket
-            outputStream = socket.outputStream
-            socket.isConnected && outputStream != null
+            var socket: BluetoothSocket? = null
+
+            // Fallback 1: Standard SPP UUID RFCOMM socket
+            try {
+                socket = device.createRfcommSocketToServiceRecord(SPP_UUID)
+                socket.connect()
+            } catch (e1: Exception) {
+                e1.printStackTrace()
+                try { socket?.close() } catch (_: Exception) {}
+                socket = null
+            }
+
+            // Fallback 2: Insecure SPP RFCOMM socket
+            if (socket == null || !socket.isConnected) {
+                try {
+                    socket = device.createInsecureRfcommSocketToServiceRecord(SPP_UUID)
+                    socket.connect()
+                } catch (e2: Exception) {
+                    e2.printStackTrace()
+                    try { socket?.close() } catch (_: Exception) {}
+                    socket = null
+                }
+            }
+
+            // Fallback 3: Reflection on hidden createRfcommSocket(1)
+            if (socket == null || !socket.isConnected) {
+                try {
+                    val method = device.javaClass.getMethod("createRfcommSocket", Int::class.javaPrimitiveType)
+                    socket = method.invoke(device, 1) as? BluetoothSocket
+                    socket?.connect()
+                } catch (e3: Exception) {
+                    e3.printStackTrace()
+                    try { socket?.close() } catch (_: Exception) {}
+                    socket = null
+                }
+            }
+
+            if (socket != null && socket.isConnected) {
+                bluetoothSocket = socket
+                outputStream = socket.outputStream
+                true
+            } else {
+                disconnectInternal()
+                false
+            }
         } catch (e: Exception) {
             e.printStackTrace()
             disconnectInternal()
