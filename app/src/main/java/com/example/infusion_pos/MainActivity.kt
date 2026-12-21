@@ -546,15 +546,16 @@ fun getNextSequentialSku(materials: List<RawMaterialItem>, category: String = "R
 }
 
 fun getSmartQuickCashAmounts(finalDue: Double): List<Double> {
-    if (finalDue <= 0.0) return listOf(20.0, 50.0, 100.0, 500.0, 1000.0)
+    if (finalDue <= 0.0) return listOf(5.0, 10.0, 20.0, 50.0, 100.0, 200.0, 500.0, 1000.0)
 
     val list = mutableListOf<Double>()
     // 1. Always start with exact total due
     list.add(finalDue)
 
-    // 2. Standard Philippine currency bill/common amounts up to 1000
+    // 2. Standard Philippine currency coins (5, 10, 20) and bills (50, 100, 200, 500, 1000) & common combinations
     val standardDenominations = listOf(
-        20.0, 50.0, 100.0, 150.0, 200.0, 250.0, 300.0, 400.0, 500.0, 600.0, 700.0, 800.0, 900.0, 1000.0
+        5.0, 10.0, 15.0, 20.0, 25.0, 30.0, 40.0, 50.0, 60.0, 70.0, 80.0, 90.0,
+        100.0, 150.0, 200.0, 250.0, 300.0, 400.0, 500.0, 600.0, 700.0, 800.0, 900.0, 1000.0
     )
 
     for (bill in standardDenominations) {
@@ -563,17 +564,28 @@ fun getSmartQuickCashAmounts(finalDue: Double): List<Double> {
         }
     }
 
-    // 3. Dynamic smart bill recommendations for 1000+ transactions
+    // 3. Dynamic smart rounding candidates based on 5, 10, 20 coins and 50, 100, 200, 500, 1000 bill steps
+    val ceil5 = kotlin.math.ceil(finalDue / 5.0) * 5.0
+    val ceil10 = kotlin.math.ceil(finalDue / 10.0) * 10.0
+    val ceil20 = kotlin.math.ceil(finalDue / 20.0) * 20.0
+    val ceil50 = kotlin.math.ceil(finalDue / 50.0) * 50.0
     val ceil100 = kotlin.math.ceil(finalDue / 100.0) * 100.0
+    val ceil200 = kotlin.math.ceil(finalDue / 200.0) * 200.0
     val ceil500 = kotlin.math.ceil(finalDue / 500.0) * 500.0
     val ceil1000 = kotlin.math.ceil(finalDue / 1000.0) * 1000.0
+
     val next1000 = kotlin.math.ceil((finalDue + 1.0) / 1000.0) * 1000.0
     val next2000 = kotlin.math.ceil((finalDue + 1.0) / 2000.0) * 2000.0
     val next5000 = kotlin.math.ceil((finalDue + 1.0) / 5000.0) * 5000.0
     val next10000 = kotlin.math.ceil((finalDue + 1.0) / 10000.0) * 10000.0
 
     val dynamicCandidates = listOf(
+        ceil5,
+        ceil10,
+        ceil20,
+        ceil50,
         ceil100,
+        ceil200,
         ceil500,
         ceil1000,
         ceil1000 + 500.0,
@@ -591,12 +603,14 @@ fun getSmartQuickCashAmounts(finalDue: Double): List<Double> {
         }
     }
 
-    // 4. Exact amount first, followed by ascending bill choices
+    // 4. Exact amount first, followed by ascending choices
     val exact = list.first()
     val sortedRemaining = list.drop(1).distinct().filter { it > finalDue + 0.01 }.sorted()
 
     val result = mutableListOf(exact)
     result.addAll(sortedRemaining)
+
+    return if (result.size > 12) result.take(12) else result
 
     // Return exact amount plus up to 7 quick cash bill options
     return result.take(8)
@@ -3241,16 +3255,24 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
     fun syncPendingOrdersFromCloud(cloudPendingOrders: List<com.example.infusion_pos.sync.FirestorePendingOrder>) {
         try {
             writableDatabase.transaction {
-                execSQL("DELETE FROM pending_orders")
-                for (po in cloudPendingOrders) {
-                    try {
-                        val cashier = if (po.cashierName.isNotBlank()) po.cashierName else "Admin"
-                        execSQL(
-                            "INSERT OR REPLACE INTO pending_orders (id, customer_name, cart_data, raw_cart, total, timestamp, cashier_name) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                            arrayOf<Any>(po.id, po.customerName, po.cartData, po.rawCart, po.total, po.timestamp, cashier)
-                        )
-                    } catch (e: Exception) {
-                        e.printStackTrace()
+                if (cloudPendingOrders.isEmpty()) {
+                    execSQL("DELETE FROM pending_orders")
+                } else {
+                    val cloudIds = cloudPendingOrders.map { it.id }.toSet()
+                    if (cloudIds.isNotEmpty()) {
+                        val placeholders = cloudIds.joinToString(",") { "?" }
+                        execSQL("DELETE FROM pending_orders WHERE id NOT IN ($placeholders)", cloudIds.map { it.toString() }.toTypedArray())
+                    }
+                    for (po in cloudPendingOrders) {
+                        try {
+                            val cashier = if (po.cashierName.isNotBlank()) po.cashierName else "Admin"
+                            execSQL(
+                                "INSERT OR REPLACE INTO pending_orders (id, customer_name, cart_data, raw_cart, total, timestamp, cashier_name) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                                arrayOf<Any>(po.id, po.customerName, po.cartData, po.rawCart, po.total, po.timestamp, cashier)
+                            )
+                        } catch (e: Exception) {
+                            e.printStackTrace()
+                        }
                     }
                 }
             }
@@ -4987,7 +5009,6 @@ class MainActivity : ComponentActivity() {
                                 prefsManager.setCustomAccentColorHex(hex)
                             },
                             onAccentChange = { accent ->
-                                inFlightThemeUntil = System.currentTimeMillis() + 8000L
                                 selectedAccent = accent
                                 prefsManager.saveThemePreferences(accent, selectedMode, uiScale, customAccentHex)
                                 val user = currentUser
@@ -5000,7 +5021,6 @@ class MainActivity : ComponentActivity() {
                             },
                             selectedMode = selectedMode,
                             onModeChange = { mode ->
-                                inFlightThemeUntil = System.currentTimeMillis() + 8000L
                                 selectedMode = mode
                                 prefsManager.saveThemePreferences(selectedAccent, mode, uiScale, customAccentHex)
                                 val user = currentUser
@@ -5071,7 +5091,7 @@ fun PosSearchBar(
     uiScale: Float,
     modifier: Modifier = Modifier,
     searchBarHeight: androidx.compose.ui.unit.Dp = (36 * uiScale).dp,
-    fontSize: TextUnit = (12.5 * uiScale).sp,
+    fontSize: TextUnit = (16 * uiScale).sp,
     onClose: (() -> Unit)? = null
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -5471,17 +5491,6 @@ fun InfusionPosApp(
                             onLogout()
                         }
                     }
-                    val myCloudUser = cloudUsers.find { it.username.equals(currentActiveUser.username, ignoreCase = true) }
-                    if (myCloudUser != null && System.currentTimeMillis() >= inFlightThemeUntil && myCloudUser.themeAccent.isNotBlank() && myCloudUser.themeMode.isNotBlank()) {
-                        val cloudAccent = parsePosAccentOption(myCloudUser.themeAccent)
-                        val cloudMode = parsePosModeOption(myCloudUser.themeMode)
-                        if (cloudAccent != currentAccentState) {
-                            currentOnAccentChange(cloudAccent)
-                        }
-                        if (cloudMode != currentModeState) {
-                            currentOnModeChange(cloudMode)
-                        }
-                    }
                     refreshTrigger++
                 }
             }
@@ -5501,7 +5510,9 @@ fun InfusionPosApp(
 
 
     fun getCartSummary(items: List<CartItem>): String {
-        return items.joinToString(", ") { cartItem -> "${cartItem.name} (${cartItem.variant}) x${cartItem.qty}" }
+        return items.joinToString(", ") { cartItem ->
+            "${cartItem.name} (${cartItem.variant}) x${cartItem.qty} - ₱${String.format(Locale.US, "%.2f", cartItem.subtotal)}"
+        }
     }
 
     fun getRawCartString(items: List<CartItem>): String {
@@ -5750,41 +5761,9 @@ fun InfusionPosApp(
                                 text = "Infusion Café",
                                 color = MaterialTheme.colorScheme.primary,
                                 fontWeight = FontWeight.Bold,
-                                style = MaterialTheme.typography.titleLarge
+                                fontSize = (20 * uiScale).sp
                             )
                         }
-                        Spacer(modifier = Modifier.height(6.dp))
-
-                        // Logged-in User Profile Banner
-                        Card(
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape
-                        ) {
-                            Column(modifier = Modifier.padding(12.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        painter = painterResource(id = R.drawable.person),
-                                        contentDescription = "User",
-                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        modifier = Modifier.size((16 * uiScale).dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(
-                                        text = currentUser.fullName,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = (13 * uiScale).sp,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                                    )
-                                }
-                                Text(
-                                    text = "Role: ${currentUser.role} | @${currentUser.username}",
-                                    fontSize = (11 * uiScale).sp,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
-                                )
-                            }
-                        }
-
                         Spacer(modifier = Modifier.height(10.dp))
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         Spacer(modifier = Modifier.height(8.dp))
@@ -5804,14 +5783,15 @@ fun InfusionPosApp(
                                 label = {
                                     Text(
                                         text = title,
-                                        style = if (selectedTab == index) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyMedium
+                                        fontSize = (17 * uiScale).sp,
+                                        fontWeight = if (selectedTab == index) FontWeight.Bold else FontWeight.Medium
                                     )
                                 },
                                 icon = {
                                     Icon(
                                         painter = painterResource(id = tabIconRes),
                                         contentDescription = title,
-                                        modifier = Modifier.size(20.dp)
+                                        modifier = Modifier.size((22 * uiScale).dp)
                                     )
                                 },
                                 selected = selectedTab == index,
@@ -5839,7 +5819,40 @@ fun InfusionPosApp(
 
                         Spacer(modifier = Modifier.weight(1f))
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        // Logged-in User Profile Banner (above Logout)
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.person),
+                                        contentDescription = "User",
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.size((18 * uiScale).dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = currentUser.fullName,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = (16 * uiScale).sp,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = "Role: ${currentUser.role} | @${currentUser.username}",
+                                    fontSize = (12 * uiScale).sp,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
 
                         Button(
                             onClick = {
@@ -5850,7 +5863,7 @@ fun InfusionPosApp(
                             shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
                             modifier = Modifier.fillMaxWidth().height((48 * uiScale).dp)
                         ) {
-                            Text("Logout", color = Color.White, fontWeight = FontWeight.Bold, fontSize = (13 * uiScale).sp)
+                            Text("Logout", color = Color.White, fontWeight = FontWeight.Bold, fontSize = (16 * uiScale).sp)
                         }
                     }
                 }
@@ -5919,14 +5932,9 @@ fun InfusionPosApp(
                                 overflow = TextOverflow.Ellipsis
                             )
 
-                            Spacer(modifier = Modifier.weight(1f))
-
-                            if (activeTabName == "Checkout") {
-                                DigitalClockBadge(uiScale = uiScale)
-                            }
-
                             val pendingCount = remember(refreshTrigger) { dbHelper.getPendingOrdersCount() }
                             if (pendingCount > 0) {
+                                Spacer(modifier = Modifier.width((10 * uiScale).dp))
                                 Surface(
                                     onClick = {
                                         soundManager.vibrateDevice(isTouch = true, prefsManager = prefsManager)
@@ -5934,11 +5942,9 @@ fun InfusionPosApp(
                                     },
                                     color = MaterialTheme.colorScheme.primaryContainer,
                                     shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
-                                    shadowElevation = 1.dp,
+                                    shadowElevation = 0.dp,
                                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
-                                    modifier = Modifier
-                                        .padding(end = (8 * uiScale).dp)
-                                        .height((34 * uiScale).dp)
+                                    modifier = Modifier.height((30 * uiScale).dp)
                                 ) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
@@ -5947,18 +5953,24 @@ fun InfusionPosApp(
                                     ) {
                                         Box(
                                             modifier = Modifier
-                                                .size((8 * uiScale).dp)
+                                                .size((7 * uiScale).dp)
                                                 .background(MaterialTheme.colorScheme.primary, CircleShape)
                                         )
                                         Text(
                                             text = "$pendingCount ${if (pendingCount == 1) "Order Pending" else "Orders Pending"}",
                                             fontSize = (12 * uiScale).sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            color = MaterialTheme.colorScheme.primary,
                                             maxLines = 1
                                         )
                                     }
                                 }
+                            }
+
+                            Spacer(modifier = Modifier.weight(1f))
+
+                            if (activeTabName == "Checkout") {
+                                DigitalClockBadge(uiScale = uiScale)
                             }
 
                             if (activeTabName == "Order History") {
@@ -6927,7 +6939,7 @@ fun InfusionPosApp(
                 modifier = Modifier.fillMaxWidth().clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
             ) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Customer Name:", fontSize = (11.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                    Text("Customer Name:", fontSize = (14 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                     OutlinedTextField(
                         value = customerNameTfv,
                         onValueChange = {
@@ -6935,16 +6947,16 @@ fun InfusionPosApp(
                         },
                         singleLine = true,
                         shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
-                        textStyle = TextStyle(fontSize = (13 * uiScale).sp),
+                        textStyle = TextStyle(fontSize = (14 * uiScale).sp),
                         modifier = Modifier.fillMaxWidth()
                     )
 
-                    Text("Dining Option:", fontSize = (11.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                    Text("Dining Option:", fontSize = (14 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(
                             selected = orderType == "Dine-in",
                             onClick = { orderType = "Dine-in" },
-                            label = { Text("Dine-in", fontSize = (11.5 * uiScale).sp, fontWeight = FontWeight.Bold) },
+                            label = { Text("Dine-in", fontSize = (12 * uiScale).sp, fontWeight = FontWeight.Bold) },
                             shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = MaterialTheme.colorScheme.primary,
@@ -6954,7 +6966,7 @@ fun InfusionPosApp(
                         FilterChip(
                             selected = orderType == "Take-out",
                             onClick = { orderType = "Take-out" },
-                            label = { Text("Take-out", fontSize = (11.5 * uiScale).sp, fontWeight = FontWeight.Bold) },
+                            label = { Text("Take-out", fontSize = (12 * uiScale).sp, fontWeight = FontWeight.Bold) },
                             shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = MaterialTheme.colorScheme.primary,
@@ -6989,7 +7001,7 @@ fun InfusionPosApp(
                             )
                             Column {
                                 Text("Senior Citizen / PWD Discount (20% Off)", fontSize = (12 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                                Text("12% VAT Exemption + 20% Discount", fontSize = (10 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("12% VAT Exemption + 20% Discount", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                         if (isSeniorDiscountApplied) {
@@ -7007,7 +7019,7 @@ fun InfusionPosApp(
                         modifier = Modifier.fillMaxWidth().clip(com.example.infusion_pos.shared.theme.OneUiTokens.FocusBlockShape)
                     ) {
                         Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("Group / Shared Meal Calculation Inputs:", fontSize = (11.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                            Text("Group / Shared Meal Calculation Inputs:", fontSize = (14 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
 
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedTextField(
@@ -7052,47 +7064,47 @@ fun InfusionPosApp(
                 ) {
                     Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Original Group Bill (VAT-Incl.):", fontSize = (11 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text("₱${String.format(Locale.US, "%.2f", originalSubtotal)}", fontSize = (11 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface)
+                            Text("Original Group Bill (VAT-Incl.):", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("₱${String.format(Locale.US, "%.2f", originalSubtotal)}", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface)
                         }
                         if (isSeniorDiscountApplied) {
                             if (totalDiners > 1) {
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text("Per-Person Share (÷ $totalDiners):", fontSize = (10.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text("₱${String.format(Locale.US, "%.2f", perPersonShare)} / person", fontSize = (10.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface)
+                                    Text("Per-Person Share (÷ $totalDiners):", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("₱${String.format(Locale.US, "%.2f", perPersonShare)} / person", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface)
                                 }
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text("$nonSeniorsCount Regular Diner(s) Share:", fontSize = (10.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text("₱${String.format(Locale.US, "%.2f", nonSeniorsShare)}", fontSize = (10.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface)
+                                    Text("$nonSeniorsCount Regular Diner(s) Share:", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("₱${String.format(Locale.US, "%.2f", nonSeniorsShare)}", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface)
                                 }
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text("$seniorsCount Senior VAT-Exempt Share:", fontSize = (10.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text("₱${String.format(Locale.US, "%.2f", seniorVatExemptShare)}", fontSize = (10.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface)
+                                    Text("$seniorsCount Senior VAT-Exempt Share:", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("₱${String.format(Locale.US, "%.2f", seniorVatExemptShare)}", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface)
                                 }
                             } else {
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text("VAT-Exempt Sale (÷ 1.12):", fontSize = (10.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text("₱${String.format(Locale.US, "%.2f", seniorVatExemptShare)}", fontSize = (10.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface)
+                                    Text("VAT-Exempt Sale (÷ 1.12):", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("₱${String.format(Locale.US, "%.2f", seniorVatExemptShare)}", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface)
                                 }
                             }
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Senior / PWD 20% Discount:", fontSize = (10.5 * uiScale).sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                                Text("-₱${String.format(Locale.US, "%.2f", seniorDiscountAmount)}", fontSize = (10.5 * uiScale).sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                                Text("Senior / PWD 20% Discount:", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                                Text("-₱${String.format(Locale.US, "%.2f", seniorDiscountAmount)}", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                             }
                         } else {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Vatable Sales:", fontSize = (10.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text("₱${String.format(Locale.US, "%.2f", vatableSales)}", fontSize = (10.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("Vatable Sales:", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("₱${String.format(Locale.US, "%.2f", vatableSales)}", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("12% VAT Amount:", fontSize = (10.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text("₱${String.format(Locale.US, "%.2f", vatAmount)}", fontSize = (10.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("12% VAT Amount:", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("₱${String.format(Locale.US, "%.2f", vatAmount)}", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                         HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp), color = Color.LightGray)
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Final Amount Due:", fontSize = (14 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                            Text("₱${String.format(Locale.US, "%.2f", finalTotalDue)}", fontSize = (14 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                            Text("Final Amount Due:", fontSize = (16 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                            Text("₱${String.format(Locale.US, "%.2f", finalTotalDue)}", fontSize = (16 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                         }
                     }
                 }
@@ -7111,7 +7123,7 @@ fun InfusionPosApp(
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Payment Method:", fontSize = (11.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                Text("Payment Method:", fontSize = (14 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     listOf("Cash", "QR", "Card", "Split Payment").forEach { method ->
                         val iconRes = when (method) {
@@ -7139,7 +7151,7 @@ fun InfusionPosApp(
                                 }
                                 Text(
                                     text = if (method == "Split Payment") "Split" else method,
-                                    fontSize = (10 * uiScale).sp,
+                                    fontSize = (12 * uiScale).sp,
                                     color = if (selectedPaymentMethod == method) Color.White else MaterialTheme.colorScheme.onSurface,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1
@@ -7203,7 +7215,7 @@ fun InfusionPosApp(
                                 ) {
                                     Text(
                                         text = "CASH TENDERED",
-                                        fontSize = (10 * uiScale).sp,
+                                        fontSize = (12 * uiScale).sp,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
@@ -7216,7 +7228,7 @@ fun InfusionPosApp(
                                     ) {
                                         Text(
                                             text = "₱",
-                                            fontSize = (15 * uiScale).sp,
+                                            fontSize = (16 * uiScale).sp,
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.onSurface
                                         )
@@ -7226,7 +7238,7 @@ fun InfusionPosApp(
                                             singleLine = true,
                                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                             textStyle = TextStyle(
-                                                fontSize = (15 * uiScale).sp,
+                                                fontSize = (16 * uiScale).sp,
                                                 fontWeight = FontWeight.Bold,
                                                 color = MaterialTheme.colorScheme.onSurface
                                             ),
@@ -7237,7 +7249,7 @@ fun InfusionPosApp(
                                                     if (cashTenderedInput.isEmpty()) {
                                                         Text(
                                                             text = "0.00",
-                                                            fontSize = (15 * uiScale).sp,
+                                                            fontSize = (16 * uiScale).sp,
                                                             fontWeight = FontWeight.Bold,
                                                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
                                                         )
@@ -7268,7 +7280,7 @@ fun InfusionPosApp(
                                 ) {
                                     Text(
                                         text = "CHANGE DUE",
-                                        fontSize = (10 * uiScale).sp,
+                                        fontSize = (12 * uiScale).sp,
                                         fontWeight = FontWeight.Bold,
                                         color = if (change >= 0) PaletteRed else MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
@@ -7277,7 +7289,7 @@ fun InfusionPosApp(
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Text(
                                         text = "₱${String.format(Locale.US, "%.2f", maxOf(0.0, change))}",
-                                        fontSize = (15 * uiScale).sp,
+                                        fontSize = (16 * uiScale).sp,
                                         fontWeight = FontWeight.Bold,
                                         color = if (change >= 0) PaletteRed else MaterialTheme.colorScheme.onSurface,
                                         maxLines = 1,
@@ -7315,7 +7327,7 @@ fun InfusionPosApp(
                                         ) {
                                             Text(
                                                 text = labelText,
-                                                fontSize = (10.5 * uiScale).sp,
+                                                fontSize = (12 * uiScale).sp,
                                                 color = if (isExact) Color.White else MaterialTheme.colorScheme.onSurface,
                                                 fontWeight = FontWeight.Bold,
                                                 maxLines = 1,
@@ -7518,12 +7530,12 @@ fun InfusionPosApp(
                     shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
                     contentPadding = PaddingValues(horizontal = 24.dp, vertical = 10.dp)
                 ) {
-                    Text("Confirm & Pay", fontSize = (13.5 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold)
+                    Text("Confirm & Pay", fontSize = (14 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { dismissPayDialog() }) {
-                    Text("Cancel", fontSize = (13 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Cancel", fontSize = (14 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         )
@@ -9633,7 +9645,7 @@ fun PosCheckoutTab(
                                 ) {
                                     Text(
                                         text = "$totalQty ${if (totalQty == 1) "item" else "items"}",
-                                        fontSize = (11.5 * uiScale).sp,
+                                        fontSize = (12 * uiScale).sp,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                                         modifier = Modifier.padding(horizontal = (8 * uiScale).dp, vertical = (2 * uiScale).dp)
@@ -9756,7 +9768,7 @@ fun PosCheckoutTab(
                                         .height((48 * uiScale).dp),
                                     contentPadding = PaddingValues((4 * uiScale).dp)
                                 ) {
-                                    Text("Clear", fontSize = (13 * uiScale).sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                    Text("Clear", fontSize = (14 * uiScale).sp, fontWeight = FontWeight.Bold, color = Color.White)
                                 }
                                 Button(
                                     onClick = onSaveTabClick,
@@ -9767,7 +9779,7 @@ fun PosCheckoutTab(
                                         .height((48 * uiScale).dp),
                                     contentPadding = PaddingValues((4 * uiScale).dp)
                                 ) {
-                                    Text("Save", fontSize = (13 * uiScale).sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                    Text("Save", fontSize = (14 * uiScale).sp, fontWeight = FontWeight.Bold, color = Color.White)
                                 }
                                 Button(
                                     onClick = onPayClick,
@@ -9778,7 +9790,7 @@ fun PosCheckoutTab(
                                         .height((48 * uiScale).dp),
                                     contentPadding = PaddingValues((4 * uiScale).dp)
                                 ) {
-                                    Text("Charge", fontSize = (13 * uiScale).sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                    Text("Charge", fontSize = (14 * uiScale).sp, fontWeight = FontWeight.Bold, color = Color.White)
                                 }
                             }
                         }
@@ -9908,7 +9920,7 @@ fun PosCheckoutTab(
                                 label = {
                                     Text(
                                         text = if (catName == "All") "All Items" else catName,
-                                        fontSize = (15 * uiScale).sp,
+                                        fontSize = (16 * uiScale).sp,
                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                                     )
                                 },
@@ -10009,7 +10021,7 @@ fun PosCheckoutTab(
                                 Column(modifier = Modifier.padding((8 * uiScale).dp)) {
                                     Text(
                                         text = categoryName,
-                                        fontSize = (14 * uiScale).sp,
+                                        fontSize = (16 * uiScale).sp,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onSurface,
                                         modifier = Modifier.padding(start = (8 * uiScale).dp, top = (4 * uiScale).dp, bottom = (4 * uiScale).dp)
@@ -10051,11 +10063,11 @@ fun PosCheckoutTab(
                                                         Text(
                                                             text = product.name,
                                                             fontWeight = FontWeight.Medium,
-                                                            fontSize = (15 * uiScale).sp,
+                                                            fontSize = (16 * uiScale).sp,
                                                             maxLines = 2,
                                                             overflow = TextOverflow.Ellipsis,
                                                             textAlign = TextAlign.Center,
-                                                            lineHeight = (16 * uiScale).sp,
+                                                            lineHeight = (17 * uiScale).sp,
                                                             color = if (isDarkMenu) Color.White else MaterialTheme.colorScheme.onSurface
                                                         )
                                                         Spacer(modifier = Modifier.height((2 * uiScale).dp))
@@ -10066,7 +10078,7 @@ fun PosCheckoutTab(
                                                         }
                                                         Text(
                                                             text = priceText,
-                                                            fontSize = (11.5 * uiScale).sp,
+                                                            fontSize = (12 * uiScale).sp,
                                                             color = if (isDarkMenu) Color(0xFFD0DCDD) else MaterialTheme.colorScheme.onSurfaceVariant,
                                                             fontWeight = FontWeight.Normal,
                                                             maxLines = 1
@@ -10110,7 +10122,7 @@ fun PosCheckoutTab(
                         ) {
                             Text(
                                 text = "Menu Categories",
-                                fontSize = (14.5 * uiScale).sp,
+                                fontSize = (16 * uiScale).sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.weight(1f)
@@ -10145,7 +10157,7 @@ fun PosCheckoutTab(
                                     modifier = Modifier.fillMaxWidth()
                                 )
 
-                                Spacer(modifier = Modifier.height((8 * uiScale).dp))
+                                Spacer(modifier = Modifier.height((10 * uiScale).dp))
 
                                 Column(
                                     modifier = Modifier
@@ -10153,7 +10165,7 @@ fun PosCheckoutTab(
                                         .weight(1f)
                                         .verticalScroll(categoryScrollState2)
                                         .padding(end = (2 * uiScale).dp),
-                                    verticalArrangement = Arrangement.spacedBy((7 * uiScale).dp)
+                                    verticalArrangement = Arrangement.spacedBy((10 * uiScale).dp)
                                 ) {
                                     categoriesList.forEach { catName ->
                                     val isSelected = selectedCategoryShortcut == catName
@@ -10174,7 +10186,7 @@ fun PosCheckoutTab(
                                     ) {
                                         Text(
                                             text = if (catName == "All") "All Items" else catName,
-                                            fontSize = (12.5 * uiScale).sp,
+                                            fontSize = (16 * uiScale).sp,
                                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                             color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                                             maxLines = 1,
@@ -10279,7 +10291,7 @@ fun PosCheckoutTab(
                                         Column(modifier = Modifier.padding((8 * uiScale).dp)) {
                                             Text(
                                                 text = categoryName,
-                                                fontSize = (14 * uiScale).sp,
+                                                fontSize = (16 * uiScale).sp,
                                                 fontWeight = FontWeight.Bold,
                                                 color = MaterialTheme.colorScheme.onSurface,
                                                 modifier = Modifier.padding(start = (8 * uiScale).dp, top = (4 * uiScale).dp, bottom = (4 * uiScale).dp)
@@ -10319,18 +10331,18 @@ fun PosCheckoutTab(
                                                                 Text(
                                                                     text = product.name,
                                                                     fontWeight = FontWeight.Medium,
-                                                                    fontSize = (13.5 * uiScale).sp,
+                                                                    fontSize = (16 * uiScale).sp,
                                                                     maxLines = 2,
                                                                     overflow = TextOverflow.Ellipsis,
                                                                     textAlign = TextAlign.Center,
-                                                                    lineHeight = (15 * uiScale).sp,
+                                                                    lineHeight = (17 * uiScale).sp,
                                                                     color = if (isDarkMenuLandscape) Color.White else MaterialTheme.colorScheme.onSurface
                                                                 )
                                                                 Spacer(modifier = Modifier.height((2 * uiScale).dp))
                                                                 if (product.hotPrice > 0 && product.icedPrice > 0) {
                                                                     Text(
                                                                         text = "H:₱${product.hotPrice.toInt()} | I:₱${product.icedPrice.toInt()}",
-                                                                        fontSize = (11 * uiScale).sp,
+                                                                        fontSize = (12 * uiScale).sp,
                                                                         color = if (isDarkMenuLandscape) Color(0xFFD0DCDD) else MaterialTheme.colorScheme.onSurfaceVariant,
                                                                         fontWeight = FontWeight.Normal,
                                                                         maxLines = 1
@@ -10339,7 +10351,7 @@ fun PosCheckoutTab(
                                                                     val singlePrice = if (product.hotPrice > 0) product.hotPrice else product.icedPrice
                                                                     Text(
                                                                         text = "₱${singlePrice.toInt()}",
-                                                                        fontSize = (11.5 * uiScale).sp,
+                                                                        fontSize = (12 * uiScale).sp,
                                                                         color = if (isDarkMenuLandscape) Color(0xFFD0DCDD) else MaterialTheme.colorScheme.onSurfaceVariant,
                                                                         fontWeight = FontWeight.Normal,
                                                                         maxLines = 1
@@ -10379,7 +10391,7 @@ fun PosCheckoutTab(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "Current Order",
-                                fontSize = (15.5 * uiScale).sp,
+                                fontSize = (16 * uiScale).sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.padding(start = (6 * uiScale).dp, top = (4 * uiScale).dp, bottom = (4 * uiScale).dp)
@@ -10395,9 +10407,9 @@ fun PosCheckoutTab(
                                 horizontalArrangement = Arrangement.spacedBy((8 * uiScale).dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("Item", modifier = Modifier.weight(1.8f), fontWeight = FontWeight.Bold, fontSize = (11.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface)
-                                Text("Quantity", modifier = Modifier.weight(1.3f), fontWeight = FontWeight.Bold, fontSize = (11.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center)
-                                Text("Subtotal", modifier = Modifier.weight(1.0f), fontWeight = FontWeight.Bold, fontSize = (11.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.End)
+                                Text("Item", modifier = Modifier.weight(1.8f), fontWeight = FontWeight.Bold, fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface)
+                                Text("Quantity", modifier = Modifier.weight(1.3f), fontWeight = FontWeight.Bold, fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center)
+                                Text("Subtotal", modifier = Modifier.weight(1.0f), fontWeight = FontWeight.Bold, fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.End)
                             }
 
                             Box(modifier = Modifier.fillMaxWidth().weight(1f).padding(vertical = (2 * uiScale).dp)) {
@@ -10411,8 +10423,8 @@ fun PosCheckoutTab(
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Column(modifier = Modifier.weight(1.8f)) {
-                                                Text("${item.name} (${item.variant})", fontSize = (11.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                                Text("₱${item.price.toInt()}", fontSize = (9.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                Text("${item.name} (${item.variant})", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                Text("₱${item.price.toInt()}", fontSize = (10 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
                                             Row(
                                                 modifier = Modifier.weight(1.3f),
@@ -10434,9 +10446,9 @@ fun PosCheckoutTab(
                                                     contentPadding = PaddingValues(0.dp),
                                                     modifier = Modifier.size((26 * uiScale).dp),
                                                     shape = CircleShape
-                                                ) { Text("-", fontSize = (13 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold) }
+                                                ) { Text("-", fontSize = (14 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold) }
 
-                                                Text("${item.qty}", modifier = Modifier.padding(horizontal = 4.dp), fontSize = (11.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                                Text("${item.qty}", modifier = Modifier.padding(horizontal = 4.dp), fontSize = (12 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
 
                                                 Button(
                                                     onClick = {
@@ -10449,9 +10461,9 @@ fun PosCheckoutTab(
                                                     contentPadding = PaddingValues(0.dp),
                                                     modifier = Modifier.size((26 * uiScale).dp),
                                                     shape = CircleShape
-                                                ) { Text("+", fontSize = (13 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold) }
+                                                ) { Text("+", fontSize = (14 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold) }
                                             }
-                                            Text("₱${item.subtotal.toInt()}", modifier = Modifier.weight(1.0f), fontSize = (11.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.End, fontWeight = FontWeight.Bold)
+                                            Text("₱${item.subtotal.toInt()}", modifier = Modifier.weight(1.0f), fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.End, fontWeight = FontWeight.Bold)
                                         }
                                         HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                                     }
@@ -10485,7 +10497,7 @@ fun PosCheckoutTab(
                                         .height((42 * uiScale).dp),
                                     contentPadding = PaddingValues((4 * uiScale).dp)
                                 ) {
-                                    Text("Clear", fontSize = (12 * uiScale).sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                    Text("Clear", fontSize = (14 * uiScale).sp, fontWeight = FontWeight.Bold, color = Color.White)
                                 }
                                 Button(
                                     onClick = onSaveTabClick,
@@ -10496,7 +10508,7 @@ fun PosCheckoutTab(
                                         .height((42 * uiScale).dp),
                                     contentPadding = PaddingValues((4 * uiScale).dp)
                                 ) {
-                                    Text("Save", fontSize = (12 * uiScale).sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                    Text("Save", fontSize = (14 * uiScale).sp, fontWeight = FontWeight.Bold, color = Color.White)
                                 }
                                 Button(
                                     onClick = onPayClick,
@@ -10507,7 +10519,7 @@ fun PosCheckoutTab(
                                         .height((42 * uiScale).dp),
                                     contentPadding = PaddingValues((4 * uiScale).dp)
                                 ) {
-                                    Text("Charge", fontSize = (12 * uiScale).sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                    Text("Charge", fontSize = (14 * uiScale).sp, fontWeight = FontWeight.Bold, color = Color.White)
                                 }
                             }
                         }
@@ -10577,27 +10589,65 @@ fun parsePendingOrderItems(order: PendingOrder, productList: List<Product>): Lis
     return items
 }
 
-fun parseHistoryOrderItems(summary: String): List<PendingOrderItemDetail> {
+fun parseHistoryOrderItems(summary: String, productList: List<Product> = emptyList()): List<PendingOrderItemDetail> {
     if (summary.isBlank()) return emptyList()
     val items = mutableListOf<PendingOrderItemDetail>()
-    val rawItems = summary.split(", ")
+
+    var cleanSummary = summary
+    val bracketRegex = Regex("\\[(.*)]")
+    cleanSummary = cleanSummary.replace(bracketRegex, "").trim()
+
+    val delimiter = if (cleanSummary.contains(";")) ";" else ","
+    val rawItems = cleanSummary.split(delimiter)
     val regex = Regex("""^(.*?)(?:\s*\((.*?)\))?\s*x(\d+)$""", RegexOption.IGNORE_CASE)
 
+    val productMap = if (productList.isNotEmpty()) productList.associateBy { it.name.trim().lowercase(Locale.US) } else emptyMap()
+
     for (raw in rawItems) {
-        val match = regex.find(raw.trim())
+        val trimmed = raw.trim()
+        if (trimmed.isBlank()) continue
+
+        var priceVal: Double? = null
+        var mainPart = trimmed
+        if (trimmed.contains(" - ₱") || trimmed.contains(" - Php") || trimmed.contains(" - P")) {
+            val priceSplit = trimmed.split(Regex("""\s*-\s*(?:₱|Php|P)\s*"""))
+            if (priceSplit.size >= 2) {
+                mainPart = priceSplit[0].trim()
+                priceVal = priceSplit[1].replace(",", "").trim().toDoubleOrNull()
+            }
+        }
+
+        val match = regex.find(mainPart)
         if (match != null) {
             val name = match.groupValues[1].trim()
             val variant = match.groupValues[2].trim()
             val qty = match.groupValues[3].toIntOrNull() ?: 1
-            items.add(PendingOrderItemDetail(qty = qty, name = name, variant = variant))
+
+            if (priceVal == null && productMap.isNotEmpty()) {
+                val matchedProd = productMap[name.lowercase(Locale.US)]
+                if (matchedProd != null) {
+                    val vUpper = variant.uppercase(Locale.US)
+                    val unitPrice = when {
+                        (vUpper.contains("HOT") || vUpper.contains("H")) && matchedProd.hotPrice > 0 -> matchedProd.hotPrice
+                        (vUpper.contains("ICED") || vUpper.contains("I")) && matchedProd.icedPrice > 0 -> matchedProd.icedPrice
+                        matchedProd.hotPrice > 0 -> matchedProd.hotPrice
+                        else -> matchedProd.icedPrice
+                    }
+                    if (unitPrice > 0) {
+                        priceVal = unitPrice * qty
+                    }
+                }
+            }
+
+            items.add(PendingOrderItemDetail(qty = qty, name = name, variant = variant, subtotal = priceVal))
         } else {
-            items.add(PendingOrderItemDetail(qty = 1, name = raw.trim(), variant = ""))
+            items.add(PendingOrderItemDetail(qty = 1, name = mainPart, variant = "", subtotal = priceVal))
         }
     }
     return items
 }
 
-private val CACHED_ORDER_DATE_FORMATS = ThreadLocal.withInitial {
+val CACHED_ORDER_DATE_FORMATS = ThreadLocal.withInitial {
     listOf(
         SimpleDateFormat("yyyy-MM-dd hh:mm a", Locale.US),
         SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US),
@@ -10608,7 +10658,7 @@ private val CACHED_ORDER_DATE_FORMATS = ThreadLocal.withInitial {
         SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US)
     )
 }
-private val CACHED_ORDER_TIME_FORMAT = ThreadLocal.withInitial {
+val CACHED_ORDER_TIME_FORMAT = ThreadLocal.withInitial {
     SimpleDateFormat("hh:mm a", Locale.US)
 }
 
@@ -10761,7 +10811,7 @@ fun PendingTabsView(
                                     else
                                         "Customer: ${order.customerName}",
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = (14.5 * uiScale).sp,
+                                    fontSize = (16 * uiScale).sp,
                                     color = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.weight(1f).padding(end = 6.dp),
                                     maxLines = 1,
@@ -10771,7 +10821,7 @@ fun PendingTabsView(
                                 Text(
                                     text = "₱${String.format(Locale.US, "%.2f", order.total)}",
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = (15.5 * uiScale).sp,
+                                    fontSize = (17 * uiScale).sp,
                                     color = MaterialTheme.colorScheme.primary
                                 )
                             }
@@ -10794,7 +10844,7 @@ fun PendingTabsView(
                                     )
                                     Text(
                                         text = "Cashier: ${order.cashierName}",
-                                        fontSize = (11.5 * uiScale).sp,
+                                        fontSize = (12 * uiScale).sp,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.primary,
                                         maxLines = 1,
@@ -10821,7 +10871,7 @@ fun PendingTabsView(
                                                     append(formattedTime)
                                                 }
                                             },
-                                            fontSize = (11 * uiScale).sp,
+                                            fontSize = (12 * uiScale).sp,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1
                                         )
@@ -10889,7 +10939,7 @@ fun PendingTabsView(
                                             if (itemDetail.subtotal != null) {
                                                 Text(
                                                     text = "₱${String.format(Locale.US, "%.2f", itemDetail.subtotal)}",
-                                                    fontSize = (11.5 * uiScale).sp,
+                                                    fontSize = (12 * uiScale).sp,
                                                     fontWeight = FontWeight.SemiBold,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
@@ -10916,7 +10966,7 @@ fun PendingTabsView(
                                 ) {
                                     Text(
                                         text = "$totalQty ${if (totalQty == 1) "item" else "items"} total",
-                                        fontSize = (11.5 * uiScale).sp,
+                                        fontSize = (12 * uiScale).sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         fontWeight = FontWeight.Medium
                                     )
@@ -10939,7 +10989,7 @@ fun PendingTabsView(
                                         contentPadding = PaddingValues(horizontal = (8 * uiScale).dp, vertical = (6 * uiScale).dp),
                                         modifier = Modifier.weight(1f).height((40 * uiScale).dp)
                                     ) {
-                                        Text("Cancel", fontSize = (11.5 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1)
+                                        Text("Cancel", fontSize = (14 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1)
                                     }
 
                                     // 2. Edit (Amber - matches Checkout Save)
@@ -10950,7 +11000,7 @@ fun PendingTabsView(
                                         contentPadding = PaddingValues(horizontal = (8 * uiScale).dp, vertical = (6 * uiScale).dp),
                                         modifier = Modifier.weight(1f).height((40 * uiScale).dp)
                                     ) {
-                                        Text("Edit", fontSize = (11.5 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1)
+                                        Text("Edit", fontSize = (14 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1)
                                     }
 
                                     // 3. Charge (Primary Accent - matches Checkout Charge)
@@ -10961,7 +11011,7 @@ fun PendingTabsView(
                                         contentPadding = PaddingValues(horizontal = (8 * uiScale).dp, vertical = (6 * uiScale).dp),
                                         modifier = Modifier.weight(1f).height((40 * uiScale).dp)
                                     ) {
-                                        Text("Charge", fontSize = (11.5 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1)
+                                        Text("Charge", fontSize = (14 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1)
                                     }
                                 }
                             } else {
@@ -10973,7 +11023,7 @@ fun PendingTabsView(
                                 ) {
                                     Text(
                                         text = "$totalQty ${if (totalQty == 1) "item" else "items"} total",
-                                        fontSize = (11.5 * uiScale).sp,
+                                        fontSize = (12 * uiScale).sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         fontWeight = FontWeight.Medium
                                     )
@@ -10993,7 +11043,7 @@ fun PendingTabsView(
                                             contentPadding = PaddingValues(horizontal = (12 * uiScale).dp, vertical = (6 * uiScale).dp),
                                             modifier = Modifier.height((40 * uiScale).dp)
                                         ) {
-                                            Text("Cancel", fontSize = (12 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold)
+                                            Text("Cancel", fontSize = (14 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold)
                                         }
 
                                         // 2. Edit (Amber - matches Checkout Save)
@@ -11004,7 +11054,7 @@ fun PendingTabsView(
                                             contentPadding = PaddingValues(horizontal = (12 * uiScale).dp, vertical = (6 * uiScale).dp),
                                             modifier = Modifier.height((40 * uiScale).dp)
                                         ) {
-                                            Text("Edit", fontSize = (12 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold)
+                                            Text("Edit", fontSize = (14 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold)
                                         }
 
                                         // 3. Charge (Primary Accent - matches Checkout Charge)
@@ -11015,7 +11065,7 @@ fun PendingTabsView(
                                             contentPadding = PaddingValues(horizontal = (12 * uiScale).dp, vertical = (6 * uiScale).dp),
                                             modifier = Modifier.height((40 * uiScale).dp)
                                         ) {
-                                            Text("Charge", fontSize = (12 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold)
+                                            Text("Charge", fontSize = (14 * uiScale).sp, color = Color.White, fontWeight = FontWeight.Bold)
                                         }
                                     }
                                 }
@@ -11043,11 +11093,14 @@ fun OrderHistoryView(
     val coroutineScope = rememberCoroutineScope()
     val prefsManager = remember { AppPreferencesManager(context) }
     var historyItems by remember { mutableStateOf<List<OrderHistoryItem>>(emptyList()) }
+    var allProducts by remember { mutableStateOf<List<Product>>(emptyList()) }
     LaunchedEffect(refreshTrigger) {
         withContext(kotlinx.coroutines.Dispatchers.IO) {
             val orders = dbHelper.getOrderHistory()
+            val prods = dbHelper.getAllProducts()
             withContext(kotlinx.coroutines.Dispatchers.Main) {
                 historyItems = orders
+                allProducts = prods
             }
         }
     }
@@ -11509,7 +11562,7 @@ fun OrderHistoryView(
                         }
 
                         items(groupRecords, key = { it.id }, contentType = { "order_history_record" }) { record ->
-                            val historyOrderItems = remember(record.itemsSummary) { parseHistoryOrderItems(record.itemsSummary) }
+                            val historyOrderItems = remember(record.itemsSummary, allProducts) { parseHistoryOrderItems(record.itemsSummary, allProducts) }
 
                             Card(
                                 colors = CardDefaults.cardColors(containerColor = if (record.isVoided) Color(0xFFFFEBEE) else MaterialTheme.colorScheme.surface),
@@ -11657,33 +11710,50 @@ fun OrderHistoryView(
                                             historyOrderItems.forEach { itemDetail ->
                                                 Row(
                                                     modifier = Modifier.fillMaxWidth(),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy((6 * uiScale).dp)
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
                                                 ) {
-                                                    Surface(
-                                                        color = if (record.isVoided) PaletteRed.copy(alpha = 0.15f) else MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
-                                                        shape = RoundedCornerShape(3.dp)
+                                                    Row(
+                                                        modifier = Modifier.weight(1f).padding(end = 6.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy((6 * uiScale).dp)
                                                     ) {
+                                                        Surface(
+                                                            color = if (record.isVoided) PaletteRed.copy(alpha = 0.15f) else MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
+                                                            shape = RoundedCornerShape(3.dp)
+                                                        ) {
+                                                            Text(
+                                                                text = "${itemDetail.qty}x",
+                                                                fontSize = (11.5 * uiScale).sp,
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = if (record.isVoided) PaletteRed else MaterialTheme.colorScheme.primary,
+                                                                modifier = Modifier.padding(horizontal = (5 * uiScale).dp, vertical = (1 * uiScale).dp)
+                                                            )
+                                                        }
+
                                                         Text(
-                                                            text = "${itemDetail.qty}x",
-                                                            fontSize = (11.5 * uiScale).sp,
-                                                            fontWeight = FontWeight.Bold,
-                                                            color = if (record.isVoided) PaletteRed else MaterialTheme.colorScheme.primary,
-                                                            modifier = Modifier.padding(horizontal = (5 * uiScale).dp, vertical = (1 * uiScale).dp)
+                                                            text = buildString {
+                                                                append(itemDetail.name)
+                                                                if (itemDetail.variant.isNotBlank()) {
+                                                                    append(" (${itemDetail.variant})")
+                                                                }
+                                                            },
+                                                            fontSize = (12.5 * uiScale).sp,
+                                                            fontWeight = FontWeight.Medium,
+                                                            color = if (record.isVoided) Color.Gray else MaterialTheme.colorScheme.onSurface,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
                                                         )
                                                     }
 
-                                                    Text(
-                                                        text = buildString {
-                                                            append(itemDetail.name)
-                                                            if (itemDetail.variant.isNotBlank()) {
-                                                                append(" (${itemDetail.variant})")
-                                                            }
-                                                        },
-                                                        fontSize = (12.5 * uiScale).sp,
-                                                        fontWeight = FontWeight.Medium,
-                                                        color = if (record.isVoided) Color.Gray else MaterialTheme.colorScheme.onSurface
-                                                    )
+                                                    if (itemDetail.subtotal != null) {
+                                                        Text(
+                                                            text = "₱${String.format(Locale.US, "%.2f", itemDetail.subtotal)}",
+                                                            fontSize = (12 * uiScale).sp,
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            color = if (record.isVoided) Color.Gray else MaterialTheme.colorScheme.onSurfaceVariant
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
@@ -12755,6 +12825,7 @@ fun SettingsTab(
     var printerBluetoothMac by rememberSaveable(settingsSubScreen) { mutableStateOf(prefsManager.getPrinterBluetoothMac()) }
     var printerBluetoothName by rememberSaveable(settingsSubScreen) { mutableStateOf(prefsManager.getPrinterBluetoothName()) }
     var printerPaperWidth by rememberSaveable(settingsSubScreen) { mutableStateOf(prefsManager.getPrinterPaperWidth()) }
+    var printerFeedLines by rememberSaveable(settingsSubScreen) { mutableStateOf(prefsManager.getPrinterFeedLines()) }
     var printerAutoFallback by rememberSaveable(settingsSubScreen) { mutableStateOf(prefsManager.isPrinterAutoFallbackEnabled()) }
 
     var receiptStoreName by rememberSaveable(settingsSubScreen) { mutableStateOf(prefsManager.getReceiptStoreName()) }
@@ -13505,6 +13576,48 @@ fun SettingsTab(
 
                     HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
+                    // Feed Lines Segmented Pill Row
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Bottom Paper Feed (Cut Distance)", fontSize = (14 * uiScale).sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                            Text("Blank line feed height before cutting / tearing", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(3.dp),
+                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                listOf(2, 3, 4, 5, 6).forEach { count ->
+                                    val isSel = printerFeedLines == count
+                                    Surface(
+                                        onClick = { printerFeedLines = count },
+                                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                                        color = if (isSel) MaterialTheme.colorScheme.primary else Color.Transparent
+                                    ) {
+                                        Text(
+                                            text = "${count}L",
+                                            fontSize = (12 * uiScale).sp,
+                                            fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (isSel) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(horizontal = (8 * uiScale).dp, vertical = (5 * uiScale).dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
                     // Auto Fallback Toggle Row
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -13779,7 +13892,8 @@ fun SettingsTab(
                             bluetoothMac = printerBluetoothMac,
                             bluetoothName = printerBluetoothName,
                             paperWidth = printerPaperWidth,
-                            autoFallbackEnabled = printerAutoFallback
+                            autoFallbackEnabled = printerAutoFallback,
+                            feedLines = printerFeedLines
                         )
                         prefsManager.saveReceiptCustomizationConfig(
                             storeName = receiptStoreName,
@@ -13826,7 +13940,8 @@ fun SettingsTab(
                             bluetoothMac = printerBluetoothMac,
                             bluetoothName = printerBluetoothName,
                             paperWidth = printerPaperWidth,
-                            autoFallbackEnabled = printerAutoFallback
+                            autoFallbackEnabled = printerAutoFallback,
+                            feedLines = printerFeedLines
                         )
                         prefsManager.saveReceiptCustomizationConfig(
                             storeName = receiptStoreName,
@@ -13882,7 +13997,7 @@ fun SettingsTab(
                         Column {
                             Text(
                                 text = "Categories & Order",
-                                fontSize = (15.5 * uiScale).sp,
+                                fontSize = (16 * uiScale).sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
@@ -13934,7 +14049,7 @@ fun SettingsTab(
                         Column {
                             Text(
                                 text = "Items & Pricing",
-                                fontSize = (15.5 * uiScale).sp,
+                                fontSize = (16 * uiScale).sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
@@ -14860,7 +14975,7 @@ fun SettingsTab(
                         )
                         Spacer(modifier = Modifier.width((16 * uiScale).dp))
                         Column {
-                            Text("Receipt Thermal Printer", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                            Text("Receipt Thermal Printer", fontSize = (16 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                             Spacer(modifier = Modifier.height((2 * uiScale).dp))
                             val connType = prefsManager.getPrinterConnectionType()
                             val connSummary = if (connType == "BLUETOOTH") {
@@ -14908,7 +15023,7 @@ fun SettingsTab(
                         )
                         Spacer(modifier = Modifier.width((16 * uiScale).dp))
                         Column {
-                            Text("Cloud Sync", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                            Text("Cloud Sync", fontSize = (16 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                             Spacer(modifier = Modifier.height((2 * uiScale).dp))
                             val isCloudOn = prefsManager.isCloudSyncEnabled()
                             val termId = prefsManager.getTerminalId().ifBlank { "TERMINAL_01" }
@@ -18590,7 +18705,7 @@ fun SettingsTab(
                                     )
                                     Spacer(modifier = Modifier.width((16 * uiScale).dp))
                                     Column {
-                                        Text(item.title, fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                        Text(item.title, fontSize = (16 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                                         Spacer(modifier = Modifier.height((2 * uiScale).dp))
                                         Text(item.subtitle, fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
@@ -18634,7 +18749,7 @@ fun SettingsTab(
                                 )
                                 Spacer(modifier = Modifier.width((16 * uiScale).dp))
                                 Column {
-                                    Text("User Management", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                    Text("User Management", fontSize = (16 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                                     Spacer(modifier = Modifier.height((2 * uiScale).dp))
                                     Text("${usersList.size} active users", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
@@ -18676,7 +18791,7 @@ fun SettingsTab(
                             )
                             Spacer(modifier = Modifier.width((16 * uiScale).dp))
                             Column {
-                                Text("Connections", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                Text("Connections", fontSize = (16 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                                 Spacer(modifier = Modifier.height((2 * uiScale).dp))
                                 val isCloudOn = prefsManager.isCloudSyncEnabled()
                                 val printerLabel = if (prefsManager.getPrinterConnectionType() == "BLUETOOTH") "Bluetooth Printer" else "Wi-Fi Printer"
@@ -18720,7 +18835,7 @@ fun SettingsTab(
                             )
                             Spacer(modifier = Modifier.width((16 * uiScale).dp))
                             Column {
-                                Text("Reports", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                Text("Reports", fontSize = (16 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                                 Spacer(modifier = Modifier.height((2 * uiScale).dp))
                                 Text("Database backup & reports", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
@@ -18761,7 +18876,7 @@ fun SettingsTab(
                             )
                             Spacer(modifier = Modifier.width((16 * uiScale).dp))
                             Column {
-                                Text("Product Management", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                Text("Product Management", fontSize = (16 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                                 Spacer(modifier = Modifier.height((2 * uiScale).dp))
                                 Text("${products.size} menu items & categories", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
@@ -18802,7 +18917,7 @@ fun SettingsTab(
                             )
                             Spacer(modifier = Modifier.width((16 * uiScale).dp))
                             Column {
-                                Text("Sound and Vibrations", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                Text("Sound and Vibrations", fontSize = (16 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                                 Spacer(modifier = Modifier.height((2 * uiScale).dp))
                                 val soundChoice = prefsManager.getSelectedSoundChoice()
                                 val soundDisplayName = when (soundChoice) {
@@ -18856,7 +18971,7 @@ fun SettingsTab(
                             )
                             Spacer(modifier = Modifier.width((16 * uiScale).dp))
                             Column {
-                                Text("Appearance", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                Text("Appearance", fontSize = (16 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                                 Spacer(modifier = Modifier.height((2 * uiScale).dp))
                                 val modeText = if (selectedMode == com.example.infusion_pos.ui.theme.PosModeOption.DARK || (selectedMode == com.example.infusion_pos.ui.theme.PosModeOption.SYSTEM && isSystemInDarkTheme())) "Dark" else "Light"
                                 val accentText = selectedAccent.name.lowercase(Locale.US).split("_").joinToString(" ") { c -> c.replaceFirstChar { it.uppercase() } }
@@ -18904,7 +19019,7 @@ fun SettingsTab(
                             )
                             Spacer(modifier = Modifier.width((16 * uiScale).dp))
                             Column {
-                                Text("Recycle Bin", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                Text("Recycle Bin", fontSize = (16 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                                 Spacer(modifier = Modifier.height((2 * uiScale).dp))
                                 Text("Deleted items & categories", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
@@ -18945,7 +19060,7 @@ fun SettingsTab(
                             )
                             Spacer(modifier = Modifier.width((16 * uiScale).dp))
                             Column {
-                                Text("About", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                Text("About", fontSize = (16 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                                 Spacer(modifier = Modifier.height((2 * uiScale).dp))
                                 Text("Version $versionName", fontSize = (12.5 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }

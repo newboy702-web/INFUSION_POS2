@@ -174,6 +174,66 @@ class EscPosBuilder(
         return this
     }
 
+    fun printQrCode(qrData: String, targetWidthPx: Int = 184): EscPosBuilder {
+        val cleanData = qrData.trim()
+        if (cleanData.isBlank()) return this
+
+        val qrBitmap = generateQrCodeBitmap(cleanData, targetWidthPx)
+        if (qrBitmap != null) {
+            printBitmap(qrBitmap, targetWidthPx)
+        } else {
+            try {
+                val bytes = cleanData.toByteArray(Charsets.ISO_8859_1)
+                val numDataBytes = bytes.size + 3
+                val pL = (numDataBytes and 0xFF).toByte()
+                val pH = ((numDataBytes shr 8) and 0xFF).toByte()
+
+                setAlign(Alignment.CENTER)
+                output.write(byteArrayOf(0x1D, 0x28, 0x6B, 0x04, 0x00, 0x31, 0x41, 0x32, 0x00))
+                output.write(byteArrayOf(0x1D, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x43, 0x04))
+                output.write(byteArrayOf(0x1D, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x45, 0x31))
+                output.write(byteArrayOf(0x1D, 0x28, 0x6B, pL, pH, 0x31, 0x50, 0x30))
+                output.write(bytes)
+                output.write(byteArrayOf(0x1D, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x51, 0x30))
+                output.write(byteArrayOf(0x0A))
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }
+        return this
+    }
+
+    private fun generateQrCodeBitmap(text: String, sizePx: Int = 184): Bitmap? {
+        if (text.isBlank()) return null
+        return try {
+            val hints = java.util.EnumMap<com.google.zxing.EncodeHintType, Any>(com.google.zxing.EncodeHintType::class.java)
+            hints[com.google.zxing.EncodeHintType.MARGIN] = 1
+            hints[com.google.zxing.EncodeHintType.ERROR_CORRECTION] = com.google.zxing.qrcode.decoder.ErrorCorrectionLevel.M
+            val bitMatrix = com.google.zxing.qrcode.QRCodeWriter().encode(
+                text,
+                com.google.zxing.BarcodeFormat.QR_CODE,
+                sizePx,
+                sizePx,
+                hints
+            )
+            val width = bitMatrix.width
+            val height = bitMatrix.height
+            val pixels = IntArray(width * height)
+            for (y in 0 until height) {
+                val offset = y * width
+                for (x in 0 until width) {
+                    pixels[offset + x] = if (bitMatrix.get(x, y)) AndroidColor.BLACK else AndroidColor.WHITE
+                }
+            }
+            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            bitmap.setPixels(pixels, 0, width, 0, 0, width, height)
+            bitmap
+        } catch (e: Exception) {
+            e.printStackTrace()
+            null
+        }
+    }
+
     fun build(): ByteArray {
         return output.toByteArray()
     }
@@ -216,8 +276,8 @@ class EscPosBuilder(
                 .trim()
 
             val shortVariant = when {
-                cleanVariant.equals("Iced", ignoreCase = true) || cleanVariant.equals("Iced/Single", ignoreCase = true) -> "I"
-                cleanVariant.equals("Hot", ignoreCase = true) || cleanVariant.equals("Hot/Single", ignoreCase = true) -> "H"
+                cleanVariant.contains("Iced", ignoreCase = true) || cleanVariant.equals("I", ignoreCase = true) -> "I"
+                cleanVariant.contains("Hot", ignoreCase = true) || cleanVariant.equals("H", ignoreCase = true) -> "H"
                 cleanVariant.isNotBlank() -> cleanVariant.take(4)
                 else -> ""
             }
@@ -233,15 +293,11 @@ class EscPosBuilder(
 
             var nameAndVariant = "$name$variantTag"
             if (nameAndVariant.length > maxNameAndVariantLen) {
-                if (name.length <= maxNameAndVariantLen) {
-                    nameAndVariant = name
+                val availableForRawName = (maxNameAndVariantLen - variantTag.length).coerceAtLeast(1)
+                nameAndVariant = if (availableForRawName > 1) {
+                    "${name.take(availableForRawName)}$variantTag"
                 } else {
-                    val availableForRawName = (maxNameAndVariantLen - variantTag.length).coerceAtLeast(1)
-                    nameAndVariant = if (availableForRawName > 3) {
-                        "${name.take(availableForRawName - 1)}.$variantTag"
-                    } else {
-                        "${name.take(maxNameAndVariantLen - 1)}."
-                    }
+                    name.take(maxNameAndVariantLen)
                 }
             }
 
@@ -304,41 +360,43 @@ class EscPosBuilder(
             return Pair(items, notes)
         }
 
-        fun buildTestReceipt(context: Context? = null, paperWidth: PrinterPaperWidth, terminalId: String): ByteArray {
-            val builder = EscPosBuilder(paperWidth)
-            val nowStr = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
+        fun buildTestReceipt(
+            context: Context? = null,
+            paperWidth: PrinterPaperWidth,
+            terminalId: String = "TERMINAL_01",
+            storeName: String = "INFUSION CAFE",
+            storeAddress: String = "Dumangas, Iloilo",
+            footerNote: String = "Thank you for your visit!\nPlease come again.",
+            qrData: String = "https://www.facebook.com/share/1Cb89qP1vg/?mibextid=wwXIfr",
+            feedLines: Int = 4
+        ): ByteArray {
+            val nowStr = SimpleDateFormat("yyyy-MM-dd hh:mm a", Locale.US).format(Date())
+            val sampleOrder = OrderHistoryItem(
+                id = 1,
+                customerName = "Test Order",
+                itemsSummary = "1x Almond Latte (Hot) - ₱100.00, 1x Biscoff Latte (Iced) - ₱130.00, 1x Cafe con Leche (Hot) - ₱100.00, 1x Caramel Macchiato (Iced) - ₱120.00, 1x Americano (Hot) - ₱60.00 [Test Print Sample]",
+                total = 504.90,
+                paymentMethod = "Cash",
+                timestamp = nowStr,
+                isVoided = false,
+                cashierName = "Admin",
+                grossAmount = 510.00,
+                feePercentage = 1.0,
+                feeAmount = 5.10,
+                netAmount = 504.90
+            )
 
-            builder.divider('=')
-
-            if (context != null) {
-                builder.printLogo(context, targetWidthPx = if (paperWidth == PrinterPaperWidth.WIDTH_80MM) 240 else 184)
-            }
-
-            builder.setTextSize(doubleWidth = true, doubleHeight = true)
-                .setAlign(Alignment.CENTER)
-                .setBold(true)
-                .centerLine("INFUSION CAFE", doubleWidth = true)
-                .setTextSize(doubleWidth = false, doubleHeight = false)
-                .centerLine("Dual Thermal Printer Test")
-                .setAlign(Alignment.LEFT)
-                .setBold(false)
-                .divider('-')
-                .twoColumnRow("Terminal:", terminalId)
-                .twoColumnRow("Paper Width:", "${paperWidth.mm}mm")
-                .twoColumnRow("Date / Time:", nowStr)
-                .divider('-')
-                .setTextSize(doubleWidth = false, doubleHeight = false)
-                .setAlign(Alignment.CENTER)
-                .setBold(true)
-                .centerLine("PRINTER CONNECTION WORKING!")
-                .setBold(false)
-                .centerLine("ESC/POS Format Validated")
-                .setAlign(Alignment.LEFT)
-                .divider('=')
-                .feed(3)
-                .cutPaper()
-
-            return builder.build()
+            return buildOrderReceipt(
+                context = context,
+                order = sampleOrder,
+                paperWidth = paperWidth,
+                storeName = storeName,
+                storeAddress = storeAddress,
+                footerNote = footerNote,
+                qrData = qrData,
+                terminalId = terminalId,
+                feedLines = feedLines
+            )
         }
 
         fun buildOrderReceipt(
@@ -349,61 +407,119 @@ class EscPosBuilder(
             storeAddress: String = "",
             footerNote: String = "",
             qrData: String = "",
-            terminalId: String = "TERMINAL_01"
+            terminalId: String = "TERMINAL_01",
+            feedLines: Int = 4
         ): ByteArray {
             val builder = EscPosBuilder(paperWidth)
 
-            val cleanStoreName = if (storeName.equals("Infusion Café", ignoreCase = true) || storeName.isBlank()) "INFUSION CAFE" else storeName.uppercase(Locale.US)
             val cleanCashier = order.cashierName.replace(Regex("""\s*\([^)]*\)"""), "").ifBlank { "Staff" }
             val cleanAddress = storeAddress.trim()
 
-            // Header Section
-            builder.divider('=')
-
+            // 1. Header Section: Centered Logo Bitmap at top, followed optionally by store address if non-empty, then '---' divider
             if (context != null) {
                 builder.printLogo(context, targetWidthPx = if (paperWidth == PrinterPaperWidth.WIDTH_80MM) 240 else 184)
+            } else {
+                val cleanStoreName = if (storeName.equals("Infusion Café", ignoreCase = true) || storeName.isBlank()) "INFUSION CAFE" else storeName.uppercase(Locale.US)
+                builder.setAlign(Alignment.CENTER)
+                    .setBold(true)
+                    .centerLine(cleanStoreName)
+                    .setBold(false)
             }
 
-            builder.setTextSize(doubleWidth = true, doubleHeight = true)
-                .setAlign(Alignment.CENTER)
-                .setBold(true)
-                .centerLine(cleanStoreName, doubleWidth = true)
-                .setTextSize(doubleWidth = false, doubleHeight = false)
-
             if (cleanAddress.isNotBlank()) {
-                builder.centerLine(cleanAddress)
+                builder.setAlign(Alignment.CENTER)
+                    .setTextSize(doubleWidth = false, doubleHeight = false)
+                    .centerLine(cleanAddress)
             }
 
             builder.setAlign(Alignment.LEFT)
                 .setBold(false)
                 .divider('-')
 
-            // Metadata Section: Date/Time + Order ID & Terminal
-            val formattedDateStr = try {
-                val inputFormat = SimpleDateFormat("yyyy-MM-dd hh:mm a", Locale.US)
-                val date = inputFormat.parse(order.timestamp)
-                if (date != null) {
-                    SimpleDateFormat("MM/dd/yy hh:mma", Locale.US).format(date)
-                } else order.timestamp
+            // 2. Order Metadata: Format neatly across 3 lines
+            val (dateStr, timeStr) = try {
+                val dateObj = SimpleDateFormat("yyyy-MM-dd hh:mm a", Locale.US).parse(order.timestamp)
+                    ?: SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).parse(order.timestamp)
+                    ?: SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).parse(order.timestamp)
+                if (dateObj != null) {
+                    Pair(
+                        SimpleDateFormat("MM/dd/yy", Locale.US).format(dateObj),
+                        SimpleDateFormat("hh:mm a", Locale.US).format(dateObj)
+                    )
+                } else {
+                    val now = Date()
+                    Pair(
+                        SimpleDateFormat("MM/dd/yy", Locale.US).format(now),
+                        SimpleDateFormat("hh:mm a", Locale.US).format(now)
+                    )
+                }
             } catch (_: Exception) {
-                order.timestamp
+                val now = Date()
+                Pair(
+                    SimpleDateFormat("MM/dd/yy", Locale.US).format(now),
+                    SimpleDateFormat("hh:mm a", Locale.US).format(now)
+                )
             }
 
-            val orderNumStr = String.format(Locale.US, "#%04d", order.id)
-            val termCode = if (terminalId.contains("_")) "T${terminalId.substringAfter("_")}" else terminalId
-            val rightMeta = "$orderNumStr $termCode"
+            val dateLeft = "Date: $dateStr"
+            val timeRight = "Time: $timeStr"
 
-            builder.twoColumnRow(formattedDateStr, rightMeta)
+            val orderNumStr = String.format(Locale.US, "Order: #%04d", order.id)
+            val termCode = when {
+                terminalId.startsWith("T", ignoreCase = true) && !terminalId.contains("_") -> terminalId.uppercase(Locale.US)
+                terminalId.contains("_") -> "T${terminalId.substringAfter("_")}"
+                terminalId.length >= 2 -> "T${terminalId.takeLast(2)}"
+                else -> "T01"
+            }
+            val termRight = "Terminal: $termCode"
+
+            builder.twoColumnRow(dateLeft, timeRight)
+                .twoColumnRow(orderNumStr, termRight)
                 .line("Cashier: $cleanCashier")
                 .divider('-')
 
-            // Items Section (32-column strict 1-line per item)
+            // 3. Items Section (32-column strict 1-line per item with right-aligned prices)
             val (parsedItems, notes) = parseReceiptItems(order.itemsSummary)
 
+            val subtotalVal = if (order.grossAmount > 0) order.grossAmount else order.total
+            val discountAmt = order.feeAmount
+            val finalTotalVal = (subtotalVal - discountAmt).coerceAtLeast(0.0)
+
+            val productMap = if (context != null) {
+                try {
+                    val dbHelper = com.example.infusion_pos.DatabaseHelper(context)
+                    dbHelper.getAllProducts().associateBy { it.name.trim().lowercase(Locale.US) }
+                } catch (_: Exception) {
+                    emptyMap()
+                }
+            } else {
+                emptyMap()
+            }
+
             if (parsedItems.isNotEmpty()) {
+                val itemsWithNoPriceCount = parsedItems.count { it.priceStr == null }
                 for (item in parsedItems) {
-                    val itemPriceVal = item.priceStr?.replace("Php", "")?.replace("₱", "")?.replace("P", "")?.trim()?.toDoubleOrNull()
-                        ?: if (parsedItems.size == 1) order.grossAmount else null
+                    var itemPriceVal = item.priceStr?.replace("Php", "")?.replace("₱", "")?.replace("P", "")?.replace(",", "")?.trim()?.toDoubleOrNull()
+
+                    if (itemPriceVal == null && productMap.isNotEmpty()) {
+                        val matchedProd = productMap[item.name.trim().lowercase(Locale.US)]
+                        if (matchedProd != null) {
+                            val vUpper = item.variant.uppercase(Locale.US)
+                            val unitPrice = when {
+                                (vUpper.contains("HOT") || vUpper.contains("H")) && matchedProd.hotPrice > 0 -> matchedProd.hotPrice
+                                (vUpper.contains("ICED") || vUpper.contains("I")) && matchedProd.icedPrice > 0 -> matchedProd.icedPrice
+                                matchedProd.hotPrice > 0 -> matchedProd.hotPrice
+                                else -> matchedProd.icedPrice
+                            }
+                            if (unitPrice > 0) {
+                                itemPriceVal = unitPrice * item.qty
+                            }
+                        }
+                    }
+
+                    if (itemPriceVal == null && itemsWithNoPriceCount == 1) {
+                        itemPriceVal = subtotalVal
+                    }
 
                     val lineText = format32ColumnItemRow(
                         qty = item.qty,
@@ -425,29 +541,34 @@ class EscPosBuilder(
                 }
             }
 
-            // Subtotal, Discount & TOTAL Section
+            // 4. Subtotal, Discount & TOTAL Section
             builder.divider('-')
-                .twoColumnRow("Subtotal", String.format(Locale.US, "%.2f", order.grossAmount))
+                .twoColumnRow("Subtotal", String.format(Locale.US, "%.2f", subtotalVal))
 
-            if (order.feeAmount > 0) {
-                val feeLabel = if (order.feePercentage > 0) "SC/PWD (${order.feePercentage.toInt()}%)" else "Service / Fee"
-                builder.twoColumnRow(feeLabel, "-${String.format(Locale.US, "%.2f", order.feeAmount)}")
+            if (discountAmt > 0) {
+                val discountLabel = if (order.feePercentage > 0) {
+                    val pctStr = if (order.feePercentage % 1.0 == 0.0) "${order.feePercentage.toInt()}%" else String.format(Locale.US, "%.1f%%", order.feePercentage)
+                    "Discount ($pctStr)"
+                } else {
+                    "Discount"
+                }
+                builder.twoColumnRow(discountLabel, "-${String.format(Locale.US, "%.2f", discountAmt)}")
             }
 
             builder.setBold(true)
-                .twoColumnRow("TOTAL", "P${String.format(Locale.US, "%.2f", order.total)}")
+                .twoColumnRow("TOTAL", "P${String.format(Locale.US, "%.2f", finalTotalVal)}")
                 .setBold(false)
                 .divider('=')
 
-            // Payment Line Section
+            // 5. Payment & Footer Section
             val payMethod = order.paymentMethod.ifBlank { "Cash" }
-            val paidAmtStr = String.format(Locale.US, "%.2f", order.total)
-            val chgStr = "0.00"
-            val payRow = "$payMethod      Paid $paidAmtStr  Chg $chgStr"
-            builder.line(payRow)
+            val paidAmtStr = "P${String.format(Locale.US, "%.2f", finalTotalVal)}"
+            val chgStr = "P0.00"
+
+            builder.line("Payment: $payMethod")
+                .twoColumnRow("Paid: $paidAmtStr", "Change: $chgStr")
                 .divider('-')
 
-            // Footer Section
             builder.setAlign(Alignment.CENTER)
 
             if (footerNote.isNotBlank()) {
@@ -461,13 +582,15 @@ class EscPosBuilder(
             }
 
             if (qrData.isNotBlank()) {
+                val targetQrWidth = if (paperWidth == PrinterPaperWidth.WIDTH_80MM) 240 else 184
                 builder.feed(1)
-                    .centerLine(qrData.trim())
+                    .printQrCode(qrData.trim(), targetWidthPx = targetQrWidth)
+                    .centerLine("Scan QR Code")
             }
 
             builder.divider('=')
                 .setAlign(Alignment.LEFT)
-                .feed(3)
+                .feed(feedLines.coerceIn(2, 10))
                 .cutPaper()
 
             return builder.build()

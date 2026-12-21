@@ -318,6 +318,9 @@ class AppPreferencesManager(context: Context) {
     fun getPrinterPaperWidth(): String = prefs.getString("printer_paper_width", "58mm") ?: "58mm"
     fun setPrinterPaperWidth(width: String) = prefs.edit { putString("printer_paper_width", width) }
 
+    fun getPrinterFeedLines(): Int = prefs.getInt("printer_feed_lines", 4)
+    fun setPrinterFeedLines(lines: Int) = prefs.edit { putInt("printer_feed_lines", lines.coerceIn(2, 10)) }
+
     fun isPrinterAutoFallbackEnabled(): Boolean = prefs.getBoolean("printer_auto_fallback_enabled", false)
     fun setPrinterAutoFallbackEnabled(enabled: Boolean) = prefs.edit { putBoolean("printer_auto_fallback_enabled", enabled) }
 
@@ -328,7 +331,8 @@ class AppPreferencesManager(context: Context) {
         bluetoothMac: String,
         bluetoothName: String,
         paperWidth: String,
-        autoFallbackEnabled: Boolean
+        autoFallbackEnabled: Boolean,
+        feedLines: Int = 4
     ) {
         prefs.edit {
             putString("printer_connection_type", connectionType)
@@ -338,6 +342,7 @@ class AppPreferencesManager(context: Context) {
             putString("printer_bluetooth_name", bluetoothName)
             putString("printer_paper_width", paperWidth)
             putBoolean("printer_auto_fallback_enabled", autoFallbackEnabled)
+            putInt("printer_feed_lines", feedLines.coerceIn(2, 10))
         }
     }
 

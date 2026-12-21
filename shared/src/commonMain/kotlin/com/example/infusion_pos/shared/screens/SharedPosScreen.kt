@@ -402,13 +402,14 @@ val defaultSampleUsers = listOf(
 val defaultSampleOrderHistory = mutableListOf<OrderHistoryItem>()
 
 fun getSmartQuickCashAmounts(finalDue: Double): List<Double> {
-    if (finalDue <= 0.0) return listOf(20.0, 50.0, 100.0, 500.0, 1000.0)
+    if (finalDue <= 0.0) return listOf(5.0, 10.0, 20.0, 50.0, 100.0, 200.0, 500.0, 1000.0)
 
     val list = mutableListOf<Double>()
     list.add(finalDue)
 
     val standardDenominations = listOf(
-        20.0, 50.0, 100.0, 150.0, 200.0, 250.0, 300.0, 400.0, 500.0, 600.0, 700.0, 800.0, 900.0, 1000.0
+        5.0, 10.0, 15.0, 20.0, 25.0, 30.0, 40.0, 50.0, 60.0, 70.0, 80.0, 90.0,
+        100.0, 150.0, 200.0, 250.0, 300.0, 400.0, 500.0, 600.0, 700.0, 800.0, 900.0, 1000.0
     )
 
     for (bill in standardDenominations) {
@@ -417,14 +418,19 @@ fun getSmartQuickCashAmounts(finalDue: Double): List<Double> {
         }
     }
 
+    val ceil5 = kotlin.math.ceil(finalDue / 5.0) * 5.0
+    val ceil10 = kotlin.math.ceil(finalDue / 10.0) * 10.0
+    val ceil20 = kotlin.math.ceil(finalDue / 20.0) * 20.0
+    val ceil50 = kotlin.math.ceil(finalDue / 50.0) * 50.0
     val ceil100 = kotlin.math.ceil(finalDue / 100.0) * 100.0
+    val ceil200 = kotlin.math.ceil(finalDue / 200.0) * 200.0
     val ceil500 = kotlin.math.ceil(finalDue / 500.0) * 500.0
     val ceil1000 = kotlin.math.ceil(finalDue / 1000.0) * 1000.0
     val next1000 = kotlin.math.ceil((finalDue + 1.0) / 1000.0) * 1000.0
     val next2000 = kotlin.math.ceil((finalDue + 1.0) / 2000.0) * 2000.0
 
     val dynamicCandidates = listOf(
-        ceil100, ceil500, ceil1000, ceil1000 + 500.0, next1000, next1000 + 500.0, next2000
+        ceil5, ceil10, ceil20, ceil50, ceil100, ceil200, ceil500, ceil1000, ceil1000 + 500.0, next1000, next1000 + 500.0, next2000
     )
 
     for (candidate in dynamicCandidates) {
@@ -439,7 +445,7 @@ fun getSmartQuickCashAmounts(finalDue: Double): List<Double> {
     val result = mutableListOf(exact)
     result.addAll(sortedRemaining)
 
-    return result.take(8)
+    return if (result.size > 12) result.take(12) else result
 }
 
 @Composable
@@ -2806,7 +2812,7 @@ fun SharedPosScreen(
                             notificationMessage = "Payment Successful! Order Completed ($selectedPaymentMethod). Change: ₱${String.format("%.2f", maxOf(0.0, change))}$seniorMsg"
 
                             val newOrderId = (orderHistoryList.maxOfOrNull { it.id } ?: 1000) + 1
-                            val summary = cartItems.joinToString(", ") { "${it.qty}x ${it.name} (${it.variant})" }
+                            val summary = cartItems.joinToString(", ") { "${it.name} (${it.variant}) x${it.qty} - ₱${String.format(Locale.US, "%.2f", it.qty * it.price)}" }
                             val currentTs = SimpleDateFormat("yyyy-MM-dd hh:mm a", Locale.US).format(Date())
                             val feeCalc = SharedPaymentFeeCalculator.calculateFee(finalTotalDue, selectedPaymentMethod)
                             val nextNum = getNextDailyCustomerNumber(orderHistoryList, pendingOrders)
@@ -3384,18 +3390,18 @@ fun SharedPendingTabsView(
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(8.dp)
+                                .size(7.dp)
                                 .background(MaterialTheme.colorScheme.primary, CircleShape)
                         )
                         Text(
                             text = "${pendingOrders.size} ${if (pendingOrders.size == 1) "Order Pending" else "Orders Pending"}",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                            color = MaterialTheme.colorScheme.primary
                         )
                     }
                 }
@@ -3462,7 +3468,7 @@ fun SharedPendingTabsView(
                                     else
                                         "Customer: ${order.customerName}",
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 15.5.sp,
+                                    fontSize = 16.sp,
                                     color = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.weight(1f).padding(end = 8.dp),
                                     maxLines = 1,
@@ -3472,7 +3478,7 @@ fun SharedPendingTabsView(
                                 Text(
                                     text = "₱${String.format(Locale.US, "%.2f", order.totalAmount)}",
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 16.5.sp,
+                                    fontSize = 17.sp,
                                     color = MaterialTheme.colorScheme.primary
                                 )
                             }
@@ -3583,7 +3589,7 @@ fun SharedPendingTabsView(
 
                                             Text(
                                                 text = "₱${String.format(Locale.US, "%.2f", itemDetail.price * itemDetail.qty)}",
-                                                fontSize = 12.5.sp,
+                                                fontSize = 12.sp,
                                                 fontWeight = FontWeight.SemiBold,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
@@ -3605,7 +3611,7 @@ fun SharedPendingTabsView(
                             ) {
                                 Text(
                                     text = "$totalQty ${if (totalQty == 1) "item" else "items"} total",
-                                    fontSize = 12.5.sp,
+                                    fontSize = 12.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     fontWeight = FontWeight.Medium
                                 )
@@ -3619,7 +3625,7 @@ fun SharedPendingTabsView(
                                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                                         modifier = Modifier.height(38.dp)
                                     ) {
-                                        Text("Cancel", fontSize = 12.5.sp, color = Color.White, fontWeight = FontWeight.Bold)
+                                        Text("Cancel", fontSize = 14.sp, color = Color.White, fontWeight = FontWeight.Bold)
                                     }
 
                                     // 2. Edit Button (Amber)
@@ -3630,7 +3636,7 @@ fun SharedPendingTabsView(
                                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                                         modifier = Modifier.height(38.dp)
                                     ) {
-                                        Text("Edit", fontSize = 12.5.sp, color = Color.White, fontWeight = FontWeight.Bold)
+                                        Text("Edit", fontSize = 14.sp, color = Color.White, fontWeight = FontWeight.Bold)
                                     }
 
                                     // 3. Charge Button (Green)
@@ -3641,7 +3647,7 @@ fun SharedPendingTabsView(
                                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                                         modifier = Modifier.height(38.dp)
                                     ) {
-                                        Text("Charge", fontSize = 12.5.sp, color = Color.White, fontWeight = FontWeight.Bold)
+                                        Text("Charge", fontSize = 14.sp, color = Color.White, fontWeight = FontWeight.Bold)
                                     }
                                 }
                             }
@@ -5258,36 +5264,88 @@ fun filterOrdersByDate(
 
 data class SummaryItemRow(
     val qty: String,
-    val name: String
+    val name: String,
+    val subtotal: Double? = null
 )
 
-fun parseItemsSummary(itemsSummary: String): List<SummaryItemRow> {
+fun parseItemsSummary(itemsSummary: String, productsList: List<Product> = emptyList()): List<SummaryItemRow> {
     if (itemsSummary.isBlank()) return emptyList()
     val list = mutableListOf<SummaryItemRow>()
-    val parts = itemsSummary.split(",")
+
+    var cleanSummary = itemsSummary
+    val bracketRegex = Regex("\\[(.*)]")
+    cleanSummary = cleanSummary.replace(bracketRegex, "").trim()
+
+    val delimiter = if (cleanSummary.contains(";")) ";" else ","
+    val parts = cleanSummary.split(delimiter)
+
+    val productMap = if (productsList.isNotEmpty()) productsList.associateBy { it.name.trim().lowercase(Locale.US) } else emptyMap()
+
     for (p in parts) {
         val trimmed = p.trim()
         if (trimmed.isBlank()) continue
 
-        val regexTrailingX = Regex("""^(.*?)\s+x(\d+)$""", RegexOption.IGNORE_CASE)
-        val matchTrailing = regexTrailingX.find(trimmed)
+        var priceVal: Double? = null
+        var mainPart = trimmed
+        if (trimmed.contains(" - ₱") || trimmed.contains(" - Php") || trimmed.contains(" - P")) {
+            val priceSplit = trimmed.split(Regex("""\s*-\s*(?:₱|Php|P)\s*"""))
+            if (priceSplit.size >= 2) {
+                mainPart = priceSplit[0].trim()
+                priceVal = priceSplit[1].replace(",", "").trim().toDoubleOrNull()
+            }
+        }
+
+        val regexTrailingX = Regex("""^(.*?)\s*\((.*?)\)\s*x(\d+)$""", RegexOption.IGNORE_CASE)
+        val matchTrailing = regexTrailingX.find(mainPart)
         if (matchTrailing != null) {
             val name = matchTrailing.groupValues[1].trim()
-            val qty = "${matchTrailing.groupValues[2]}x"
-            list.add(SummaryItemRow(qty, name))
+            val variant = matchTrailing.groupValues[2].trim()
+            val qtyInt = matchTrailing.groupValues[3].toIntOrNull() ?: 1
+            val qtyStr = "${qtyInt}x"
+            val fullName = if (variant.isNotBlank()) "$name ($variant)" else name
+
+            if (priceVal == null && productMap.isNotEmpty()) {
+                val matchedProd = productMap[name.lowercase(Locale.US)]
+                if (matchedProd != null) {
+                    val vUpper = variant.uppercase(Locale.US)
+                    val unitPrice = when {
+                        (vUpper.contains("HOT") || vUpper.contains("H")) && matchedProd.hotPrice > 0 -> matchedProd.hotPrice
+                        (vUpper.contains("ICED") || vUpper.contains("I")) && matchedProd.icedPrice > 0 -> matchedProd.icedPrice
+                        matchedProd.hotPrice > 0 -> matchedProd.hotPrice
+                        else -> matchedProd.icedPrice
+                    }
+                    if (unitPrice > 0) {
+                        priceVal = unitPrice * qtyInt
+                    }
+                }
+            }
+
+            list.add(SummaryItemRow(qtyStr, fullName, priceVal))
             continue
         }
 
-        val regexLeadingX = Regex("""^(\d+)x\s+(.*)$""", RegexOption.IGNORE_CASE)
-        val matchLeading = regexLeadingX.find(trimmed)
-        if (matchLeading != null) {
-            val qty = "${matchLeading.groupValues[1]}x"
-            val name = matchLeading.groupValues[2].trim()
-            list.add(SummaryItemRow(qty, name))
+        val regexSimple = Regex("""^(.*?)\s+x(\d+)$""", RegexOption.IGNORE_CASE)
+        val matchSimple = regexSimple.find(mainPart)
+        if (matchSimple != null) {
+            val name = matchSimple.groupValues[1].trim()
+            val qtyInt = matchSimple.groupValues[2].toIntOrNull() ?: 1
+            val qtyStr = "${qtyInt}x"
+
+            if (priceVal == null && productMap.isNotEmpty()) {
+                val matchedProd = productMap[name.lowercase(Locale.US)]
+                if (matchedProd != null) {
+                    val unitPrice = if (matchedProd.hotPrice > 0) matchedProd.hotPrice else matchedProd.icedPrice
+                    if (unitPrice > 0) {
+                        priceVal = unitPrice * qtyInt
+                    }
+                }
+            }
+
+            list.add(SummaryItemRow(qtyStr, name, priceVal))
             continue
         }
 
-        list.add(SummaryItemRow("1x", trimmed))
+        list.add(SummaryItemRow("1x", mainPart, priceVal))
     }
     return list
 }
@@ -5331,7 +5389,8 @@ fun SharedOrdersHistoryView(
     onVoidOrder: (orderId: Int) -> Unit,
     onPrintReceipt: (order: OrderHistoryItem) -> Unit,
     onClearOrderHistory: () -> Unit = {},
-    onShowNotification: (String) -> Unit
+    onShowNotification: (String) -> Unit,
+    productsList: List<Product> = emptyList()
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf("Daily (Today)") }
@@ -5821,7 +5880,7 @@ fun SharedOrdersHistoryView(
                                 Spacer(modifier = Modifier.height(2.dp))
 
                                 // Items Breakdown List (With Green Material U Quantity Badges)
-                                val parsedItems = remember(order.itemsSummary) { parseItemsSummary(order.itemsSummary) }
+                                val parsedItems = remember(order.itemsSummary, productsList) { parseItemsSummary(order.itemsSummary, productsList) }
                                 Surface(
                                     color = if (order.isVoided) Color(0xFFFFEBEE).copy(alpha = 0.5f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
                                     shape = RoundedCornerShape(6.dp),
@@ -5834,22 +5893,44 @@ fun SharedOrdersHistoryView(
                                         parsedItems.forEach { itemRow ->
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
                                             ) {
-                                                Surface(
-                                                    color = if (order.isVoided) PaletteRed.copy(alpha = 0.15f) else MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
-                                                    shape = RoundedCornerShape(3.dp)
+                                                Row(
+                                                    modifier = Modifier.weight(1f).padding(end = 6.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                                                 ) {
+                                                    Surface(
+                                                        color = if (order.isVoided) PaletteRed.copy(alpha = 0.15f) else MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
+                                                        shape = RoundedCornerShape(3.dp)
+                                                    ) {
+                                                        Text(
+                                                            text = itemRow.qty,
+                                                            fontSize = 11.5.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = if (order.isVoided) PaletteRed else MaterialTheme.colorScheme.primary,
+                                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                                        )
+                                                    }
                                                     Text(
-                                                        text = itemRow.qty,
-                                                        fontSize = 11.5.sp,
-                                                        fontWeight = FontWeight.Bold,
-                                                        color = if (order.isVoided) PaletteRed else MaterialTheme.colorScheme.primary,
-                                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                                        text = itemRow.name,
+                                                        fontSize = 12.5.sp,
+                                                        fontWeight = FontWeight.Medium,
+                                                        color = if (order.isVoided) Color.Gray else MaterialTheme.colorScheme.onSurface,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
                                                     )
                                                 }
-                                                Text(itemRow.name, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = if (order.isVoided) Color.Gray else MaterialTheme.colorScheme.onSurface)
+
+                                                if (itemRow.subtotal != null) {
+                                                    Text(
+                                                        text = "₱${String.format(Locale.US, "%.2f", itemRow.subtotal)}",
+                                                        fontSize = 12.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = if (order.isVoided) Color.Gray else MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -11982,7 +12063,7 @@ fun SharedSettingsView(
                                 Column {
                                     Text(
                                         text = title,
-                                        fontSize = 14.5.sp,
+                                        fontSize = 16.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )

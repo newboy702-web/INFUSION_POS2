@@ -104,7 +104,7 @@ fun PosSearchBar(
     uiScale: Float,
     modifier: Modifier = Modifier,
     searchBarHeight: androidx.compose.ui.unit.Dp = (36 * uiScale).dp,
-    fontSize: androidx.compose.ui.unit.TextUnit = (12.5 * uiScale).sp,
+    fontSize: androidx.compose.ui.unit.TextUnit = (16 * uiScale).sp,
     onClose: (() -> Unit)? = null
 ) {
     val interactionSource = remember { MutableInteractionSource() }

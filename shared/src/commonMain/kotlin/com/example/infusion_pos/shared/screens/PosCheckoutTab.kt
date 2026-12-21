@@ -200,7 +200,7 @@ fun PosCheckoutTab(
                                 modifier = Modifier.fillMaxWidth()
                             )
 
-                            Spacer(modifier = Modifier.height((8 * uiScale).dp))
+                            Spacer(modifier = Modifier.height((10 * uiScale).dp))
 
                             LazyColumn(
                                 state = categoryListState,
@@ -208,7 +208,7 @@ fun PosCheckoutTab(
                                     .fillMaxWidth()
                                     .weight(1f)
                                     .touchAndMouseScrollable(categoryListState, orientation = Orientation.Vertical, coroutineScope = productCoroutineScope),
-                                verticalArrangement = Arrangement.spacedBy((7 * uiScale).dp)
+                                verticalArrangement = Arrangement.spacedBy((10 * uiScale).dp)
                             ) {
                             itemsIndexed(
                                 items = categoriesList,
@@ -400,11 +400,11 @@ fun PosCheckoutTab(
                                                                 Text(
                                                                     text = product.name,
                                                                     fontWeight = FontWeight.Bold,
-                                                                    fontSize = (14 * uiScale).sp,
+                                                                    fontSize = (16 * uiScale).sp,
                                                                     maxLines = 2,
                                                                     overflow = TextOverflow.Ellipsis,
                                                                     textAlign = TextAlign.Center,
-                                                                    lineHeight = (16 * uiScale).sp,
+                                                                    lineHeight = (17 * uiScale).sp,
                                                                     color = MaterialTheme.colorScheme.onSurface
                                                                 )
                                                                 Spacer(modifier = Modifier.height((4 * uiScale).dp))

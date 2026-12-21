@@ -222,7 +222,23 @@ object DualReceiptPrinterService {
             PrinterPaperWidth.WIDTH_58MM
         }
         val terminalId = prefsManager.getTerminalId()
-        val bytes = EscPosBuilder.buildTestReceipt(context = context, paperWidth = paperWidth, terminalId = terminalId)
+        val storeName = prefsManager.getReceiptStoreName()
+        val storeAddress = prefsManager.getReceiptStoreAddress()
+        val footerNote = prefsManager.getReceiptFooterNote()
+        val qrEnabled = prefsManager.isReceiptQrEnabled()
+        val qrData = if (qrEnabled) prefsManager.getReceiptQrData() else ""
+        val feedLines = prefsManager.getPrinterFeedLines()
+
+        val bytes = EscPosBuilder.buildTestReceipt(
+            context = context,
+            paperWidth = paperWidth,
+            terminalId = terminalId,
+            storeName = storeName,
+            storeAddress = storeAddress,
+            footerNote = footerNote,
+            qrData = qrData,
+            feedLines = feedLines
+        )
         return printReceipt(context, prefsManager, bytes)
     }
 
@@ -242,6 +258,7 @@ object DualReceiptPrinterService {
         val footerNote = prefsManager.getReceiptFooterNote()
         val qrEnabled = prefsManager.isReceiptQrEnabled()
         val qrData = if (qrEnabled) prefsManager.getReceiptQrData() else ""
+        val feedLines = prefsManager.getPrinterFeedLines()
 
         val bytes = EscPosBuilder.buildOrderReceipt(
             context = context,
@@ -251,7 +268,8 @@ object DualReceiptPrinterService {
             storeAddress = storeAddress,
             footerNote = footerNote,
             qrData = qrData,
-            terminalId = terminalId
+            terminalId = terminalId,
+            feedLines = feedLines
         )
         return printReceipt(context, prefsManager, bytes)
     }
