@@ -41,7 +41,7 @@ class SyncWorker(
                 terminalId = terminalId
             )
 
-            // Perform transaction sync from SQLite to Firebase Firestore
+            // Perform transaction sync from SQLite to Supabase
             val syncResult = repository.syncUnsyncedTransactions()
 
             if (syncResult.isSuccess) {

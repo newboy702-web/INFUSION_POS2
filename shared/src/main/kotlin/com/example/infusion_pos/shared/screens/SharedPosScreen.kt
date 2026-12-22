@@ -7127,9 +7127,9 @@ fun SharedSettingsView(
     onStoreIdChange: (String) -> Unit = {},
     terminalIdInput: String = "TERMINAL_POS_01",
     onTerminalIdChange: (String) -> Unit = {},
-    serverBaseUrlInput: String = "https://api.infusioncafe.com/",
+    serverBaseUrlInput: String = "https://qmjmwvbzmzfhrobqptgd.supabase.co",
     onServerBaseUrlChange: (String) -> Unit = {},
-    apiKeyInput: String = "Bearer ADMIN_SECRET_TOKEN",
+    apiKeyInput: String = "sb_publishable_-fORzPnl0BSv2pqD_GKTKQ_y89zgtQa",
     onApiKeyChange: (String) -> Unit = {},
     syncFrequencyInput: String = "15 Minutes",
     onSyncFrequencyChange: (String) -> Unit = {},
@@ -8855,7 +8855,7 @@ fun SharedSettingsView(
                             Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                                 Text("Automatic Cloud Database Sync", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                                 Spacer(modifier = Modifier.height(2.dp))
-                                Text("Sync transactions, menu setup & stock levels with Firebase Cloud Firestore.", fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("Sync transactions, menu setup & stock levels with Supabase Cloud Database.", fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Switch(
                                 checked = cloudSyncEnabled,
@@ -8881,7 +8881,7 @@ fun SharedSettingsView(
                             value = serverBaseUrlInput,
                             onValueChange = onServerBaseUrlChange,
                             label = { Text("Server API Base URL") },
-                            placeholder = { Text("https://api.infusioncafe.com/") },
+                            placeholder = { Text("https://qmjmwvbzmzfhrobqptgd.supabase.co") },
                             shape = RoundedCornerShape(16.dp),
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
@@ -8917,7 +8917,7 @@ fun SharedSettingsView(
                             modifier = Modifier.fillMaxWidth()
                         )
 
-                        Text("Auto-Sync Interval (to protect Firestore quota):", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                        Text("Auto-Sync Interval (Supabase Realtime Enabled):", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf("1 Minute", "5 Minutes", "15 Minutes", "Manual Only").forEach { freq ->
                                 val isSel = syncFrequencyInput == freq
@@ -8968,7 +8968,7 @@ fun SharedSettingsView(
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Manual Immediate Cloud Push", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("Force immediate upload of all local menu setup and pending transactions to Firebase Cloud Firestore.", fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Force immediate upload of all local menu setup and pending transactions to Supabase Cloud Database.", fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
                         OutlinedButton(
                             onClick = onSyncNowClick,
@@ -11522,8 +11522,8 @@ fun SharedSettingsView(
         "ABOUT" -> {
             val (cloudStatusText, cloudStatusColor) = when {
                 !cloudSyncEnabled -> "Disconnected (Sync Disabled)" to MaterialTheme.colorScheme.onSurfaceVariant
-                isRealtimeConnected -> "Connected (Firestore Online)" to MaterialTheme.colorScheme.primary
-                else -> "Connected (Firestore Local Sync)" to MaterialTheme.colorScheme.primary
+                isRealtimeConnected -> "Connected (Supabase Cloud)" to MaterialTheme.colorScheme.primary
+                else -> "Connected (Supabase Local Sync)" to MaterialTheme.colorScheme.primary
             }
 
             val aboutScrollState = rememberScrollState()

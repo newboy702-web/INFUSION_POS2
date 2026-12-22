@@ -2766,7 +2766,7 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
         deductInventoryForSale(rawCart)
         checkAndTriggerLowStockNotifications(context)
 
-        // Automatically sync completed sale to Firebase Firestore in real-time
+        // Automatically sync completed sale to Supabase in real-time
         try {
             val prefs = AppPreferencesManager(context)
             val storeId = prefs.getStoreId().ifBlank { "STORE_MAIN_01" }
@@ -2790,9 +2790,12 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
                 netAmount = feeResult.netAmount
             )
 
-            com.example.infusion_pos.sync.FirestoreSyncManager.saveOrderToCloud(orderDto, storeId)
-            if (insertedId > 0) {
-                db.execSQL("UPDATE order_history SET is_synced = 1 WHERE id = ?", arrayOf<Any>(insertedId))
+            com.example.infusion_pos.sync.FirestoreSyncManager.saveOrderToCloud(orderDto, storeId) { success ->
+                if (success && insertedId > 0) {
+                    try {
+                        db.execSQL("UPDATE order_history SET is_synced = 1 WHERE id = ?", arrayOf<Any>(insertedId))
+                    } catch (_: Exception) {}
+                }
             }
         } catch (e: Exception) {
             e.printStackTrace()
@@ -2817,58 +2820,44 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
 
             val allOrders = getOrderHistory()
             val dirtyOrders = allOrders.filter { !it.isSynced || it.cloudId.isBlank() }
-            if (dirtyOrders.isEmpty()) {
+            val ordersToSync = if (dirtyOrders.isNotEmpty()) dirtyOrders else allOrders
+            if (ordersToSync.isEmpty()) {
                 prefs.setLastCloudSyncTimestamp(System.currentTimeMillis())
                 onComplete(0)
                 return
             }
 
-            val firestore = com.google.firebase.firestore.FirebaseFirestore.getInstance()
-            var processedCount = 0
-            val dateFormat = SimpleDateFormat("yyyy-MM-dd hh:mm a", Locale.US)
-
-            for (order in dirtyOrders) {
-                val saleId = order.cloudId.ifBlank { "SALE_${order.id}" }
-                val parsedTs = try {
-                    if (order.timestamp.isNotBlank()) dateFormat.parse(order.timestamp)?.time ?: System.currentTimeMillis()
-                    else System.currentTimeMillis()
-                } catch (_: Exception) {
-                    System.currentTimeMillis()
-                }
-
-                val saleData = hashMapOf(
-                    "id" to saleId,
-                    "customerName" to order.customerName,
-                    "itemsSummary" to order.itemsSummary,
-                    "totalAmount" to order.grossAmount,
-                    "paymentMethod" to order.paymentMethod,
-                    "cashierName" to order.cashierName,
-                    "timestamp" to parsedTs,
-                    "dateFormatted" to order.timestamp,
-                    "isVoided" to order.isVoided,
-                    "storeId" to storeId,
-                    "terminalId" to terminalId,
-                    "grossAmount" to order.grossAmount,
-                    "feePercentage" to order.feePercentage,
-                    "feeAmount" to order.feeAmount,
-                    "netAmount" to order.netAmount
-                )
-
-                firestore.collection("stores")
-                    .document(storeId)
-                    .collection("transactions")
-                    .document(saleId)
-                    .set(saleData)
-                    .addOnCompleteListener {
-                        processedCount++
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                var processedCount = 0
+                for (order in ordersToSync) {
+                    val domainOrder = com.example.infusion_pos.shared.models.OrderHistoryItem(
+                        id = order.id,
+                        customerName = order.customerName,
+                        itemsSummary = order.itemsSummary,
+                        total = order.total,
+                        paymentMethod = order.paymentMethod,
+                        timestamp = order.timestamp,
+                        isVoided = order.isVoided,
+                        cashierName = order.cashierName,
+                        isSynced = order.isSynced,
+                        cloudId = order.cloudId,
+                        grossAmount = order.grossAmount,
+                        feePercentage = order.feePercentage,
+                        feeAmount = order.feeAmount,
+                        netAmount = order.netAmount
+                    )
+                    val ok = com.example.infusion_pos.shared.sync.SupabaseSyncManager.pushOrder(domainOrder, storeId = storeId, terminalId = terminalId)
+                    if (ok) {
                         try {
                             writableDatabase.execSQL("UPDATE order_history SET is_synced = 1 WHERE id = ?", arrayOf<Any>(order.id))
                         } catch (_: Exception) {}
-                        if (processedCount >= dirtyOrders.size) {
-                            prefs.setLastCloudSyncTimestamp(System.currentTimeMillis())
-                            onComplete(dirtyOrders.size)
-                        }
+                        processedCount++
                     }
+                }
+                prefs.setLastCloudSyncTimestamp(System.currentTimeMillis())
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    onComplete(processedCount)
+                }
             }
         } catch (e: Exception) {
             e.printStackTrace()
@@ -2877,89 +2866,7 @@ class DatabaseHelper(private val context: Context) : SQLiteOpenHelper(context, "
     }
 
     fun syncUnsyncedOrdersToCloud(context: Context, onComplete: (Int) -> Unit = {}) {
-        try {
-            val prefs = AppPreferencesManager(context)
-            val storeId = prefs.getStoreId().ifBlank { "STORE_MAIN_01" }
-            val terminalId = prefs.getTerminalId().ifBlank { "TERMINAL_01" }
-
-            val unsyncedOrders = mutableListOf<OrderHistoryItem>()
-            val db = readableDatabase
-            val cursor = db.rawQuery(
-                "SELECT id, customer_name, items_summary, total, payment_method, COALESCE(timestamp, CURRENT_TIMESTAMP), COALESCE(is_voided, 0), COALESCE(cashier_name, 'Admin'), COALESCE(is_synced, 0), COALESCE(cloud_id, ''), COALESCE(gross_amount, total), COALESCE(fee_percentage, 0.0), COALESCE(fee_amount, 0.0), COALESCE(net_amount, total) FROM order_history WHERE is_synced = 0 ORDER BY id ASC",
-                null
-            )
-            cursor.use {
-                while (it.moveToNext()) {
-                    val rawTs = it.getString(5) ?: ""
-                    val isVoid = it.getInt(6) == 1
-                    val cashier = it.getString(7) ?: "Admin"
-                    val isSynced = it.getInt(8) == 1
-                    val cloudId = it.getString(9) ?: ""
-                    val payMethod = it.getString(4) ?: "Cash"
-                    val gross = if (it.getDouble(10) > 0) it.getDouble(10) else it.getDouble(3)
-                    val feeCalc = PaymentFeeCalculator.calculateFee(gross, payMethod)
-                    val feePct = if (it.getDouble(11) > 0) it.getDouble(11) else feeCalc.feePercentage
-                    val feeAmt = if (it.getDouble(12) > 0) it.getDouble(12) else feeCalc.feeAmount
-                    val net = (gross - feeAmt).coerceAtLeast(0.0)
-                    unsyncedOrders.add(OrderHistoryItem(it.getInt(0), it.getString(1), it.getString(2), it.getDouble(3), payMethod, rawTs, isVoid, cashier, isSynced, cloudId, gross, feePct, feeAmt, net))
-                }
-            }
-
-            if (unsyncedOrders.isEmpty()) {
-                onComplete(0)
-                return
-            }
-
-            val firestore = com.google.firebase.firestore.FirebaseFirestore.getInstance()
-            var processedCount = 0
-            val dateFormat = SimpleDateFormat("yyyy-MM-dd hh:mm a", Locale.US)
-
-            for (order in unsyncedOrders) {
-                val saleId = if (order.cloudId.isNotBlank()) order.cloudId else "SALE_${order.id}"
-                val parsedTs = try {
-                    if (order.timestamp.isNotBlank()) dateFormat.parse(order.timestamp)?.time ?: System.currentTimeMillis()
-                    else System.currentTimeMillis()
-                } catch (_: Exception) {
-                    System.currentTimeMillis()
-                }
-
-                val saleData = hashMapOf(
-                    "id" to saleId,
-                    "customerName" to order.customerName,
-                    "itemsSummary" to order.itemsSummary,
-                    "totalAmount" to order.grossAmount,
-                    "paymentMethod" to order.paymentMethod,
-                    "cashierName" to order.cashierName,
-                    "timestamp" to parsedTs,
-                    "dateFormatted" to order.timestamp,
-                    "isVoided" to order.isVoided,
-                    "storeId" to storeId,
-                    "terminalId" to terminalId,
-                    "grossAmount" to order.grossAmount,
-                    "feePercentage" to order.feePercentage,
-                    "feeAmount" to order.feeAmount,
-                    "netAmount" to order.netAmount
-                )
-
-                firestore.collection("stores")
-                    .document(storeId)
-                    .collection("transactions")
-                    .document(saleId)
-                    .set(saleData)
-                    .addOnCompleteListener {
-                        processedCount++
-                        try {
-                            writableDatabase.execSQL("UPDATE order_history SET is_synced = 1 WHERE id = ?", arrayOf<Any>(order.id))
-                        } catch (_: Exception) {}
-                        if (processedCount >= unsyncedOrders.size) {
-                            onComplete(unsyncedOrders.size)
-                        }
-                    }
-            }
-        } catch (e: Exception) {
-            e.printStackTrace()
-            onComplete(0)
-        }
+        syncAllOrderHistoryToFirebase(context, onComplete)
     }
 
     fun userExists(username: String): Boolean {
@@ -10540,7 +10447,7 @@ data class PendingOrderItemDetail(
 fun parsePendingOrderItems(order: PendingOrder, productList: List<Product>): List<PendingOrderItemDetail> {
     val items = mutableListOf<PendingOrderItemDetail>()
 
-    if (order.rawCart.isNotBlank()) {
+    if (order.rawCart.isNotBlank() && order.rawCart.contains(":")) {
         val parts = order.rawCart.split(",")
         var parseSuccess = true
         for (part in parts) {
@@ -10570,18 +10477,33 @@ fun parsePendingOrderItems(order: PendingOrder, productList: List<Product>): Lis
     }
 
     items.clear()
-    if (order.cartData.isNotBlank()) {
-        val rawItems = order.cartData.split(", ")
-        val regex = Regex("""^(.*?)(?:\s*\((.*?)\))?\s*x(\d+)$""", RegexOption.IGNORE_CASE)
+    val textToParse = if (order.cartData.isNotBlank()) order.cartData else order.rawCart
+    if (textToParse.isNotBlank()) {
+        val rawItems = textToParse.split(", ")
         for (raw in rawItems) {
-            val match = regex.find(raw.trim())
-            if (match != null) {
-                val name = match.groupValues[1].trim()
-                val variant = match.groupValues[2].trim()
-                val qty = match.groupValues[3].toIntOrNull() ?: 1
+            val str = raw.trim()
+            if (str.isBlank()) continue
+
+            // Regex A: "Name (Variant) x1 - ₱130.00" or "Name (Variant) x1"
+            val regA = Regex("""^(.*?)(?:\s*\((.*?)\))?\s*x(\d+)(?:\s*-\s*₱.*)?$""", RegexOption.IGNORE_CASE)
+            // Regex B: "1x Name (Variant)" or "1x Name"
+            val regB = Regex("""^(\d+)x?\s+(.*?)(?:\s*\((.*?)\))?$""", RegexOption.IGNORE_CASE)
+
+            val matchA = regA.find(str)
+            val matchB = regB.find(str)
+
+            if (matchA != null && matchA.groupValues[1].isNotBlank()) {
+                val name = matchA.groupValues[1].trim()
+                val variant = matchA.groupValues[2].trim()
+                val qty = matchA.groupValues[3].toIntOrNull() ?: 1
+                items.add(PendingOrderItemDetail(qty = qty, name = name, variant = variant))
+            } else if (matchB != null) {
+                val qty = matchB.groupValues[1].toIntOrNull() ?: 1
+                val name = matchB.groupValues[2].trim()
+                val variant = matchB.groupValues[3].trim()
                 items.add(PendingOrderItemDetail(qty = qty, name = name, variant = variant))
             } else {
-                items.add(PendingOrderItemDetail(qty = 1, name = raw.trim(), variant = ""))
+                items.add(PendingOrderItemDetail(qty = 1, name = str, variant = ""))
             }
         }
     }
@@ -12661,6 +12583,8 @@ fun SettingsTab(
     var editingUser by remember { mutableStateOf<User?>(null) }
     var syncResultDialogData by remember { mutableStateOf<CloudSyncResultSummary?>(null) }
     var isManualSyncing by remember { mutableStateOf(false) }
+    var isTestingConnection by remember { mutableStateOf(false) }
+    var testConnectionMessage by remember { mutableStateOf<String?>(null) }
 
     var newUsername by rememberSaveable { mutableStateOf("") }
     var newPassword by rememberSaveable { mutableStateOf("") }
@@ -16642,7 +16566,7 @@ fun SettingsTab(
 
         val (cloudStatusText, cloudStatusColor) = when {
             !isCloudSyncEnabled -> "Disconnected (Sync Disabled)" to MaterialTheme.colorScheme.onSurfaceVariant
-            isOnline -> "Connected (Firestore Online)" to MaterialTheme.colorScheme.primary
+            isOnline -> "Connected (Supabase Cloud)" to MaterialTheme.colorScheme.primary
             else -> "Disconnected (Offline / No Internet)" to PaletteRed
         }
 
@@ -18235,11 +18159,14 @@ fun SettingsTab(
                         Column(modifier = Modifier.weight(1f).padding(end = (8 * uiScale).dp)) {
                             Text("Automatic Cloud Database Sync", fontSize = (16 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                             Spacer(modifier = Modifier.height((2 * uiScale).dp))
-                            Text("Sync transactions, menu setup & stock levels with Firebase Cloud Firestore.", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Sync transactions, menu setup & stock levels with Supabase Cloud Database.", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Switch(
                             checked = cloudSyncEnabled,
-                            onCheckedChange = { cloudSyncEnabled = it },
+                            onCheckedChange = {
+                                cloudSyncEnabled = it
+                                prefsManager.setCloudSyncEnabled(it)
+                            },
                             colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = MaterialTheme.colorScheme.primary)
                         )
                     }
@@ -18259,9 +18186,12 @@ fun SettingsTab(
 
                     OutlinedTextField(
                         value = serverBaseUrlInput,
-                        onValueChange = { serverBaseUrlInput = it },
+                        onValueChange = {
+                            serverBaseUrlInput = it
+                            prefsManager.setServerBaseUrl(it.trim())
+                        },
                         label = { Text("Server API Base URL", fontSize = (11 * uiScale).sp) },
-                        placeholder = { Text("https://api.infusioncafe.com/") },
+                        placeholder = { Text("https://qmjmwvbzmzfhrobqptgd.supabase.co") },
                         shape = RoundedCornerShape(16.dp),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
@@ -18269,7 +18199,10 @@ fun SettingsTab(
 
                     OutlinedTextField(
                         value = terminalIdInput,
-                        onValueChange = { terminalIdInput = it },
+                        onValueChange = {
+                            terminalIdInput = it
+                            prefsManager.setTerminalId(it.trim())
+                        },
                         label = { Text("Terminal ID", fontSize = (11 * uiScale).sp) },
                         placeholder = { Text("TERMINAL_01") },
                         shape = RoundedCornerShape(16.dp),
@@ -18279,7 +18212,10 @@ fun SettingsTab(
 
                     OutlinedTextField(
                         value = storeIdInput,
-                        onValueChange = { storeIdInput = it },
+                        onValueChange = {
+                            storeIdInput = it
+                            prefsManager.setStoreId(it.trim())
+                        },
                         label = { Text("Store / Branch Code", fontSize = (11 * uiScale).sp) },
                         placeholder = { Text("STORE_MAIN_01") },
                         shape = RoundedCornerShape(16.dp),
@@ -18289,12 +18225,59 @@ fun SettingsTab(
 
                     OutlinedTextField(
                         value = authTokenInput,
-                        onValueChange = { authTokenInput = it },
+                        onValueChange = {
+                            authTokenInput = it
+                            prefsManager.setAuthSecretToken(it.trim())
+                        },
                         label = { Text("Auth Secret Token / API Key", fontSize = (11 * uiScale).sp) },
                         shape = RoundedCornerShape(16.dp),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
+
+                    OutlinedButton(
+                        onClick = {
+                            if (isTestingConnection) return@OutlinedButton
+                            isTestingConnection = true
+                            testConnectionMessage = null
+                            coroutineScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                                val res = com.example.infusion_pos.shared.sync.SupabaseSyncManager.testConnection(
+                                    url = serverBaseUrlInput.trim(),
+                                    apiKey = authTokenInput.trim()
+                                )
+                                withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                    isTestingConnection = false
+                                    testConnectionMessage = if (res.isSuccess) {
+                                        res.getOrNull() ?: "Connection successful!"
+                                    } else {
+                                        "❌ Connection Failed: ${res.exceptionOrNull()?.message ?: "Unable to reach Supabase"}"
+                                    }
+                                }
+                            }
+                        },
+                        enabled = !isTestingConnection,
+                        modifier = Modifier.fillMaxWidth().height((40 * uiScale).dp),
+                        shape = com.example.infusion_pos.shared.theme.OneUiTokens.PillShape,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
+                        if (isTestingConnection) {
+                            CircularProgressIndicator(modifier = Modifier.size((16 * uiScale).dp), strokeWidth = 2.dp)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Testing connection...", fontSize = (12 * uiScale).sp)
+                        } else {
+                            Text("Test Supabase Connection", fontSize = (12 * uiScale).sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+
+                    if (testConnectionMessage != null) {
+                        Text(
+                            text = testConnectionMessage!!,
+                            fontSize = (12 * uiScale).sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (testConnectionMessage!!.startsWith("❌")) PaletteRed else MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(top = 2.dp)
+                        )
+                    }
                 }
             }
 
@@ -18308,7 +18291,7 @@ fun SettingsTab(
             ) {
                 Column(modifier = Modifier.padding((16 * uiScale).dp), verticalArrangement = Arrangement.spacedBy((10 * uiScale).dp)) {
                     Text("Manual Immediate Cloud Push", fontSize = (14.5 * uiScale).sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("Force immediate upload of all local menu setup and pending transactions to Firebase Cloud Firestore.", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Force immediate upload of all local menu setup and pending transactions to Supabase Cloud Database.", fontSize = (12 * uiScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
                     OutlinedButton(
                         onClick = {
@@ -18326,6 +18309,7 @@ fun SettingsTab(
 
                                     dbHelper.syncAllSetupToCloud(context) { syncedOrdersCount ->
                                         val timestamp = SimpleDateFormat("yyyy-MM-dd hh:mm:ss a", Locale.US).format(Date())
+                                        val err = com.example.infusion_pos.shared.sync.SupabaseSyncManager.lastSyncError
                                         syncResultDialogData = CloudSyncResultSummary(
                                             timestamp = timestamp,
                                             storeId = storeIdVal,
@@ -18335,8 +18319,8 @@ fun SettingsTab(
                                             inventoryCount = mats.size,
                                             ordersCount = if (syncedOrdersCount > 0) syncedOrdersCount else orders.size,
                                             bomCount = bom.size,
-                                            isSuccess = true,
-                                            message = "2-Way Realtime Sync Complete"
+                                            isSuccess = err == null,
+                                            message = if (err == null) "2-Way Realtime Sync Complete" else "Sync Failed: $err"
                                         )
                                         isManualSyncing = false
                                     }
@@ -18403,7 +18387,7 @@ fun SettingsTab(
 
                     if (cloudSyncEnabled) {
                         dbHelper.syncAllSetupToCloud(context) { count ->
-                            onShowNotification("Uploaded menu setup & $count sales orders to Firebase Cloud Database!")
+                            onShowNotification("Uploaded menu setup & $count sales orders to Supabase Cloud Database!")
                         }
                         com.example.infusion_pos.sync.SyncScheduler.schedulePeriodicSync(context)
                     } else {

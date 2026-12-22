@@ -3,6 +3,7 @@ package com.example.infusion_pos
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import com.example.infusion_pos.shared.sync.SupabaseSyncManager
 import com.example.infusion_pos.ui.theme.PosAccentOption
 import com.example.infusion_pos.ui.theme.PosModeOption
 import org.json.JSONArray
@@ -11,6 +12,12 @@ import org.json.JSONObject
 class AppPreferencesManager(context: Context) {
     private val prefs: SharedPreferences =
         context.getSharedPreferences("infusion_pos_prefs", Context.MODE_PRIVATE)
+
+    init {
+        val url = prefs.getString("server_base_url", SupabaseSyncManager.DEFAULT_SUPABASE_URL) ?: SupabaseSyncManager.DEFAULT_SUPABASE_URL
+        val key = prefs.getString("auth_secret_token", SupabaseSyncManager.DEFAULT_PUBLISHABLE_KEY) ?: SupabaseSyncManager.DEFAULT_PUBLISHABLE_KEY
+        SupabaseSyncManager.configure(url, key)
+    }
 
     companion object {
         private const val KEY_IS_LOGGED_IN = "is_logged_in"
@@ -235,8 +242,11 @@ class AppPreferencesManager(context: Context) {
     fun isCloudSyncEnabled(): Boolean = prefs.getBoolean("cloud_sync_enabled", true)
     fun setCloudSyncEnabled(enabled: Boolean) = prefs.edit { putBoolean("cloud_sync_enabled", enabled) }
 
-    fun getServerBaseUrl(): String = prefs.getString("server_base_url", "https://api.infusioncafe.com/") ?: "https://api.infusioncafe.com/"
-    fun setServerBaseUrl(url: String) = prefs.edit { putString("server_base_url", url) }
+    fun getServerBaseUrl(): String = prefs.getString("server_base_url", SupabaseSyncManager.DEFAULT_SUPABASE_URL) ?: SupabaseSyncManager.DEFAULT_SUPABASE_URL
+    fun setServerBaseUrl(url: String) {
+        prefs.edit { putString("server_base_url", url) }
+        SupabaseSyncManager.configure(url, getAuthSecretToken())
+    }
 
     fun getUpdateUrl(): String = prefs.getString("update_check_url", "https://raw.githubusercontent.com/newboy702-web/INFUSION_POS2/main/public/version.json") ?: "https://raw.githubusercontent.com/newboy702-web/INFUSION_POS2/main/public/version.json"
     fun setUpdateUrl(url: String) = prefs.edit { putString("update_check_url", url) }
@@ -247,8 +257,11 @@ class AppPreferencesManager(context: Context) {
     fun getStoreId(): String = prefs.getString("store_id", "STORE_MAIN_01") ?: "STORE_MAIN_01"
     fun setStoreId(id: String) = prefs.edit { putString("store_id", id) }
 
-    fun getAuthSecretToken(): String = prefs.getString("auth_secret_token", "Bearer ADMIN_SECRET_TOKEN") ?: "Bearer ADMIN_SECRET_TOKEN"
-    fun setAuthSecretToken(token: String) = prefs.edit { putString("auth_secret_token", token) }
+    fun getAuthSecretToken(): String = prefs.getString("auth_secret_token", SupabaseSyncManager.DEFAULT_PUBLISHABLE_KEY) ?: SupabaseSyncManager.DEFAULT_PUBLISHABLE_KEY
+    fun setAuthSecretToken(token: String) {
+        prefs.edit { putString("auth_secret_token", token) }
+        SupabaseSyncManager.configure(getServerBaseUrl(), token)
+    }
 
     fun getSyncFrequency(): String = prefs.getString("sync_frequency", "15 Minutes") ?: "15 Minutes"
     fun setSyncFrequency(freq: String) = prefs.edit { putString("sync_frequency", freq) }
@@ -293,6 +306,7 @@ class AppPreferencesManager(context: Context) {
             putString("auth_secret_token", authToken)
             putString("sync_frequency", syncFrequency)
         }
+        SupabaseSyncManager.configure(baseUrl, authToken)
     }
 
     // --- Category Pastel Tile Accents Preference ---

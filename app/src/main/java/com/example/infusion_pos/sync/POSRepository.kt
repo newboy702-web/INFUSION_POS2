@@ -3,14 +3,14 @@ package com.example.infusion_pos.sync
 import android.content.Context
 import android.util.Log
 import com.example.infusion_pos.DatabaseHelper
-import com.google.firebase.firestore.FirebaseFirestore
+import com.example.infusion_pos.shared.models.OrderHistoryItem
+import com.example.infusion_pos.shared.sync.SupabaseSyncManager
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Offline-First / Queue & Sync Repository implementation using Firebase Firestore.
+ * Offline-First / Queue & Sync Repository implementation using Supabase.
  * Synchronizes offline sales from local SQLite database (DatabaseHelper) to cloud.
  */
 class POSRepository(
@@ -24,7 +24,7 @@ class POSRepository(
     }
 
     /**
-     * Synchronizes all unsynced transactions directly with Firebase Firestore off the main thread.
+     * Synchronizes all unsynced transactions directly with Supabase off the main thread.
      */
     suspend fun syncUnsyncedTransactions(): Result<Int> = withContext(Dispatchers.IO) {
         if (!isSyncing.compareAndSet(false, true)) {
@@ -40,8 +40,7 @@ class POSRepository(
                 null
             )
 
-            val unsyncedList = mutableListOf<FirestoreOrder>()
-            val localIds = mutableListOf<Int>()
+            val unsyncedList = mutableListOf<OrderHistoryItem>()
 
             cursor.use {
                 while (it.moveToNext()) {
@@ -61,25 +60,23 @@ class POSRepository(
 
                     val cloudId = if (rawCloudId.isNotBlank()) rawCloudId else "SALE-$localId"
 
-                    val dto = FirestoreOrder(
-                        id = cloudId,
+                    val item = OrderHistoryItem(
+                        id = localId,
                         customerName = customerName,
                         itemsSummary = itemsSummary,
-                        totalAmount = gross,
+                        total = net,
                         paymentMethod = paymentMethod,
-                        cashierName = cashierName,
-                        timestamp = System.currentTimeMillis(),
-                        dateFormatted = timestampStr,
+                        timestamp = timestampStr,
                         isVoided = false,
-                        storeId = storeId,
-                        terminalId = terminalId,
+                        cashierName = cashierName,
+                        isSynced = false,
+                        cloudId = cloudId,
                         grossAmount = gross,
                         feePercentage = feePct,
                         feeAmount = feeAmt,
                         netAmount = net
                     )
-                    unsyncedList.add(dto)
-                    localIds.add(localId)
+                    unsyncedList.add(item)
                 }
             }
 
@@ -90,71 +87,38 @@ class POSRepository(
 
             Log.d("AutoSync", "[POSRepository] Auto-sync starting: Found ${unsyncedList.size} unsynced transaction(s) in queue.")
 
-            val firestore = FirebaseFirestore.getInstance()
             var syncedCount = 0
 
-            for (i in unsyncedList.indices) {
-                val entity = unsyncedList[i]
-                val localId = localIds[i]
-
-                val saleMap = hashMapOf(
-                    "id" to entity.id,
-                    "customerName" to entity.customerName,
-                    "itemsSummary" to entity.itemsSummary,
-                    "totalAmount" to entity.grossAmount,
-                    "paymentMethod" to entity.paymentMethod,
-                    "cashierName" to entity.cashierName,
-                    "timestamp" to entity.timestamp,
-                    "dateFormatted" to entity.dateFormatted,
-                    "isVoided" to entity.isVoided,
-                    "terminalId" to terminalId,
-                    "storeId" to storeId,
-                    "grossAmount" to entity.grossAmount,
-                    "feePercentage" to entity.feePercentage,
-                    "feeAmount" to entity.feeAmount,
-                    "netAmount" to entity.netAmount
-                )
-
-                firestore.collection("stores")
-                    .document(storeId)
-                    .collection("transactions")
-                    .document(entity.id)
-                    .set(saleMap)
-                    .await()
-
-                dbHelper.writableDatabase.execSQL(
-                    "UPDATE order_history SET is_synced = 1, cloud_id = ? WHERE id = ?",
-                    arrayOf<Any>(entity.id, localId)
-                )
-                syncedCount++
-                Log.d("AutoSync", "[POSRepository] Successfully synced sale document ${entity.id} (Local ID: $localId) to Firestore.")
+            for (order in unsyncedList) {
+                val ok = SupabaseSyncManager.pushOrder(order, storeId = storeId, terminalId = terminalId)
+                if (ok) {
+                    dbHelper.writableDatabase.execSQL(
+                        "UPDATE order_history SET is_synced = 1, cloud_id = ? WHERE id = ?",
+                        arrayOf<Any>(order.cloudId, order.id)
+                    )
+                    syncedCount++
+                    Log.d("AutoSync", "[POSRepository] Successfully synced sale document ${order.cloudId} (Local ID: ${order.id}) to Supabase.")
+                }
             }
 
             Result.success(syncedCount)
         } catch (e: Exception) {
-            Log.e("AutoSync", "[POSRepository] Error syncing transactions to Firestore", e)
+            Log.e("AutoSync", "[POSRepository] Error syncing transactions to Supabase", e)
             Result.failure(e)
         } finally {
             isSyncing.set(false)
         }
     }
 
-    /**
-     * Pushes user theme preference updates (themeAccent & themeMode) to Firestore Cloud.
-     */
     fun syncUserThemeToCloud(username: String, accent: com.example.infusion_pos.ui.theme.PosAccentOption, mode: com.example.infusion_pos.ui.theme.PosModeOption) {
         val docId = "USER_${username.trim().lowercase(java.util.Locale.US)}"
         FirestoreSyncManager.saveUserThemeToCloud(docId, accent.name, mode.name, storeId)
     }
 
-    /**
-     * Subscribes a real-time snapshot listener on the user's document for instant theme sync across terminals.
-     */
     fun observeUserThemeRealtime(
         username: String,
         onThemeUpdated: (accent: com.example.infusion_pos.ui.theme.PosAccentOption, mode: com.example.infusion_pos.ui.theme.PosModeOption) -> Unit
-    ): com.google.firebase.firestore.ListenerRegistration {
+    ): ListenerRegistration {
         return FirestoreSyncManager.listenToActiveUserThemeRealtime(username, storeId, onThemeUpdated)
     }
 }
-

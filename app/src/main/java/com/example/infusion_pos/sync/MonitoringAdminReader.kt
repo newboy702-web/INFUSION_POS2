@@ -32,8 +32,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
-import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.firestore.ListenerRegistration
+import com.example.infusion_pos.shared.sync.SupabaseSyncManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -50,7 +53,7 @@ sealed interface MonitoringUiState {
 
 /**
  * ViewModel for the Admin Monitoring Phone App.
- * Connects directly to Firebase Firestore for real-time live sales monitoring.
+ * Connects directly to Supabase for real-time live sales monitoring.
  */
 class MonitoringViewModel(
     private val targetStoreId: String = "STORE_MAIN_01"
@@ -59,69 +62,51 @@ class MonitoringViewModel(
     var uiState: MonitoringUiState by mutableStateOf(MonitoringUiState.Loading)
         private set
 
-    private var listenerRegistration: ListenerRegistration? = null
-
     fun startLiveMonitoring(storeId: String = targetStoreId) {
         uiState = MonitoringUiState.Loading
-        listenerRegistration?.remove()
 
-        val firestore = FirebaseFirestore.getInstance()
-        listenerRegistration = firestore.collection("stores")
-            .document(storeId)
-            .collection("transactions")
-            .addSnapshotListener { snapshots, error ->
-                if (error != null) {
-                    uiState = MonitoringUiState.Error(error.localizedMessage ?: "Firebase Live Sync Error")
-                    return@addSnapshotListener
-                }
-
-                if (snapshots == null) {
-                    uiState = MonitoringUiState.Error("No data found")
-                    return@addSnapshotListener
-                }
-
+        val pullOrders = suspend {
+            val res = SupabaseSyncManager.pullDeltas()
+            val err = res.error
+            if (err != null) {
+                uiState = MonitoringUiState.Error(err)
+            } else {
                 var totalSales = 0.0
-                val transactionsList = mutableListOf<SyncTransactionDto>()
-
-                for (doc in snapshots.documents) {
-                    val id = doc.getString("id") ?: doc.id
-                    val timestamp = doc.getLong("timestamp") ?: 0L
-                    val totalAmount = doc.getDouble("totalAmount") ?: 0.0
-                    val itemsPayloadJson = doc.getString("itemsSummary") ?: doc.getString("itemsPayloadJson") ?: ""
-                    val cashierName = doc.getString("cashierName") ?: "Admin"
-                    val paymentMethod = doc.getString("paymentMethod") ?: "Cash"
-
-                    totalSales += totalAmount
-
-                    transactionsList.add(
-                        SyncTransactionDto(
-                            id = id,
-                            timestamp = timestamp,
-                            totalAmount = totalAmount,
-                            itemsPayloadJson = itemsPayloadJson,
-                            cashierName = cashierName,
-                            paymentMethod = paymentMethod
-                        )
+                val transactionsList = res.orders.filter { !it.isDeleted }.map { ord ->
+                    totalSales += ord.totalAmount
+                    SyncTransactionDto(
+                        id = ord.id,
+                        timestamp = ord.timestamp,
+                        totalAmount = ord.totalAmount,
+                        itemsPayloadJson = ord.itemsSummary,
+                        cashierName = ord.cashierName,
+                        paymentMethod = ord.paymentMethod
                     )
-                }
-
-                // Sort transactions by most recent timestamp first
-                transactionsList.sortByDescending { it.timestamp }
+                }.sortedByDescending { it.timestamp }
 
                 val summary = AggregatedSalesSummaryDto(
                     totalSales = totalSales,
                     totalTransactionsCount = transactionsList.size,
                     syncedAtTimestamp = System.currentTimeMillis(),
-                    periodSummary = "Live Realtime Cloud Stream",
+                    periodSummary = "Live Realtime Supabase Stream",
                     recentTransactions = transactionsList
                 )
 
                 uiState = MonitoringUiState.Success(summary)
             }
-    }
+        }
 
-    override fun onCleared() {
-        listenerRegistration?.remove()
+        val monitoringScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        monitoringScope.launch {
+            pullOrders()
+            SupabaseSyncManager.subscribeRealtimeChanges(
+                onUpdate = {
+                    monitoringScope.launch {
+                        pullOrders()
+                    }
+                }
+            )
+        }
     }
 }
 
